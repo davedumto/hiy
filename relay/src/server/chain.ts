@@ -5,7 +5,7 @@
  * Failures are thrown as `ApiError`s with the final code and a decoded `cause`, so nothing above this
  * file needs to know about RPC response shapes.
  */
-import { Address, Contract, rpc, xdr, type Keypair } from "@stellar/stellar-sdk";
+import { Address, Contract, rpc, scValToNative, xdr, type Keypair } from "@stellar/stellar-sdk";
 import type { Deployments } from "../deployments.js";
 import { annotate, describeTransactionResult, explainSimulationFailure } from "../diagnostics.js";
 import { entryFromBase64 } from "../entries.js";
@@ -14,6 +14,7 @@ import { buildTx, describeError, type Network } from "../stellar.js";
 import { ApiError } from "./errors.js";
 import { KeyedMutex } from "./mutex.js";
 import { DEPLOY_FUNCTION, PREDICT_FUNCTION, type Policy } from "./policy.js";
+import { ESCROW_ERROR, callOp, getDropCall, type CallSpec } from "./escrow.js";
 import { TRANSFER_FUNCTION, callOperation, transferArgs, type TransferParams } from "./transfer.js";
 
 /** One account per passkey: the factory salt is fixed (docs/relay-v1.md). */
@@ -27,6 +28,17 @@ export type TxOutcome =
 export interface SentTransfer {
   txHash: string;
   outcome: TxOutcome;
+}
+
+/** A drop as the escrow contract holds it. The contract's state is the truth; the relay's records only follow it. */
+export interface ChainDrop {
+  sender: string;
+  recipient: string | null;
+  /** Base units. */
+  amount: bigint;
+  createdAt: number;
+  expiresAt: number;
+  state: "open" | "claimed" | "declined" | "refunded";
 }
 
 export interface ChainGateway {
@@ -45,6 +57,17 @@ export interface ChainGateway {
    */
   submitTransfer(t: TransferParams, signedEntryXdr: string, onSent: (txHash: string) => void): Promise<SentTransfer>;
   getTransaction(txHash: string): Promise<TxOutcome>;
+  /** Recording-mode simulation of any allowed call: the one authorization entry the signer has to sign. */
+  recordCall(call: CallSpec): Promise<{ entryXdr: string; latestLedger: number }>;
+  /** Like `submitTransfer` for any allowed call. */
+  submitCall(call: CallSpec, signedEntryXdr: string, onSent: (txHash: string) => void): Promise<SentTransfer>;
+  /**
+   * Sends an allowed call that needs no user signature (an attested claim, a refund): enforcing simulation, then
+   * send and poll. Throws `simulation_failed` before anything is sent, with the contract's error named in `cause`.
+   */
+  executeCall(call: CallSpec, onSent?: (txHash: string) => void): Promise<SentTransfer>;
+  /** Reads a drop from the contract. Undefined when the contract has no such drop. */
+  readDrop(escrow: string, dropId: string): Promise<ChainDrop | undefined>;
 }
 
 export interface StellarGatewayOptions {
@@ -133,8 +156,16 @@ export class StellarGateway implements ChainGateway {
   }
 
   async recordTransfer(t: TransferParams): Promise<{ entryXdr: string; latestLedger: number }> {
-    const sim = await this.simulate(this.transferCall(t), undefined, true);
-    if (!rpc.Api.isSimulationSuccess(sim)) throw this.simulationFailure(sim, "the transfer cannot be simulated");
+    return this.recordCall({ contract: this.usdcSac, fn: TRANSFER_FUNCTION, args: transferArgs(t) });
+  }
+
+  async submitTransfer(t: TransferParams, signedEntryXdr: string, onSent: (txHash: string) => void): Promise<SentTransfer> {
+    return this.submitCall({ contract: this.usdcSac, fn: TRANSFER_FUNCTION, args: transferArgs(t) }, signedEntryXdr, onSent);
+  }
+
+  async recordCall(call: CallSpec): Promise<{ entryXdr: string; latestLedger: number }> {
+    const sim = await this.simulate(this.allowed(call), undefined, true);
+    if (!rpc.Api.isSimulationSuccess(sim)) throw this.simulationFailure(sim, "the call cannot be simulated");
     const auth = sim.result?.auth ?? [];
     if (auth.length !== 1) {
       throw new ApiError("simulation_failed", `expected exactly one authorization entry, the simulation returned ${auth.length}`);
@@ -142,10 +173,26 @@ export class StellarGateway implements ChainGateway {
     return { entryXdr: auth[0]!.toXDR("base64"), latestLedger: sim.latestLedger };
   }
 
-  async submitTransfer(t: TransferParams, signedEntryXdr: string, onSent: (txHash: string) => void): Promise<SentTransfer> {
-    const op = this.transferCall(t, [entryFromBase64(signedEntryXdr)]);
-    const { txHash, outcome } = await this.execute(op, "enforce", onSent);
+  async submitCall(call: CallSpec, signedEntryXdr: string, onSent: (txHash: string) => void): Promise<SentTransfer> {
+    this.assertAllowed(call);
+    const { txHash, outcome } = await this.execute(callOp(call, [entryFromBase64(signedEntryXdr)]), "enforce", onSent);
     return { txHash, outcome };
+  }
+
+  async executeCall(call: CallSpec, onSent?: (txHash: string) => void): Promise<SentTransfer> {
+    this.assertAllowed(call);
+    const { txHash, outcome } = await this.execute(callOp(call), "enforce", onSent);
+    return { txHash, outcome };
+  }
+
+  async readDrop(escrow: string, dropId: string): Promise<ChainDrop | undefined> {
+    const sim = await this.simulate(this.allowed(getDropCall(escrow, dropId)));
+    if (!rpc.Api.isSimulationSuccess(sim) || !sim.result) {
+      const failure = this.simulationFailure(sim, "get_drop failed");
+      if (failure.causeText && ESCROW_NO_SUCH_DROP.test(failure.causeText)) return undefined;
+      throw failure;
+    }
+    return decodeDrop(scValToNative(sim.result.retval));
   }
 
   async getTransaction(txHash: string): Promise<TxOutcome> {
@@ -162,9 +209,14 @@ export class StellarGateway implements ChainGateway {
     return new Contract(this.factory).call(fn, ...args);
   }
 
-  private transferCall(t: TransferParams, auth?: xdr.SorobanAuthorizationEntry[]): xdr.Operation {
-    this.policy.assertCall(this.usdcSac, TRANSFER_FUNCTION);
-    return callOperation(this.usdcSac, TRANSFER_FUNCTION, transferArgs(t), auth);
+  /** The only place a call from a service is checked against the allowlist before an operation is built from it. */
+  private assertAllowed(call: CallSpec): void {
+    this.policy.assertCall(call.contract, call.fn);
+  }
+
+  private allowed(call: CallSpec): xdr.Operation {
+    this.assertAllowed(call);
+    return callOp(call);
   }
 
   private async simulate(op: xdr.Operation, authMode?: "enforce", useUpgradedAuth?: boolean): Promise<rpc.Api.SimulateTransactionResponse> {
@@ -226,4 +278,27 @@ export class StellarGateway implements ChainGateway {
       throw e instanceof ApiError ? e : this.networkError(e);
     }
   }
+}
+
+/** The contract error `NoSuchDrop` as it appears in a decoded simulation failure (number from contracts/escrow). */
+const ESCROW_NO_SUCH_DROP = new RegExp(`Error\\(Contract, #${ESCROW_ERROR.NoSuchDrop}\\)`);
+
+const DROP_STATES = ["open", "claimed", "declined", "refunded"] as const;
+
+/** Turns the native value of a `Drop` struct into a `ChainDrop`. Throws on a shape it does not know, so a changed contract is loud. */
+export function decodeDrop(native: unknown): ChainDrop {
+  const d = native as Record<string, unknown> | null;
+  if (!d || typeof d !== "object") throw new ApiError("internal", "the escrow returned something that is not a drop");
+  const rawState = Array.isArray(d["state"]) ? d["state"][0] : d["state"];
+  const state = String(rawState).toLowerCase();
+  if (!(DROP_STATES as readonly string[]).includes(state)) throw new ApiError("internal", `unknown drop state ${String(rawState)}`);
+  const recipient = d["recipient"];
+  return {
+    sender: String(d["sender"]),
+    recipient: recipient === null || recipient === undefined ? null : String(recipient),
+    amount: BigInt(d["amount"] as bigint | number | string),
+    createdAt: Number(d["created_at"]),
+    expiresAt: Number(d["expires_at"]),
+    state: state as ChainDrop["state"],
+  };
 }

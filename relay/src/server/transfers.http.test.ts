@@ -421,3 +421,16 @@ describe("GET /v1/transfers/:preparedId", () => {
     assert.equal(r.body.error.code, "expired");
   });
 });
+
+describe("sponsorship log for plain transfers", () => {
+  it("records a landed transfer as sponsored by the relay", async () => {
+    h = new Harness();
+    const { prepared, submit } = await h.prepareAndSubmit();
+    assert.equal(submit.status, 200);
+    const rows = h.store.listSponsored(10);
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0]!.kind, "transfer");
+    assert.equal(rows[0]!.account, prepared.from);
+    assert.equal(rows[0]!.txHash, submit.body.txHash);
+  });
+});

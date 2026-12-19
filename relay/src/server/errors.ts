@@ -13,6 +13,7 @@ export type ErrorCode =
   | "transaction_failed"
   | "rate_limited"
   | "network_error"
+  | "unavailable"
   | "internal";
 
 export const HTTP_STATUS: Record<ErrorCode, number> = {
@@ -28,6 +29,7 @@ export const HTTP_STATUS: Record<ErrorCode, number> = {
   transaction_failed: 422,
   rate_limited: 429,
   network_error: 502,
+  unavailable: 503,
   internal: 500,
 };
 

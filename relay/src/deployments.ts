@@ -34,6 +34,8 @@ export interface Deployments {
     accountFactory: DeployedContract & { constructorArgs: { account_wasm_hash: string } };
     /** The account wasm is uploaded once; each user's account is deployed from it by the factory. */
     smartAccount: DeployedWasm;
+    /** The claimable escrow (D-041). Absent until deployed. */
+    escrow?: DeployedContract & { constructorArgs: { usdc: string; attester: string } };
   };
 }
 
@@ -71,6 +73,13 @@ export function validateDeployments(value: unknown): Deployments {
   }
   if (c.accountFactory?.constructorArgs?.account_wasm_hash !== c.smartAccount?.wasmHash) {
     throw new Error("deployments: factory constructor account_wasm_hash does not match smartAccount.wasmHash");
+  }
+  if (c.escrow !== undefined) {
+    const e = c.escrow;
+    if (!CONTRACT_ID.test(e.id ?? "")) throw new Error("deployments: escrow.id is not a C address");
+    if (!HEX64.test(e.wasmHash ?? "")) throw new Error("deployments: escrow.wasmHash is not 64 hex characters");
+    if (!CONTRACT_ID.test(e.constructorArgs?.usdc ?? "")) throw new Error("deployments: escrow.constructorArgs.usdc is not a C address");
+    if (!HEX64.test(e.constructorArgs?.attester ?? "")) throw new Error("deployments: escrow.constructorArgs.attester is not 32 bytes of hex");
   }
   return d as Deployments;
 }

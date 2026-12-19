@@ -6,6 +6,8 @@ import { entryFromBase64, entryToBase64 } from "../../entries.js";
 import { generateSoftwarePasskey, withExpirationAndSignature } from "../../smartAccount.js";
 import { buildApp } from "../app.js";
 import { loadConfig, type RelayConfig } from "../config.js";
+import { Attester } from "../escrow.js";
+import type { OtpSender } from "../otp.js";
 import { Policy } from "../policy.js";
 import { Store } from "../store.js";
 import { FakeChain, accountAddress } from "./fakeChain.js";
@@ -19,6 +21,11 @@ export interface Reply {
 export interface HarnessOptions {
   env?: Record<string, string>;
   chain?: FakeChain;
+  /** Without it phone payments are off, as on a relay with no attester key. */
+  attester?: Attester;
+  otp?: OtpSender;
+  /** Leave the escrow out, as on a relay where none is deployed. */
+  noEscrow?: boolean;
 }
 
 export interface Passkey {
@@ -38,7 +45,7 @@ export class Harness {
   constructor(options: HarnessOptions = {}) {
     this.chain = options.chain ?? new FakeChain();
     this.config = loadConfig({ NODE_ENV: "test", HIY_DEV_SKIP_ATTEST: "true", HIY_DB_PATH: ":memory:", ...options.env });
-    const policy = new Policy({ usdcSac: this.chain.usdcSac, factory: this.chain.factory, isKnownAccount: (a) => this.store.getAccount(a) !== undefined });
+    const policy = new Policy({ usdcSac: this.chain.usdcSac, factory: this.chain.factory, escrow: this.chain.escrow, isKnownAccount: (a) => this.store.getAccount(a) !== undefined });
     const stream = { write: (line: string): void => void this.logs.push(JSON.parse(line) as Record<string, unknown>) };
     this.app = buildApp({
       config: this.config,
@@ -46,6 +53,9 @@ export class Harness {
       chain: this.chain,
       policy,
       now: () => this.clock.now,
+      ...(options.noEscrow ? {} : { escrow: this.chain.escrow }),
+      ...(options.attester ? { attester: options.attester } : {}),
+      ...(options.otp ? { otp: options.otp } : {}),
       logger: { level: "warn", stream } as never,
     });
   }

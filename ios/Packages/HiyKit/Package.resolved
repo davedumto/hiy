@@ -1,0 +1,15 @@
+{
+  "originHash" : "ec34b7761e3ac3a94e3d3eb896b36ef62fe090f56892e05962dd566979e1ab51",
+  "pins" : [
+    {
+      "identity" : "stellar-ios-mac-sdk",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/Soneso/stellar-ios-mac-sdk",
+      "state" : {
+        "revision" : "01c2af5a3ea33599d453601b41d8de137ba1bb83",
+        "version" : "3.18.0"
+      }
+    }
+  ],
+  "version" : 3
+}

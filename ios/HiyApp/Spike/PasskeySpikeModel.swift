@@ -1,5 +1,7 @@
 import AuthenticationServices
 import CryptoKit
+import HiyCore
+import HiyPasskey
 import SwiftUI
 
 /// What a registration produced, kept so the Sign button can verify its assertion locally.
@@ -130,7 +132,7 @@ final class PasskeySpikeModel: NSObject, ObservableObject {
             guard credential.credentialID == registration.credentialID else {
                 throw SpikeError.mismatch("credential ID in authData differs from the response's credentialID")
             }
-            let client = WebAuthnAssertion.parseClientData(registration.rawClientDataJSON)
+            let client = WebAuthnVerifier.parseClientData(registration.rawClientDataJSON)
             let publicKey = credential.publicKey.uncompressed65
             let credentialID = Base64URL.encode(credential.credentialID)
 
@@ -163,7 +165,7 @@ final class PasskeySpikeModel: NSObject, ObservableObject {
             if let stored {
                 append("credentialId matches stored: \(Base64URL.encode(assertion.credentialID) == stored.credentialID)")
                 let publicKey = try Data(hexString: stored.publicKeyHex)
-                let valid = WebAuthnAssertion.isValid(
+                let valid = WebAuthnVerifier.isValid(
                     rawSignature: raw, publicKey65: publicKey,
                     authenticatorData: assertion.rawAuthenticatorData, clientDataJSON: assertion.rawClientDataJSON
                 )

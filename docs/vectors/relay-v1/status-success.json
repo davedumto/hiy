@@ -1,0 +1,9 @@
+{
+  "description": "GET /v1/transfers/:preparedId after the transaction succeeded.",
+  "request": null,
+  "response": {
+    "preparedId": "prep_01HZX8Q4N0K2W7M3T5B9R6V1YC",
+    "status": "success",
+    "txHash": "6ad672f273f3abc5507337d1c0ff54e4470d9a1a446ef90dd2b196f418024559"
+  }
+}

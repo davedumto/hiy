@@ -23,7 +23,7 @@ Date: 2026-12-19. Settles (once run on device): SPEC 3.2 "Registration flow" ste
 Tests (no device needed, runs on the Mac):
 
 ```sh
-cd ios && swift test            # 73 tests, ~0.1 s
+cd ios/Packages/HiyKit && swift test   # the spike's 73 tests are part of the HiyPasskeyTests target
 ```
 
 Build the app (no signing needed):
@@ -52,16 +52,15 @@ xcodebuild -project HiyApp.xcodeproj -scheme HiyApp \
 | Piece | File | Notes |
 |---|---|---|
 | Spike screen (two buttons, selectable log) | `ios/HiyApp/Spike/PasskeySpikeView.swift`, `PasskeySpikeModel.swift` | Register: random 32-byte challenge and random 32-byte `userID`. Sign: fixed 32-byte challenge, restricted to the registered credential. Both set `userVerificationPreference = .required` (the on-chain verifier rejects assertions without UV, spike C section 4). |
-| CBOR decoder | `ios/HiyApp/Passkey/CBOR.swift` | Hand-written, see decision below. |
+| CBOR decoder | `ios/Packages/HiyKit/Sources/HiyPasskey/CBOR.swift` | Hand-written, see decision below. |
 | COSE key to 65-byte public key | `COSEKey.swift` | Requires kty 2, alg -7, crv 1, 32-byte x and y, and a point CryptoKit accepts as on the curve. Output is `0x04 || x || y`. |
 | Authenticator data | `AuthenticatorData.swift` | Parses rpIdHash, flags, signCount, attested credential data, and skips extension data. |
 | Attestation object | `AttestationObject.swift` | `{fmt, attStmt, authData}`. The attestation statement is not verified. |
 | DER to raw `r||s`, low-S | `P256Signature.swift` | Strict DER parse, `s > n/2` becomes `n - s`. |
-| Local verification and verifier rules | `WebAuthnAssertion.swift` | CryptoKit P-256 over `authenticatorData || SHA256(clientDataJSON)`. `OZVerifierRules` lists what the OZ verifier would reject (spike C). |
-| Tests | `ios/Tests/HiyPasskeyTests/` | Fixtures are hand-assembled bytes, independent of the decoder. |
+| Local verification and verifier rules | `WebAuthnVerifier.swift` (was `WebAuthnAssertion.swift`) | CryptoKit P-256 over `authenticatorData || SHA256(clientDataJSON)`. `OZVerifierRules` lists what the OZ verifier would reject (spike C). |
+| Tests | `ios/Packages/HiyKit/Tests/HiyPasskeyTests/` | Fixtures are hand-assembled bytes, independent of the decoder. |
 
-The same `ios/HiyApp/Passkey/*.swift` files compile into the app (Xcode synchronized folder) and into
-the SwiftPM package `ios/Package.swift`, which exists only so `swift test` can run them on the Mac.
+These files now live in the `HiyPasskey` module of the local package `ios/Packages/HiyKit`, which the app links and `swift test` runs on the Mac (D-024). They were first written as `ios/HiyApp/Passkey/*.swift` with a root `ios/Package.swift`.
 
 ## What is verified, and how
 

@@ -77,6 +77,13 @@ struct AvatarView: View {
 }
 
 /// A back / cancel bar with a centred title.
+/// The back arrow, drawn as a symbol so it sits on the text's centre line instead of the baseline a typed "‹" does.
+struct BackChevron: View {
+    var body: some View {
+        Image(systemName: "chevron.left").font(.system(size: Theme.Size.body + 1, weight: .semibold)).accessibilityHidden(true)
+    }
+}
+
 private struct BalanceCardModelKey: EnvironmentKey { static let defaultValue: AppModel? = nil }
 
 extension EnvironmentValues {
@@ -109,12 +116,14 @@ struct NavBar: View {
             Text(title).font(Theme.font(Theme.Size.body + 2, Theme.Weight.headline)).foregroundStyle(Theme.Text.primary)
             HStack {
                 Button(action: onLeading) {
-                    HStack(spacing: 4) {
-                        if showsChevron { Text("‹").font(Theme.font(22)) }
+                    HStack(spacing: 6) {
+                        if showsChevron { BackChevron() }
                         Text(leading).font(Theme.font(Theme.Size.body + 2))
                     }
                     .foregroundStyle(Theme.Text.primary)
                     .frame(minHeight: Theme.minimumTapTarget)
+                    // The whole of it takes the click, the chevron and the gaps as well as the letters.
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 Spacer()

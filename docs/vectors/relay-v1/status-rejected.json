@@ -1,0 +1,14 @@
+{
+  "description": "GET /v1/transfers/:preparedId after the third rejected submit (D-028). Nothing was sent, so txHash is null. error is the last rejection. Every later POST /v1/transfers/submit for this preparedId is 409 conflict, even with a valid signature.",
+  "request": null,
+  "response": {
+    "preparedId": "prep_01HZX8Q4N0K2W7M3T5B9R6V1YC",
+    "status": "rejected",
+    "txHash": null,
+    "error": {
+      "code": "simulation_failed",
+      "message": "The signed authorization entry was rejected.",
+      "cause": "Error(Contract, #3114) ChallengeInvalid: the clientDataJSON challenge does not match the auth digest"
+    }
+  }
+}

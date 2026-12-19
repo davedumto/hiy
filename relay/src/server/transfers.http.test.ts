@@ -269,13 +269,16 @@ describe("POST /v1/transfers/submit", () => {
 
     it("must be after the current ledger", async () => {
       h = new Harness();
-      const prepared = await h.prepare();
+      const from = await h.deployAccount();
+      // One prepared transfer per bad value: a third rejected submit would close a shared one (D-028).
       for (const expiration of [0, h.chain.ledger - 1, h.chain.ledger]) {
+        const prepared = await h.prepare({ from });
         const r = await h.post("/v1/transfers/submit", { preparedId: prepared.preparedId, signedAuthEntryXdr: h.sign(prepared.reply.body.authEntryXdr, expiration), signatureExpirationLedger: expiration });
         assert.equal(r.status, 422, `expiration ${expiration}`);
         assert.equal(r.body.error.code, "expired_signature");
       }
       assert.equal(h.chain.count("submitTransfer"), 0);
+      const prepared = await h.prepare({ from });
       const ok = await h.post("/v1/transfers/submit", { preparedId: prepared.preparedId, signedAuthEntryXdr: h.sign(prepared.reply.body.authEntryXdr, h.chain.ledger + 1), signatureExpirationLedger: h.chain.ledger + 1 });
       assert.equal(ok.status, 200, "one ledger ahead is accepted");
     });

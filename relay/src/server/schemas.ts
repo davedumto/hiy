@@ -54,7 +54,7 @@ export const prepareResponse = z
   .strict();
 
 export const submitRequest = z.object({ preparedId: identifier, signedAuthEntryXdr: base64, signatureExpirationLedger: ledger }).strict();
-export const transferState = z.enum(["prepared", "pending", "success", "failed"]);
+export const transferState = z.enum(["prepared", "pending", "success", "failed", "rejected"]);
 export const submitResponse = z.object({ txHash, status: z.enum(["success", "pending"]) }).strict();
 
 export const failure = z.object({ code: z.string(), message: z.string(), cause: z.string().optional() }).strict();

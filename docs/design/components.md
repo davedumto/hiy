@@ -17,7 +17,7 @@ Source: `ios/Packages/HiyKit/Sources/HiyMacUI/Views/` unless a path is given.
 
 ## ThreadActionButton
 
-`Views/ThreadViews.swift`. The two actions in a thread's header: Hiy (filled, `primaryButtonBackground`) and Ask (outlined, `fill3`). Ask is not shown until asks exist. 34 points tall. States: normal, pressed (system).
+`Views/ThreadViews.swift`. The two actions in a thread's header: Hiy (filled, `primaryButtonBackground`) and Ask (outlined, `fill3`). Both are as wide as their text (never squeezed by the name). 34 points tall. States: normal, pressed (system).
 
 ## ConversationHeader
 
@@ -62,3 +62,21 @@ Source: `ios/Packages/HiyKit/Sources/HiyMacUI/Views/` unless a path is given.
 ## Test mode label
 
 `Views/OtherViews.swift` (`InfoScreen`). A pill, `Theme.Surface.fill3` with `Theme.Accent.honey` text, on the Cash out screen: "Test mode" (D-069).
+
+## AskCardView (ask card)
+
+`Views/ThreadViews.swift`. An ask in a thread (D-077): the amount first, then "You asked {name}" or "{name} asked you", the note, the state and the time.
+
+- **Look:** the plain card fill (`Theme.Surface.fill2`), not the filled "mine" fill a hiy card has: an ask moves no money, so it is quieter. No wave and no chime anywhere in the ask path.
+- **States:** open as asker ("Waiting for {name}" chip and a "Cancel ask" text button); open as payer (`PrimaryButton` "Hiy {amount}" and `SecondaryButton` "Decline"); working (a spinner while cancel or decline runs); paid ("Paid"); declined ("{name} said no" / "You said no"); cancelled ("You took it back" / "{name} took it back"). A failed cancel or decline shows its reason under the chips in `Theme.Action.destructiveText`; a cancelled Touch ID shows nothing.
+- **Tokens:** as `HiyCardView` (`Theme.Size.amountCard`, `.body`, `.small`; `Theme.Text.primary`, `.timeLabel`; `Theme.Radius.hiyCard`).
+- **Accessibility:** one combined element.
+- **Screens:** `popover-thread-asks`, `window-thread-asks`.
+
+## ModePicker (Hiy / Ask)
+
+`Views/SendViews.swift`. Two segments in a capsule at the top of the amount sheet. The chosen one is filled (`primaryButtonBackground`), the other plain (`Theme.Text.secondary`). Hidden while an ask is being paid (the sheet is then fixed to the ask). Trait `isSelected` on the chosen segment.
+
+## AmountSheet (ask modes)
+
+`Views/SendViews.swift`. The same sheet as a hiy, in two more forms. **Ask mode:** title "Ask", the picker, "Ask {name}" pill, no fee line, the button "Ask {name}" (no Touch ID on this button: a session opens once a day, see D-078). **Paying an ask:** the amount is the ask's and the keypad is gone, the note starts as the ask's note, the button is "Hiy with Touch ID". Screens: `popover-amount-sheet-ask`, `popover-pay-ask`.

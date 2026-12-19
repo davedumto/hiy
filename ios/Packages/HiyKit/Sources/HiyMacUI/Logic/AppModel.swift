@@ -19,6 +19,8 @@ public struct MacServices: Sendable {
     /// The wallet's escrowed hiys: listing from the relay, accepting and declining with the passkey.
     public var makeHiys: @Sendable (WalletDescriptor) -> any HiysRepository
     public var hiyNotes: any HiyNotesStore
+    /// Asks, under a session the wallet's passkey opens (D-077, D-078).
+    public var makeAsks: @Sendable (WalletDescriptor) -> any AsksRepository
     /// Tags and test money (D-064).
     public var makeDirectory: @Sendable (WalletDescriptor) -> any DirectoryService
     public var preferences: any PreferencesStore
@@ -43,6 +45,7 @@ public struct MacServices: Sendable {
         makeSendService: @escaping @Sendable (WalletDescriptor) async throws -> any SendService,
         makeHiys: @escaping @Sendable (WalletDescriptor) -> any HiysRepository = { _ in NoHiys() },
         hiyNotes: any HiyNotesStore = MemoryHiyNotes(),
+        makeAsks: @escaping @Sendable (WalletDescriptor) -> any AsksRepository = { _ in NoAsks() },
         makeDirectory: @escaping @Sendable (WalletDescriptor) -> any DirectoryService = { _ in NoDirectory() },
         preferences: any PreferencesStore = MemoryPreferences(),
         faces: any FacesStore = MemoryFaces(),
@@ -59,6 +62,7 @@ public struct MacServices: Sendable {
         self.makeSendService = makeSendService
         self.makeHiys = makeHiys
         self.hiyNotes = hiyNotes
+        self.makeAsks = makeAsks
         self.makeDirectory = makeDirectory
         self.preferences = preferences
         self.faces = faces
@@ -121,7 +125,7 @@ public final class AppModel {
 
     // Data
     public var sampleDataOn = false
-    public private(set) var threads = SampleData.initialThreads()
+    public internal(set) var threads = SampleData.initialThreads()
     /// Entries of the local sample history and of direct transfers, newest first.
     private var localWalletHistory = SampleData.initialWalletHistory()
     /// Entries for the escrowed hiys, rebuilt from the relay's list each time it changes.
@@ -154,6 +158,13 @@ public final class AppModel {
     private var settlementTasks: [String: Task<Void, Never>] = [:]
     private var repository: (any HiysRepository)?
     var directoryService: (any DirectoryService)?
+    var asksService: (any AsksRepository)?
+    var asksTask: Task<Void, Never>?
+    var askActionTasks: [String: Task<Void, Never>] = [:]
+    /// The asks as last read from the relay, newest first.
+    var knownAsks: [Ask] = []
+    /// What each open ask was last seen as, to notice an ask paid by the other side (the balance moves).
+    var seenAskStates: [String: AskState] = [:]
     var tagTask: Task<Void, Never>?
     var testMoneyTask: Task<Void, Never>?
     /// This wallet's own `@tag`, once the directory has told us or it was just reserved.
@@ -311,14 +322,16 @@ public final class AppModel {
 
     /// Starts a hiy to `person`. Fails closed: no wallet, or a wallet the relay contradicted, sends nothing.
     @discardableResult
-    public func beginHiy(to person: Person) -> Bool {
+    public func beginHiy(to person: Person, paying ask: Ask? = nil, mode: SendFlow.Mode = .hiy) -> Bool {
         guard machine.canSend, let from = address else {
             sendUnavailableReason = Copy.text("error.hiy.notReady")
             return false
         }
         sendUnavailableReason = nil
         let conversationID = conversationID(for: person)
-        let flow = SendFlow(recipient: person, from: from, service: LazySendService(services: services, descriptor: descriptor), knownBalance: displayedBalance) {
+        let flow = SendFlow(
+            recipient: person, from: from, service: LazySendService(services: services, descriptor: descriptor), knownBalance: displayedBalance,
+            mode: mode, payingAsk: ask, asks: asksRepository(), onAsked: { [weak self] in self?.askWasMade($0) }) {
             [weak self] status in self?.hiyProgressed(person: person, conversationID: conversationID, status: status)
         }
         send = flow
@@ -327,7 +340,7 @@ public final class AppModel {
         return true
     }
 
-    private var pendingConversationID = SampleData.me.id
+    var pendingConversationID = SampleData.me.id
 
     private func hiyProgressed(person: Person, conversationID: String, status: HiyCard.Status) {
         guard let flow = send, let card = flow.card(status: status) else { return }
@@ -348,6 +361,7 @@ public final class AppModel {
             refreshBalance()
             refreshHiys()
         case .sent:
+            if flow.payingAsk != nil { refreshAsks() }
             localWalletHistory.insert(
                 WalletEntry(id: "wallet-\(card.id)", day: Copy.text("common.today"), title: Copy.text("balance.history.to", ["name": person.name]), detail: card.reason,
                             amountText: "−\(card.amount.dollarsDisplay)", tintKey: person.tintKey), at: 0)
@@ -452,7 +466,7 @@ public final class AppModel {
 
     // MARK: Hiys from the relay
 
-    private func hiysRepository() -> (any HiysRepository)? {
+    func hiysRepository() -> (any HiysRepository)? {
         if repository == nil, let descriptor { repository = services.makeHiys(descriptor) }
         return repository
     }
@@ -467,6 +481,7 @@ public final class AppModel {
             hiysTask = nil
             if let hiys { applyHiys(hiys, now: services.now()) }
             if let direct { applyDirectHiys(direct, now: services.now()) }
+            refreshAsks()
         }
     }
 
@@ -579,10 +594,10 @@ public final class AppModel {
 
     // MARK: People and conversations behind hiys
 
-    private func conversationID(for person: Person) -> String { SampleData.conversation(for: person)?.id ?? person.id }
+    func conversationID(for person: Person) -> String { SampleData.conversation(for: person)?.id ?? person.id }
 
     /// Adds the conversation of a person who is not in the sample set, once.
-    private func ensureConversation(_ conversationID: String, for person: Person) {
+    func ensureConversation(_ conversationID: String, for person: Person) {
         guard !SampleData.conversations.contains(where: { $0.id == conversationID }), !hiyConversations.contains(where: { $0.id == conversationID }) else { return }
         hiyConversations.append(Conversation(id: conversationID, title: person.name, subtitle: Copy.text("home.thread.subtitle.person"), kind: .face, tintKey: person.tintKey, person: person))
     }
@@ -595,7 +610,7 @@ public final class AppModel {
     /// The person on the other side of a hiy: a sample person with that address, the name remembered when it was sent,
     /// or just the address.
     /// The person behind a direct hiy: a sample person with that address, the name remembered when it was sent, or the address.
-    private func person(forAddress counterpart: StellarAddress, key: String) -> Person {
+    func person(forAddress counterpart: StellarAddress, key: String) -> Person {
         if let sample = SampleData.people.first(where: { $0.address == counterpart }) { return sample }
         if let note = notes[key] {
             if let sample = SampleData.people.first(where: { $0.id == note.personID }) { return sample }

@@ -22,10 +22,16 @@ public final class SendFlow {
         case notEnoughMoney
         case noAddress
         case sendingToYourself
+        /// The person is not on Hiy yet, so there is nobody to ask.
+        case cannotAsk
     }
+
+    /// What the sheet does with the amount: send it, or ask for it (D-077).
+    public enum Mode: Equatable, Sendable { case hiy, ask }
 
     public let recipient: Person
     public private(set) var step: Step = .amount
+    public var mode: Mode = .hiy
     public var entry = AmountEntry()
     public var reason = ""
     /// Stable for the life of the flow: it names the hiy's card in the thread. The idempotency key may change on a retry; this never does.
@@ -37,17 +43,28 @@ public final class SendFlow {
     public private(set) var idempotencyKey = RelayClient.newIdempotencyKey()
     /// What the wallet holds, when known. `nil` (unknown, offline) never blocks a send: the network decides.
     public var knownBalance: USDCAmount?
+    /// Paying an ask: the amount is the ask's and cannot be changed, and the relay links the hiy to the ask.
+    public let payingAsk: Ask?
+    /// The ask made in `.ask` mode, once the relay has it.
+    public private(set) var madeAsk: Ask?
 
     private let from: StellarAddress
     private let service: any SendService
+    private let asks: any AsksRepository
+    private let onAsked: @MainActor (Ask) -> Void
     /// Called when the hiy's state changes, so the thread's card follows it.
     private let onProgress: @MainActor (HiyCard.Status) -> Void
     private var task: Task<Void, Never>?
 
     public init(
         recipient: Person, from: StellarAddress, service: any SendService, knownBalance: USDCAmount?,
+        mode: Mode = .hiy, payingAsk: Ask? = nil, asks: any AsksRepository = NoAsks(), onAsked: @escaping @MainActor (Ask) -> Void = { _ in },
         onProgress: @escaping @MainActor (HiyCard.Status) -> Void = { _ in }
     ) {
+        self.mode = mode
+        self.payingAsk = payingAsk
+        self.asks = asks
+        self.onAsked = onAsked
         self.recipient = recipient
         self.from = from
         self.service = service
@@ -57,14 +74,21 @@ public final class SendFlow {
 
     public var trimmedReason: String { reason.trimmingCharacters(in: .whitespacesAndNewlines) }
 
+    /// The amount: the ask's when one is being paid, else what was typed.
+    public var amount: USDCAmount? { payingAsk?.amount ?? entry.amount }
+    /// `$12.00`, for the sheet and the cards.
+    public var amountDisplay: String { payingAsk?.amount.dollarsDisplay ?? entry.display }
+
     // MARK: Validation
 
     /// The first thing wrong with the hiy as typed, or nil when it can be reviewed.
     public var problemBeforeReview: Problem? {
-        guard let amount = entry.amount else { return .noAmount }
+        guard let amount else { return .noAmount }
         if recipient.route == nil { return .noAddress }
         if recipient.address == from { return .sendingToYourself }
-        if let knownBalance, amount > knownBalance { return .notEnoughMoney }
+        // Only a wallet on Hiy can be asked: a phone number or a pasted account has no session to see it with.
+        if mode == .ask, recipient.address.map({ $0.kind != .contract }) ?? true || !recipient.isOnHiy { return .cannotAsk }
+        if mode == .hiy, let knownBalance, amount > knownBalance { return .notEnoughMoney }
         if trimmedReason.isEmpty { return .reasonRequired }
         return nil
     }
@@ -72,7 +96,7 @@ public final class SendFlow {
     // MARK: Navigation
 
     public func amountNext() {
-        guard entry.amount != nil, step == .amount else { return }
+        guard amount != nil, step == .amount else { return }
         step = .reason
     }
 
@@ -101,7 +125,7 @@ public final class SendFlow {
 
     /// The card the thread shows for this hiy.
     public func card(status: HiyCard.Status) -> HiyCard? {
-        guard let amount = entry.amount else { return nil }
+        guard let amount else { return nil }
         let escrow = recipient.route?.usesEscrow ?? false
         return HiyCard(
             id: cardID, direction: .sent, counterpart: recipient.name, amount: amount, reason: trimmedReason,
@@ -117,8 +141,9 @@ public final class SendFlow {
 
     /// Sends the reviewed hiy. Does nothing unless the flow is on review (or a failed attempt being retried).
     public func confirm() {
-        guard step == .review || isFailed, task == nil, problemBeforeReview == nil, let amount = entry.amount, let route = recipient.route else { return }
-        let hiy = OutgoingHiy(from: from, route: route, amount: amount, reason: trimmedReason, claimID: claimID)
+        guard step == .review || isFailed, task == nil, problemBeforeReview == nil, let amount, let route = recipient.route else { return }
+        if mode == .ask { confirmAsk(amount: amount, route: route); return }
+        let hiy = OutgoingHiy(from: from, route: route, amount: amount, reason: trimmedReason, claimID: claimID, askID: payingAsk?.id)
         step = .sending
         onProgress(.sending)
         let key = idempotencyKey
@@ -136,6 +161,24 @@ public final class SendFlow {
         }
     }
 
+    /// Asking instead of sending: one relay call under a session, no money moves, so there is no card to follow and no chime.
+    private func confirmAsk(amount: USDCAmount, route: HiyRoute) {
+        guard case .hiyAccount(let payer) = route else { return }
+        step = .sending
+        let key = idempotencyKey
+        let reason = trimmedReason
+        task = Task { [asks, from] in
+            do throws(AskFailure) {
+                let ask = try await asks.create(to: payer, amount: amount, reason: reason, idempotencyKey: key, as: from)
+                self.madeAsk = ask
+                self.onAsked(ask)
+                self.finish(.sent(SendReceipt(txHash: "", confirmed: true)), card: .sent)
+            } catch {
+                self.finish(.failed(SendFailure(reason: error.cancelled ? .signingFailed : .other, message: error.message)), card: .failed(error.message))
+            }
+        }
+    }
+
     /// Sending the same hiy again. A closed transfer gets a new key; every other failure keeps the key.
     public func retry() {
         guard case .failed(let failure) = step else { return }
@@ -149,7 +192,8 @@ public final class SendFlow {
     private func finish(_ step: Step, card status: HiyCard.Status) {
         self.step = step
         task = nil
-        onProgress(status)
+        // An ask moves no money and has no card of its own to follow: the thread shows it once the relay has it.
+        if mode == .hiy { onProgress(status) }
     }
 
     /// Waits for the send in progress (tests, and a clean shutdown).

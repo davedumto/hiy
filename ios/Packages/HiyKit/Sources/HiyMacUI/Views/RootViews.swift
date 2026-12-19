@@ -49,16 +49,14 @@ public struct PopoverRootView: View {
                 TagStepView(model: model)
             } else {
                 VStack(spacing: 8) {
-                    // The balance is on screen in every view of the dropdown (P8): here above the conversation, and under the back bar of
-                    // every pushed screen (see `NavBar`). A new wallet's home shows it large instead.
-                    if model.popoverShowsBalanceCard { BalanceHeader(model: model, style: .compact).padding(.top, 4) }
+                    // The balance is on screen in every view of the dropdown (P8): under the conversation's header and under the
+                    // back bar of every pushed screen (`ConversationView`, `NavBar`). A new wallet's home shows it large instead.
                     if let route = model.path.last { RouteScreen(route: route, model: model).id(route) } else { HomeContent(model: model) }
                 }
                 .environment(\.balanceCardModel, model)
             }
         }
         .onPreferenceChange(WantedContentHeightKey.self) { model.popoverWantsContentHeight($0) }
-        .onChange(of: model.popoverShowsBalanceCard) { _, _ in model.updatePopoverHeight() }
         // Margins around every screen, so nothing sits against the popover's edge. The background stays full-bleed.
         .padding(.horizontal, 12).padding(.top, PopoverMetrics.topMargin).padding(.bottom, PopoverMetrics.bottomMargin)
         .background(PopoverBackground())

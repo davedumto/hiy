@@ -1,14 +1,14 @@
 import HiyCore
 import SwiftUI
 
-/// The header of a conversation: avatar, name, pin count and the expand / collapse control (frames D7, E1).
+/// The header of a conversation: the face (or faces), the name and @tag, and the two things you do here: Hiy and Ask (P1).
 struct ConversationHeader: View {
     let conversation: Conversation
     let model: AppModel
     var showsExpandControl = true
 
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 12) {
             if !model.isExpanded {
                 Button { model.push(.conversations) } label: {
                     Text("‹").font(Theme.font(30)).foregroundStyle(Theme.Text.secondary)
@@ -21,28 +21,55 @@ struct ConversationHeader: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(conversation.id == "me" ? model.displayName : conversation.title)
                     .font(Theme.font(Theme.Size.screenTitle, Theme.Weight.headline)).foregroundStyle(Theme.Text.primary).lineLimit(1)
-                Text(conversation.subtitle).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary).lineLimit(1)
+                Text(subtitle).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary).lineLimit(1)
             }
             .layoutPriority(1)
             Spacer(minLength: 4)
-            HStack(spacing: 5) {
-                IconView(.pin, size: 13)
-                Text("2").font(Theme.font(Theme.Size.body))
+            ThreadActionButton(title: Copy.text("home.actions.hiy"), isPrimary: true) { startHiy() }
+            if model.asksEnabled {
+                ThreadActionButton(title: Copy.text("home.actions.ask"), isPrimary: false) { startAsk() }
             }
-            .foregroundStyle(Theme.Text.secondary).fixedSize()
-            .padding(.horizontal, 11).padding(.vertical, 7)
-            .background(Theme.Surface.fill3, in: Capsule())
-            .accessibilityLabel(Copy.text("home.thread.pinned", ["count": "2"]))
             if showsExpandControl {
                 Button { model.setExpanded(!model.isExpanded) } label: {
                     IconView(model.isExpanded ? .collapse : .expand, size: 20).foregroundStyle(Theme.Text.secondary)
-                        .frame(width: 36, height: Theme.minimumTapTarget)
+                        .frame(width: 30, height: Theme.minimumTapTarget)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Copy.text(model.isExpanded ? "home.window.collapse" : "home.window.expand"))
             }
         }
         .padding(.horizontal, 6).padding(.top, 8).padding(.bottom, 6)
+    }
+
+    /// `@kemi` when the person was found by tag, else the line the conversation already has.
+    private var subtitle: String {
+        if let tag = conversation.person?.tag { return Copy.text("home.thread.subtitle.tag", ["tag": tag]) }
+        return conversation.subtitle
+    }
+
+    private func startHiy() {
+        if let person = conversation.person { model.beginHiy(to: person) } else { model.push(.choosePayee) }
+    }
+
+    private func startAsk() {
+        if let person = conversation.person { model.beginAsk(from: person) } else { model.push(.choosePayee) }
+    }
+}
+
+/// The two actions of a thread: Hiy (filled) and Ask (outlined).
+struct ThreadActionButton: View {
+    let title: String
+    let isPrimary: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title).font(Theme.font(Theme.Size.body + 1, Theme.Weight.button))
+                .foregroundStyle(isPrimary ? Theme.Action.primaryButtonText : Theme.Text.primary)
+                .padding(.horizontal, 16).frame(height: 34)
+                .background(isPrimary ? Theme.Action.primaryButtonBackground : Theme.Surface.fill3, in: Capsule())
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -165,7 +192,14 @@ struct HiyCardView: View {
             if !card.reason.isEmpty {
                 Text(card.reason).font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.primary)
             }
-            footer.padding(.top, 8)
+            HStack(alignment: .center, spacing: 8) {
+                footer
+                Spacer(minLength: 8)
+                if let created = card.createdAt {
+                    Text(created, format: .dateTime.hour().minute()).font(Theme.font(Theme.Size.small)).foregroundStyle(Theme.Text.timeLabel)
+                }
+            }.padding(.top, 8)
+            CardDetails(card: card)
         }
         .frame(maxWidth: .infinity, alignment: .leading).padding(20)
         .background(card.direction == .sent ? Theme.Surface.bubbleMine : Theme.Surface.fill2, in: RoundedRectangle(cornerRadius: Theme.Radius.hiyCard))
@@ -190,7 +224,7 @@ struct HiyCardView: View {
         case .sending:
             HStack(spacing: 8) { ProgressView().controlSize(.small).colorScheme(.dark); Text(Copy.text("common.sending")).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary) }
         case .sent:
-            Text(Copy.text("hiy.card.sent") + (card.isSample ? Copy.text("common.sample.suffix") : "")).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
+            StatusChip(text: Copy.text("hiy.card.sent") + (card.isSample ? Copy.text("common.sample.suffix") : ""))
         case .failed:
             HStack {
                 Circle().fill(Theme.Action.error).frame(width: 20, height: 20)
@@ -213,28 +247,26 @@ struct HiyCardView: View {
         case .working(let text):
             HStack(spacing: 8) { ProgressView().controlSize(.small).colorScheme(.dark); Text(text).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary) }
         case .accepted:
-            Text(Copy.text("hiy.card.accepted") + (card.isSample ? Copy.text("common.sample.suffix") : "")).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
+            StatusChip(text: Copy.text("hiy.card.accepted") + (card.isSample ? Copy.text("common.sample.suffix") : ""))
         case .received:
-            Text(Copy.text("hiy.card.received")).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
+            StatusChip(text: Copy.text("hiy.card.received"))
         case .declined:
-            Text(card.direction == .sent ? Copy.text("hiy.card.declinedMine", ["amount": card.amount.dollarsDisplay]) : Copy.text("hiy.card.declined"))
-                .font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
+            StatusChip(text: card.direction == .sent ? Copy.text("hiy.card.declinedMine", ["amount": card.amount.dollarsDisplay]) : Copy.text("hiy.card.declined"))
         case .waiting(let expiresAt):
             // The countdown follows the clock without the model having to tick.
             TimelineView(.periodic(from: .now, by: 30)) { context in
-                Text(card.heldForNonUser
-                     ? Copy.text("claim.card.pending", ["name": card.counterpart])
-                     : Copy.text("hiy.card.waiting", ["name": card.counterpart, "countdown": Countdown.refundsIn(expiresAt, now: context.date)]))
-                    .font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
+                StatusChip(text: card.heldForNonUser
+                           ? Copy.text("claim.card.pending", ["name": card.counterpart])
+                           : Copy.text("hiy.card.waiting", ["name": card.counterpart, "countdown": Countdown.refundsIn(expiresAt, now: context.date)]))
             }
         case .refunding:
-            Text(Copy.text("hiy.card.refunding", ["amount": card.amount.dollarsDisplay])).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
+            StatusChip(text: Copy.text("hiy.card.refunding", ["amount": card.amount.dollarsDisplay]))
         case .notClaimed:
-            Text(card.heldForNonUser
-                     ? Copy.text("claim.card.refunded", ["name": card.counterpart, "amount": card.amount.dollarsDisplay])
-                     : Copy.text("hiy.card.notAccepted", ["name": card.counterpart, "amount": card.amount.dollarsDisplay])).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
+            StatusChip(text: card.heldForNonUser
+                       ? Copy.text("claim.card.refunded", ["name": card.counterpart, "amount": card.amount.dollarsDisplay])
+                       : Copy.text("hiy.card.notAccepted", ["name": card.counterpart, "amount": card.amount.dollarsDisplay]))
         case .expired:
-            Text(Copy.text("hiy.card.expired", ["name": card.counterpart])).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
+            StatusChip(text: Copy.text("hiy.card.expired", ["name": card.counterpart]))
         }
     }
 
@@ -242,6 +274,46 @@ struct HiyCardView: View {
         HStack(spacing: 10) {
             PrimaryButton(title: Copy.text("common.accept")) { model.acceptIncoming(id: card.id) }
             SecondaryButton(title: Copy.text("common.decline")) { model.declineIncoming(id: card.id) }
+        }
+    }
+}
+
+/// The small capsule that says where a hiy or an ask stands.
+struct StatusChip: View {
+    let text: String
+    var body: some View {
+        Text(text).font(Theme.font(Theme.Size.small + 1, Theme.Weight.button)).foregroundStyle(Theme.Text.secondary)
+            .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 10).padding(.vertical, 4).background(Theme.Surface.fill3, in: Capsule())
+    }
+}
+
+/// "Details" under a card: the other side's account and the transaction, for the person who wants them. Hidden until asked for.
+struct CardDetails: View {
+    let card: HiyCard
+    @State private var open = false
+
+    var body: some View {
+        if card.counterpartAddress != nil || card.txHash != nil {
+            VStack(alignment: .leading, spacing: 6) {
+                Button { open.toggle() } label: {
+                    HStack(spacing: 4) {
+                        Text(Copy.text("details.card.title")).font(Theme.font(Theme.Size.small, Theme.Weight.button))
+                        Text(open ? "⌃" : "⌄").font(Theme.font(Theme.Size.small))
+                    }.foregroundStyle(Theme.Text.timeLabel)
+                }.buttonStyle(.plain)
+                if open {
+                    if let address = card.counterpartAddress { line(Copy.text("details.card.account"), address.string) }
+                    if let hash = card.txHash { line(Copy.text("details.card.transaction"), hash) }
+                }
+            }.padding(.top, 6)
+        }
+    }
+
+    private func line(_ label: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(label).font(Theme.font(Theme.Size.small)).foregroundStyle(Theme.Text.timeLabel)
+            Text(value).font(.system(size: Theme.Size.small, design: .monospaced)).foregroundStyle(Theme.Text.secondary).textSelection(.enabled)
         }
     }
 }
@@ -304,42 +376,25 @@ struct ProgressBar: View {
     }
 }
 
+/// Plain notes are secondary (P1): one quiet line under the thread. Hiy and Ask are in the header.
 struct Composer: View {
     let model: AppModel
     let conversation: Conversation
     @State private var text = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            TextField("", text: $text, prompt: Text(conversation.id == "me" ? Copy.text("home.note.self") : Copy.text("home.note.other", ["title": conversation.title])).foregroundStyle(Theme.Text.disabled), axis: .vertical)
-                .textFieldStyle(.plain).font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.primary)
-                .lineLimit(1...3).onSubmit(sendNote)
-            HStack(spacing: 18) {
-                IconView(.voiceNote, size: 22).foregroundStyle(Theme.Text.primary).accessibilityHidden(true)
-                IconView(.record, size: 22).foregroundStyle(Theme.Text.primary).accessibilityHidden(true)
-                Menu {
-                    Button(Copy.text("home.actions.hiy")) { startHiy() }
-                    Button(Copy.text("common.receive")) { model.push(.receive) }
-                    Button(Copy.text("common.balance")) { model.push(.wallet) }
-                } label: {
-                    IconView(.plus, size: 22).foregroundStyle(Theme.Text.primary).frame(width: 30, height: 30)
-                }
-                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-                .accessibilityLabel(Copy.text("home.add.label"))
-                Spacer()
+        HStack(spacing: 10) {
+            TextField("", text: $text, prompt: Text(Copy.text("home.note.add")).foregroundStyle(Theme.Text.disabled))
+                .textFieldStyle(.plain).font(Theme.font(Theme.Size.body + 1)).foregroundStyle(Theme.Text.primary)
+                .onSubmit(sendNote)
+            if canSend {
                 Button(action: sendNote) {
-                    HStack(spacing: 6) { Text(Copy.text("home.note.send")); Text("↵") }
-                        .font(Theme.font(Theme.Size.body + 3, Theme.Weight.button))
-                        .foregroundStyle(canSend ? Theme.Action.primaryButtonText : Theme.Text.disabled)
-                        .padding(.horizontal, 22).padding(.vertical, 12)
-                        .background(canSend ? Theme.Action.primaryButtonBackground : Theme.Surface.fill3, in: Capsule())
-                }
-                .buttonStyle(.plain).disabled(!canSend)
+                    Text(Copy.text("home.note.send")).font(Theme.font(Theme.Size.body, Theme.Weight.button)).foregroundStyle(Theme.Text.primary)
+                }.buttonStyle(.plain)
             }
         }
-        .padding(18)
-        .background(Theme.Surface.fill3, in: RoundedRectangle(cornerRadius: Theme.Radius.composer))
-        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.composer).stroke(Theme.Surface.frameRim, lineWidth: 1))
+        .padding(.horizontal, 16).frame(height: 40)
+        .background(Theme.Surface.fill2, in: Capsule())
         .padding(.top, 8)
     }
 
@@ -348,9 +403,5 @@ struct Composer: View {
     private func sendNote() {
         model.sendNote(text)
         text = ""
-    }
-
-    private func startHiy() {
-        if let person = conversation.person { model.beginHiy(to: person) } else { model.push(.choosePayee) }
     }
 }

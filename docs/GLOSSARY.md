@@ -9,7 +9,9 @@ How the words are used on screen is in `shared/copy/en.json` (D-051). Words that
 | Term | Means | Replaces | Code name | API / DB name | Contract name |
 |---|---|---|---|---|---|
 | **hiy** | The verb (hiy, hiys, hiying, hiy'd; never "hiyed") and the noun ("a hiy"): money moving from one person to another. | transfer, payment, drop (in the app-level sense) | `Hiy` in `PreparedHiy`, `SubmittedHiy`, `HiyStatus`, `HiyService`, `HiyRecord`, `HiyState`, `prepareHiy`, `submitHiy` | `POST /v1/hiys/prepare`, `POST /v1/hiys/submit`, `GET /v1/hiys/:preparedId`; table `prepared_hiys`; prepared kind `hiy` | none: a plain hiy is a USDC `transfer` on chain |
-| **hiyve** | Friends paying one bill together. A hiyve has an organizer, members, a total and a share each. | split, channel, table, group | `Hiyve`, `HiyveShare`, `HiyveCardView`, `Conversation.Kind.hiyve` (build of create and live screens is pending) | not built | none |
+| **hiyve** | A shared space with at least one other person (two is allowed): friends paying a bill together, or two people with an ongoing tab. A hiyve has an organizer, members, and when it holds a bill, a total and a share each (D-074). | split, channel, table, group | `Hiyve`, `HiyveShare`, `HiyveCardView`, `Conversation.Kind.hiyve` (build of create and live screens is pending) | not built | none |
+| **bill** | An amount split among a hiyve's members. | split | `HiyveBill` (not built yet) | not built | none |
+| **ask** | A request for money, as a noun ("an ask") and a verb ("ask Tobi"). It is an off-chain relay record that is open, paid, declined or cancelled. Paying an ask is a hiy that carries the ask's id (D-077). The word "request" is never used on screen. | request | `Ask`, `AskCard` (not built yet) | not built | none |
 | **member** | A person in a hiyve. | participant | `HiyveMember` (not built yet) | not built | none |
 | **share** | What one member owes in a hiyve. | perPersonAmount | `share`, `HiyveShare` | not built | none |
 | **settled** | A hiyve where every share is in. On screen the word is "Sweet". | complete, finished | `settled` | not built | none |

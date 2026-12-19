@@ -32,6 +32,8 @@ public final class SendFlow {
     public let hiyID = UUID().uuidString
     /// The escrow claim this hiy becomes, when it goes through the escrow. Chosen once, so a retry cannot lock the money twice.
     public let claimID = ClaimID.random()
+    /// When the flow began: the time on the card.
+    public let createdAt = Date()
     public private(set) var idempotencyKey = RelayClient.newIdempotencyKey()
     /// What the wallet holds, when known. `nil` (unknown, offline) never blocks a send: the network decides.
     public var knownBalance: USDCAmount?
@@ -79,6 +81,13 @@ public final class SendFlow {
         step = .review
     }
 
+    /// The one-sheet path: from whatever is typed to sending, passing each check on the way. Does nothing while something is missing.
+    public func submit() {
+        if step == .amount { amountNext() }
+        if step == .reason { reasonNext() }
+        confirm()
+    }
+
     public func back() {
         switch step {
         case .reason: step = .amount
@@ -96,8 +105,11 @@ public final class SendFlow {
         let escrow = recipient.route?.usesEscrow ?? false
         return HiyCard(
             id: cardID, direction: .sent, counterpart: recipient.name, amount: amount, reason: trimmedReason,
-            status: status, isSample: false, claimID: escrow ? claimID : nil)
+            status: status, isSample: false, claimID: escrow ? claimID : nil, createdAt: createdAt,
+            counterpartAddress: recipient.address, txHash: receiptHash)
     }
+
+    private var receiptHash: String? { if case .sent(let receipt) = step { return receipt.txHash } else { return nil } }
 
     /// The thread's id for this hiy. For an escrow hiy it is the claim's and for a direct one it is made from the idempotency
     /// key, so the card the relay reports later is this same card.

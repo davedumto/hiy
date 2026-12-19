@@ -25,11 +25,6 @@ enum MacEnvironment {
     /// Where the wallet descriptor and the software key live: this app's own container.
     static func dataDirectory() -> URL { URL.applicationSupportDirectory.appendingPathComponent("hiy", isDirectory: true) }
 
-    /// The relying party for real Apple passkeys on the Mac. Blank until the domain is chosen (RP_ID), as on iPhone.
-    /// With it set, onboarding and sending use Touch ID and iCloud Keychain instead of the software key.
-    /// NOT RUN: that also needs a paid team's Associated Domains entitlement. Compiled only.
-    static let rpID: String? = nil
-
     /// The picture of this Mac's user account (System Settings > Users & Groups), not the iCloud one.
     static func accountPicture() -> NSImage? {
         let image = CBIdentity(name: NSUserName(), authority: CBIdentityAuthority.default())?.image
@@ -64,8 +59,6 @@ enum MacEnvironment {
         }
     }
 
-    private static func anchor() -> ASPresentationAnchor { NSApp.keyWindow ?? NSApp.windows.first ?? ASPresentationAnchor() }
-
     static func makeModel() throws -> AppModel {
         let network = try NetworkConfig.bundledTestnet()
         let relay = RelayClient(baseURL: relayURL(), network: network)
@@ -74,26 +67,15 @@ enum MacEnvironment {
         let deriver = LocalAddressDeriver(network: network, relay: relay)
         let log: OnboardingLog = { NSLog("[onboarding] %@", $0) }
         let configuration = OnboardingConfiguration(networkName: network.name)
-        let machine: OnboardingMachine
-        if let rpID {
-            machine = OnboardingMachine(
-                probe: PlatformCredentialProbe(rpID: rpID, presentationAnchor: anchor),
-                registrar: PlatformPasskeyRegistrar(rpID: rpID, presentationAnchor: anchor), store: KeychainDescriptorStore(),
-                deriver: deriver, profile: UserDefaultsProfileStore(), configuration: configuration, log: log)
-        } else {
-            machine = OnboardingMachine(
-                probe: vault, registrar: vault, store: FileDescriptorStore(url: directory.appendingPathComponent("wallet-descriptor.json")),
-                deriver: deriver, profile: UserDefaultsProfileStore(), configuration: configuration, log: log)
-        }
+        // The Mac's key is a Secure Enclave key behind Touch ID (D-047, D-066): there is no iCloud probe and no synced descriptor.
+        let machine = OnboardingMachine(
+            probe: vault, registrar: vault, store: FileDescriptorStore(url: directory.appendingPathComponent("wallet-descriptor.json")),
+            deriver: deriver, profile: UserDefaultsProfileStore(), configuration: configuration, log: log)
 
-        let rpID = Self.rpID
         // Every sponsored transaction is logged here (D-038). The Hiy relay serves the sponsor interface today (D-042).
         let relayer = HiyRelayerClient(relay: relay, log: SponsorshipLog())
         @Sendable func passkey(_ descriptor: WalletDescriptor) async throws -> any PasskeySigner {
-            if let rpID {
-                return await PlatformPasskeySigner(rpID: rpID, credentialID: descriptor.credentialID, presentationAnchor: { Self.anchor() })
-            }
-            return try await vault.currentSigner()
+            try await vault.currentSigner()
         }
         @Sendable func authSigner(_ descriptor: WalletDescriptor) async throws -> AuthEntrySigner {
             let passkey = try await passkey(descriptor)

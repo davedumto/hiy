@@ -62,6 +62,12 @@ public enum Theme {
 
     // MARK: Actions
 
+    /// The honey accent (the product's one colour). The design canvas has no token for it yet, so it lives here until it does
+    /// (`Resources/colors.json` must stay byte-equal to the canvas file).
+    public enum Accent {
+        public static let honey = Color(red: 0.96, green: 0.72, blue: 0.20)
+    }
+
     public enum Action {
         public static let primaryButtonBackground = Theme.color { try $0.action("primaryButtonBg") }
         public static let primaryButtonText = Theme.color { try $0.action("primaryButtonText") }

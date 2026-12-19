@@ -55,7 +55,7 @@ public struct OnboardingScreen: Equatable, Sendable {
             return .init(kind: .busy, title: Copy.text("onboarding.busy.title"))
         case .iCloudKeychainOff:
             return .init(
-                kind: .help, title: Copy.text("onboarding.keychain.title"), message: Copy.text("ios.onboarding.keychain.body"),
+                kind: .help, title: Copy.text("ios.onboarding.keychain.title"), message: Copy.text("ios.onboarding.keychain.body"),
                 buttons: [.init(Copy.text("common.openSettings"), .openSettings), .init(Copy.text("common.tryAgain"), .retry, primary: false)])
         case .passcodeRequired:
             return .init(

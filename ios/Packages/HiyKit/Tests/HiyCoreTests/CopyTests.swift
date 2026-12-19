@@ -10,7 +10,7 @@ final class CopyTests: XCTestCase {
     }
 
     func testPlaceholdersAreFilledInOrder() {
-        XCTAssertEqual(Copy.text("hiy.send.confirm.title", ["name": "Tobi", "amount": "$12.00"]), "Hiy Tobi $12.00?")
+        XCTAssertEqual(Copy.text("hiy.card.waitingTitle", ["name": "Tobi", "amount": "$12.00"]), "$12.00 is waiting for Tobi")
     }
 
     func testTheSameValuesServeAnyLine() {
@@ -36,8 +36,8 @@ final class CopyTests: XCTestCase {
     }
 
     func testAMissingValueIsReportedWithTheKeyAndThePlaceholder() {
-        XCTAssertThrowsError(try Copy.render("hiy.send.confirm.title", ["name": "Tobi"])) {
-            XCTAssertEqual($0 as? Copy.Failure, .missingValue(key: "hiy.send.confirm.title", placeholder: "amount"))
+        XCTAssertThrowsError(try Copy.render("hiy.card.waitingTitle", ["name": "Tobi"])) {
+            XCTAssertEqual($0 as? Copy.Failure, .missingValue(key: "hiy.card.waitingTitle", placeholder: "amount"))
         }
     }
 
@@ -48,7 +48,7 @@ final class CopyTests: XCTestCase {
     }
 
     func testAValueMayContainBracesWithoutBeingReadAgain() throws {
-        XCTAssertEqual(try Copy.render("hiy.send.confirm.title", ["name": "{amount}", "amount": "$1.00"]), "Hiy {amount} $1.00?")
+        XCTAssertEqual(try Copy.render("hiy.card.waitingTitle", ["name": "{amount}", "amount": "$1.00"]), "$1.00 is waiting for {amount}")
     }
 
     // MARK: The file itself
@@ -82,7 +82,7 @@ final class CopyTests: XCTestCase {
     func testEveryPlaceholderIsOneTheCodeKnows() throws {
         let known: Set<String> = [
             "name", "amount", "title", "count", "tag", "suggestion", "organizer", "biometric", "limit", "n", "settled", "total",
-            "countdown", "reason", "duration", "verb",
+            "countdown", "reason", "duration", "verb", "time",
         ]
         for key in try canonical().keys {
             for placeholder in Copy.placeholders(in: key) { XCTAssertTrue(known.contains(placeholder), "\(key) uses {\(placeholder)}") }
@@ -119,11 +119,11 @@ final class CopyTests: XCTestCase {
             ("home.actions.share", "Share my tag"),
             ("hiy.send.search", "@tag, name or phone"),
             ("hiy.send.amount.title", "Hiy Tobi"),
-            ("hiy.send.note.label", "What's it for?"),
+            ("amount.sheet.reason", "What's it for?"),
             ("hiy.send.voice", "Hold to add a voice note"),
-            ("hiy.send.confirm.title", "Hiy Tobi $20.00?"),
+            ("hiy.card.waitingTitle", "$20.00 is waiting for Tobi"),
             ("hiy.send.confirm.newFace", "New to you. Check this is the right Tobi."),
-            ("hiy.send.confirm.cta", "Hiy with Touch ID"),
+            ("amount.sheet.confirmHiy", "Hiy with Touch ID"),
             ("hiy.send.success.title", "You hiy'd Tobi $20.00"),
             ("hiy.send.success.voice", "Your voice note is on its way."),
             ("hiy.send.failed.title", "That hiy didn't go through. Your money hasn't moved."),

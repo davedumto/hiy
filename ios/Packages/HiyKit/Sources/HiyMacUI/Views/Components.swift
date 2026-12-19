@@ -120,7 +120,8 @@ struct SampleDataNote: View {
         Text(text)
             .font(Theme.font(Theme.Size.label))
             .foregroundStyle(Theme.Text.timeLabel)
-            .padding(.horizontal, 10).padding(.vertical, 4)
+            .lineLimit(1).minimumScaleFactor(0.8)
+            .padding(.horizontal, 12).padding(.vertical, 5)
             .background(Theme.Surface.fill1, in: Capsule())
             .accessibilityLabel("Sample data")
     }

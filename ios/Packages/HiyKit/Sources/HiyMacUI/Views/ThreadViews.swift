@@ -9,7 +9,14 @@ struct ChannelHeader: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            AvatarView(initial: channel.id == "me" ? model.avatarInitial : String(channel.title.prefix(1)), tintKey: channel.tintKey, size: 46,
+            if !model.isExpanded {
+                Button { model.push(.channels) } label: {
+                    Text("‹").font(Theme.font(30)).foregroundStyle(Theme.Text.secondary)
+                        .frame(width: 28, height: Theme.minimumTapTarget)
+                }
+                .buttonStyle(.plain).accessibilityLabel("All channels")
+            }
+            AvatarView(initial: channel.id == "me" ? model.avatarInitial : String(channel.title.prefix(1)), tintKey: channel.tintKey, size: 42,
                        isGroup: channel.kind == .group)
             VStack(alignment: .leading, spacing: 1) {
                 Text(channel.id == "me" ? model.displayName : channel.title)
@@ -18,24 +25,24 @@ struct ChannelHeader: View {
             }
             .layoutPriority(1)
             Spacer(minLength: 4)
-            Pill {
-                HStack(spacing: 6) {
-                    IconView(.pin, size: 14)
-                    Text("2").font(Theme.font(Theme.Size.body))
-                }
-                .foregroundStyle(Theme.Text.secondary)
+            HStack(spacing: 5) {
+                IconView(.pin, size: 13)
+                Text("2").font(Theme.font(Theme.Size.body))
             }
+            .foregroundStyle(Theme.Text.secondary).fixedSize()
+            .padding(.horizontal, 11).padding(.vertical, 7)
+            .background(Theme.Surface.fill3, in: Capsule())
             .accessibilityLabel("2 pinned")
             if showsExpandControl {
                 Button { model.setExpanded(!model.isExpanded) } label: {
                     IconView(model.isExpanded ? .collapse : .expand, size: 20).foregroundStyle(Theme.Text.secondary)
-                        .frame(width: Theme.minimumTapTarget, height: Theme.minimumTapTarget)
+                        .frame(width: 36, height: Theme.minimumTapTarget)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(model.isExpanded ? "Collapse to the menu bar" : "Expand to a window")
             }
         }
-        .padding(.horizontal, 16).padding(.top, 14)
+        .padding(.horizontal, 6).padding(.top, 8).padding(.bottom, 6)
     }
 }
 
@@ -49,16 +56,16 @@ struct ChannelView: View {
         VStack(spacing: 0) {
             ChannelHeader(channel: channel, model: model, showsExpandControl: showsExpandControl)
             if !model.isOnline { OfflineBanner() }
-            if model.sampleDataOn { SampleDataNote(text: SampleData.notice).padding(.top, 8).padding(.horizontal, 16) }
+            if model.sampleDataOn { SampleDataNote(text: SampleData.notice).padding(.top, 6).padding(.bottom, 4) }
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(spacing: 10) {
+                    LazyVStack(spacing: 14) {
                         if channel.id == "sunday" { SplitCardView(model: model) }
                         ForEach(model.selectedThread) { item in
                             ThreadItemView(item: item, model: model, partner: channel.person?.name ?? channel.title).id(item.id)
                         }
                     }
-                    .padding(.horizontal, 16).padding(.vertical, 12)
+                    .padding(.horizontal, 4).padding(.vertical, 14)
                 }
                 .onChange(of: model.selectedThread.count) { _, _ in
                     if let last = model.selectedThread.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } }
@@ -85,7 +92,7 @@ struct OfflineBanner: View {
             .frame(maxWidth: .infinity, alignment: .leading).padding(14)
             .background(Theme.Surface.fill2, in: RoundedRectangle(cornerRadius: Theme.Radius.groupedList))
             .overlay(RoundedRectangle(cornerRadius: Theme.Radius.groupedList).stroke(Theme.Surface.frameRim, lineWidth: 1))
-            .padding(.horizontal, 16).padding(.top, 8)
+            .padding(.top, 8)
     }
 }
 
@@ -102,7 +109,7 @@ struct ThreadItemView: View {
             HStack(alignment: .bottom, spacing: 8) {
                 if fromThem { AvatarView(initial: String(partner.prefix(1)), tintKey: model.selectedChannel.tintKey, size: 34) } else { Spacer(minLength: 40) }
                 Text(text).font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.primary)
-                    .padding(.horizontal, 16).padding(.vertical, 11)
+                    .padding(.horizontal, 18).padding(.vertical, 12)
                     .background(fromThem ? Theme.Surface.bubbleTheirs : Theme.Surface.bubbleMine, in: RoundedRectangle(cornerRadius: Theme.Radius.bubble))
                 if fromThem { Spacer(minLength: 40) } else { AvatarView(initial: model.avatarInitial, tintKey: "Me / Kemi", size: 34) }
             }
@@ -150,7 +157,7 @@ struct PaymentCardView: View {
             Text(card.reason).font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.primary)
             footer.padding(.top, 8)
         }
-        .frame(maxWidth: .infinity, alignment: .leading).padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading).padding(20)
         .background(card.direction == .sent ? Theme.Surface.bubbleMine : Theme.Surface.fill2, in: RoundedRectangle(cornerRadius: Theme.Radius.paymentCard))
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.paymentCard).stroke(Theme.Surface.divider, lineWidth: 1))
         .accessibilityElement(children: .combine)
@@ -218,7 +225,7 @@ struct SplitCardView: View {
                 PrimaryButton(title: "Pay my \(mine.amount.dollarsDisplay)") { model.paySampleShare() }
             }
         }
-        .padding(16)
+        .padding(20)
         .background(Theme.Surface.fill2, in: RoundedRectangle(cornerRadius: Theme.Radius.paymentCard))
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.paymentCard).stroke(Theme.Surface.divider, lineWidth: 1))
     }
@@ -278,10 +285,10 @@ struct Composer: View {
                 .buttonStyle(.plain).disabled(!canSend)
             }
         }
-        .padding(16)
+        .padding(18)
         .background(Theme.Surface.fill3, in: RoundedRectangle(cornerRadius: Theme.Radius.composer))
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.composer).stroke(Theme.Surface.frameRim, lineWidth: 1))
-        .padding(.horizontal, 12).padding(.bottom, 12).padding(.top, 4)
+        .padding(.top, 8)
     }
 
     private var canSend: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }

@@ -17,6 +17,7 @@ struct RouteScreen: View {
         case .conversations: ConversationListScreen(model: model)
         case .info(let title): InfoScreen(model: model, title: title)
         case .newHiyve: NewHiyveScreen(model: model)
+        case .hiyveMember(let hiyveID, let asking): HiyveMemberPicker(model: model, hiyveID: hiyveID, asking: asking)
         case .shareBill(let hiyveID): ShareBillScreen(model: model, hiyveID: hiyveID)
         }
     }
@@ -88,12 +89,15 @@ public struct PopoverRootView: View {
 public struct ExpandedRootView: View {
     public static let size = CGSize(width: 860, height: 752)
     let model: AppModel
+    @Namespace private var walletCardSpace
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(model: AppModel) { self.model = model }
 
     public var body: some View {
         HStack(spacing: 0) {
-            ConversationsSidebar(model: model).frame(width: 400).clipped().background(Theme.Surface.glassSidebarTint)
+            // Not clipped and drawn on top, so the wallet card can glide across the divider to the Your Hiy screen and back.
+            ConversationsSidebar(model: model).frame(width: 400).background(Theme.Surface.glassSidebarTint).zIndex(1)
             Theme.Surface.divider.frame(width: 1)
             ZStack {
                 Theme.Surface.glassTint
@@ -106,6 +110,8 @@ public struct ExpandedRootView: View {
             }
         }
         .frame(width: Self.size.width, height: Self.size.height)
+        .environment(\.walletCardNamespace, walletCardSpace)
+        .animation(reduceMotion ? nil : .spring(response: 0.55, dampingFraction: 0.82), value: model.path.last == .wallet)
         // The window's title bar is transparent over the content, so lay out against the whole window, not under the bar.
         .ignoresSafeArea()
         .scrollIndicators(.hidden)
@@ -115,6 +121,7 @@ public struct ExpandedRootView: View {
 
 struct ConversationsSidebar: View {
     let model: AppModel
+    @Environment(\.walletCardNamespace) private var walletCard
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -127,7 +134,10 @@ struct ConversationsSidebar: View {
             }
             .padding(.leading, 76).padding(.trailing, 16).padding(.top, 12)
             // The balance is the largest thing in the sidebar and never leaves it (P8).
-            BalanceHeader(model: model, style: .full).padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 14)
+            // While the wallet screen is open the card is over there; it glides back here when that screen closes.
+            if model.path.last != .wallet {
+                BalanceHeader(model: model, style: .full).padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 14).walletCardGlide(walletCard)
+            }
             Text(Copy.text("home.list.title")).font(Theme.font(Theme.Size.body + 1, Theme.Weight.button)).foregroundStyle(Theme.Text.tertiary)
                 .padding(.horizontal, 18).padding(.bottom, 6)
             if model.showsConversations {
@@ -341,3 +351,5 @@ private struct MenuGlass: ViewModifier {
         }
     }
 }
+
+

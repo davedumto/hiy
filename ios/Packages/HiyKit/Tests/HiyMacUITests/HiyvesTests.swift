@@ -481,6 +481,36 @@ final class HiyvesModelTests: XCTestCase {
         XCTAssertNil(r.model.send)
     }
 
+    // MARK: Hiy and Ask inside a hiyve
+
+    func testTheMemberListIsTheHiyvesOwnPeopleWithoutMe() async throws {
+        let r = try await rig(faces: faces)
+        r.model.applyHiyves([hiyve([me, tobi, ama, zed])], bills: [:], now: t0)
+        let people = r.model.otherMembers(of: hiyveID)
+        XCTAssertEqual(people.count, 3)
+        XCTAssertFalse(people.contains { $0.address == me })
+        XCTAssertEqual(people.map(\.name).prefix(2), ["Tobi", "Ama"])
+        XCTAssertTrue(people.allSatisfy { $0.isOnHiy && $0.route == .hiyAccount($0.address!) })
+        XCTAssertTrue(r.model.otherMembers(of: "no-such-hiyve").isEmpty)
+    }
+
+    func testChoosingAMemberOpensTheAmountSheetForThemInTheRightMode() async throws {
+        let r = try await rig(faces: faces)
+        r.model.applyHiyves([hiyve()], bills: [:], now: t0)
+        r.model.select(try XCTUnwrap(r.model.hiyConversations.first))
+        XCTAssertEqual(r.model.selectedHiyve?.id, hiyveID)
+        r.model.push(.hiyveMember(hiyveID, asking: false))
+        r.model.chooseMember(try XCTUnwrap(r.model.otherMembers(of: hiyveID).first), asking: false)
+        XCTAssertEqual(r.model.send?.recipient.address, tobi)
+        XCTAssertEqual(r.model.send?.mode, .hiy)
+        XCTAssertEqual(r.model.path, [.send], "the picker is gone, the sheet is there")
+        r.model.finishSend()
+        r.model.push(.hiyveMember(hiyveID, asking: true))
+        r.model.chooseMember(try XCTUnwrap(r.model.otherMembers(of: hiyveID).last), asking: true)
+        XCTAssertEqual(r.model.send?.recipient.address, ama)
+        XCTAssertEqual(r.model.send?.mode, .ask)
+    }
+
     // MARK: Starting a hiyve
 
     func testAHiyveNeedsSomeoneOnHiyAndHoldsAtMostTwelve() async throws {
@@ -609,4 +639,18 @@ private struct FailingHiyves: HiyvesRepository {
     func bills(of hiyveID: String) async throws -> [Bill] { throw Down() }
     func create(name: String, members: [StellarAddress], idempotencyKey: String) async throws(HiyveFailure) -> Hiyve { throw HiyveFailure(message: "x") }
     func createBill(in hiyveID: String, title: String, total: USDCAmount, owing: [StellarAddress]?, includeMe: Bool, idempotencyKey: String) async throws(HiyveFailure) -> Bill { throw HiyveFailure(message: "x") }
+}
+
+final class HonestPlaceholderTests: XCTestCase {
+    @MainActor func testEverySettingsPlaceholderSaysOneSpecificThingNotTheGenericLine() {
+        let generic = Copy.text("settings.placeholder.generic")
+        for key in ["settings.list.notifications", "settings.list.permissions", "settings.list.recovery", "home.toolbar.search", "settings.list.signOut"] {
+            let line = InfoScreen.message(for: Copy.text(key))
+            XCTAssertNotEqual(line, generic, key)
+            XCTAssertFalse(line.isEmpty)
+        }
+        for key in ["settings.list.notifications", "settings.list.permissions", "settings.list.recovery"] {
+            XCTAssertTrue(InfoScreen.message(for: Copy.text(key)).contains("coming after the hackathon"), key)
+        }
+    }
 }

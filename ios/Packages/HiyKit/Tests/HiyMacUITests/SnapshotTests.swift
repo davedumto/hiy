@@ -173,6 +173,9 @@ final class SnapshotTests: XCTestCase {
         m.pop()
         m.push(.shareBill(flat.id))
         try render(PopoverRootView(model: m), size: PopoverRootView.size, name: "popover-hiyve-share-bill")
+        m.pop()
+        m.push(.hiyveMember(flat.id, asking: false))
+        try render(PopoverRootView(model: m), size: PopoverRootView.size, name: "popover-hiyve-member-picker")
     }
 
     func testLightScreens() async throws {

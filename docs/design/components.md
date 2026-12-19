@@ -109,3 +109,12 @@ Source: `ios/Packages/HiyKit/Sources/HiyMacUI/Views/` unless a path is given.
 ## SettingsMenuCard, BackChevron, WalletCardBackground
 
 `Views/RootViews.swift`, `Views/Components.swift`, `Views/BalanceHeader.swift`. *SettingsMenuCard*: the gear's glass pane (rows: Hiy, Start a hiyve, Wallet, Settings; each a honey glyph in a glass tile, a honey rim on the hovered row; `.glassEffect` on macOS 26, `.ultraThinMaterial` before). *BackChevron*: the back arrow as an SF Symbol so it sits on the text's centre line; the whole control is the hit area. *WalletCardBackground*: the balance card's honey gradient, richer in light appearance. **Screens:** `settings-menu-card`, `settings-menu-card-light`.
+
+## HiyveMemberPicker
+
+The list shown when Hiy or Ask is started from inside a hiyve: that hiyve's other members (never me), titled "Who in {name}?". Choosing one opens the amount sheet in the right mode. A conversation that is not a hiyve still uses the global people search.
+
+## Wallet card glide
+
+The wallet card is one view. It sits in the sidebar, and when "Your Hiy" opens it glides (matched geometry, spring) to the top of the right pane and stays pinned while only the history scrolls; the sidebar shows no card meanwhile. Leaving the screen glides it back. Reduce Motion: no animation.
+

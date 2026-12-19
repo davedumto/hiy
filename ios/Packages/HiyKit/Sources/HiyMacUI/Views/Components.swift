@@ -84,6 +84,23 @@ struct BackChevron: View {
     }
 }
 
+private struct WalletCardNamespaceKey: EnvironmentKey { static let defaultValue: Namespace.ID? = nil }
+
+extension EnvironmentValues {
+    /// Set by the expanded window so the wallet card can travel between the sidebar and the Your Hiy screen.
+    var walletCardNamespace: Namespace.ID? {
+        get { self[WalletCardNamespaceKey.self] }
+        set { self[WalletCardNamespaceKey.self] = newValue }
+    }
+}
+
+extension View {
+    /// Makes this the one wallet card that glides between the sidebar and the wallet screen (when there is a window to glide in).
+    @ViewBuilder func walletCardGlide(_ namespace: Namespace.ID?) -> some View {
+        if let namespace { matchedGeometryEffect(id: "walletCard", in: namespace) } else { self }
+    }
+}
+
 private struct BalanceCardModelKey: EnvironmentKey { static let defaultValue: AppModel? = nil }
 
 extension EnvironmentValues {

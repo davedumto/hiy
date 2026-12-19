@@ -15,11 +15,11 @@ import HiyStellar
 /// both still blank. The vault is the stand-in, and the Settings screen says so.
 @MainActor
 enum MacEnvironment {
-    /// The relay the send goes through. `HIY_RELAY_URL` (environment) or the `HIYRelayURL` default, else the local one.
+    /// The relay the send goes through. `HIY_RELAY_URL` (environment) or the `HIYRelayURL` default, else the hosted testnet relay (docs/ops/hosting.md). For a relay on this Mac: `defaults write app.hiy.mac HIYRelayURL http://127.0.0.1:8787`.
     static func relayURL() -> URL {
         if let text = ProcessInfo.processInfo.environment["HIY_RELAY_URL"] ?? UserDefaults.standard.string(forKey: "HIYRelayURL"),
            let url = URL(string: text) { return url }
-        return URL(string: "http://127.0.0.1:8787")!
+        return URL(string: "https://relay-production-46f25af5.up.railway.app")!
     }
 
     /// Where the wallet descriptor and the software key live: this app's own container.

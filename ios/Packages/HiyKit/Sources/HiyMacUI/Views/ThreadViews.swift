@@ -47,11 +47,11 @@ struct ConversationHeader: View {
     }
 
     private func startHiy() {
-        if let person = conversation.person { model.beginHiy(to: person) } else { model.push(.choosePayee) }
+        if let person = conversation.person { model.beginHiy(to: person) } else if let hiyve = model.selectedHiyve { model.push(.hiyveMember(hiyve.id, asking: false)) } else { model.push(.choosePayee) }
     }
 
     private func startAsk() {
-        if let person = conversation.person { model.beginAsk(from: person) } else { model.push(.choosePayee) }
+        if let person = conversation.person { model.beginAsk(from: person) } else if let hiyve = model.selectedHiyve { model.push(.hiyveMember(hiyve.id, asking: true)) } else { model.push(.choosePayee) }
     }
 }
 

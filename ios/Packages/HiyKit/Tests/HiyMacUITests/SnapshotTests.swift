@@ -12,7 +12,7 @@ private struct ZeroBalance: BalanceReading {
 }
 
 private struct NoSend: SendService {
-    func send(intent: TransferIntent, idempotencyKey: String) async throws(SendFailure) -> SendReceipt {
+    func send(_ payment: OutgoingPayment, idempotencyKey: String) async throws(SendFailure) -> SendReceipt {
         throw SendFailure(reason: .offline, message: "You're offline. Hiy will send when you're back.")
     }
 }
@@ -62,6 +62,29 @@ final class SnapshotTests: XCTestCase {
         guard let dir, let png = rep.representation(using: .png, properties: [:]) else { return }
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
+    }
+
+    /// The card states real payments add: waiting with the refund countdown, not claimed, incoming that failed to settle.
+    func testEscrowPaymentStates() async throws {
+        let m = try await model()
+        let now = Date()
+        func payment(_ direction: Payment.Direction, _ state: DropState, hoursAgo: Double, amount: String, reason: String) -> Payment {
+            let created = now.addingTimeInterval(-hoursAgo * 3600)
+            return Payment(
+                dropID: .random(), direction: direction, counterpart: direction == .received ? SampleData.address(for: "snap-other") : nil,
+                amount: try! USDCAmount(parsing: amount), reason: reason, createdAt: created, expiresAt: created.addingTimeInterval(86_400), state: state)
+        }
+        m.applyPayments([
+            payment(.sent, .open, hoursAgo: 0.1, amount: "12", reason: "Dinner on Friday"),
+            payment(.sent, .refunded, hoursAgo: 30, amount: "7.5", reason: "Concert ticket"),
+            payment(.received, .open, hoursAgo: 2, amount: "40", reason: "Rent share"),
+        ], now: now)
+        let incoming = try XCTUnwrap(m.paymentChannels.first(where: { $0.title != "Someone" }))
+        m.select(incoming)
+        try render(PopoverRootView(model: m), size: PopoverRootView.size, name: "popover-escrow-incoming")
+        let someone = try XCTUnwrap(m.paymentChannels.first(where: { $0.title == "Someone" }))
+        m.select(someone)
+        try render(PopoverRootView(model: m), size: PopoverRootView.size, name: "popover-escrow-waiting-and-refunded")
     }
 
     func testPopoverScreens() async throws {

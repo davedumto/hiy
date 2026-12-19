@@ -30,6 +30,8 @@ public final class SendFlow {
     public var reason = ""
     /// Stable for the life of the flow: it names the payment's card in the thread. The idempotency key may change on a retry; this never does.
     public let paymentID = UUID().uuidString
+    /// The escrow drop this payment becomes, when it goes through the escrow. Chosen once, so a retry cannot lock the money twice.
+    public let dropID = DropID.random()
     public private(set) var idempotencyKey = RelayClient.newIdempotencyKey()
     /// What the wallet holds, when known. `nil` (unknown, offline) never blocks a send: the network decides.
     public var knownBalance: USDCAmount?
@@ -58,7 +60,7 @@ public final class SendFlow {
     /// The first thing wrong with the payment as typed, or nil when it can be reviewed.
     public var problemBeforeReview: Problem? {
         guard let amount = entry.amount else { return .noAmount }
-        if recipient.address == nil { return .noAddress }
+        if recipient.route == nil { return .noAddress }
         if recipient.address == from { return .sendingToYourself }
         if let knownBalance, amount > knownBalance { return .notEnoughMoney }
         if trimmedReason.isEmpty { return .reasonRequired }
@@ -91,28 +93,31 @@ public final class SendFlow {
     /// The card the thread shows for this payment.
     public func card(status: PaymentCard.Status) -> PaymentCard? {
         guard let amount = entry.amount else { return nil }
+        let escrow = recipient.route?.usesEscrow ?? false
         return PaymentCard(
-            id: "send-\(paymentID)", direction: .sent, counterpart: recipient.name, amount: amount, reason: trimmedReason,
-            status: status, isSample: false)
+            id: cardID, direction: .sent, counterpart: recipient.name, amount: amount, reason: trimmedReason,
+            status: status, isSample: false, dropID: escrow ? dropID : nil)
     }
+
+    /// The thread's id for this payment. For an escrow payment it is the drop's, so the card the relay reports later is this same card.
+    public var cardID: String { (recipient.route?.usesEscrow ?? false) ? PaymentCard.id(for: dropID) : "send-\(paymentID)" }
 
     /// Sends the reviewed payment. Does nothing unless the flow is on review (or a failed attempt being retried).
     public func confirm() {
-        guard step == .review || isFailed, task == nil, problemBeforeReview == nil, let amount = entry.amount, let to = recipient.address else { return }
-        let intent: TransferIntent
-        do { intent = try TransferIntent(from: from, to: to, amount: amount) } catch { return }
+        guard step == .review || isFailed, task == nil, problemBeforeReview == nil, let amount = entry.amount, let route = recipient.route else { return }
+        let payment = OutgoingPayment(from: from, route: route, amount: amount, reason: trimmedReason, dropID: dropID)
         step = .sending
         onProgress(.sending)
         let key = idempotencyKey
         task = Task { [service] in
             let outcome: Result<SendReceipt, SendFailure>
             do throws(SendFailure) {
-                outcome = .success(try await service.send(intent: intent, idempotencyKey: key))
+                outcome = .success(try await service.send(payment, idempotencyKey: key))
             } catch {
                 outcome = .failure(error)
             }
             switch outcome {
-            case .success(let receipt): self.finish(.sent(receipt), card: .sent)
+            case .success(let receipt): self.finish(.sent(receipt), card: receipt.expiresAt.map { .waiting(expiresAt: $0) } ?? .sent)
             case .failure(let failure): self.finish(.failed(failure), card: .failed(failure.message))
             }
         }

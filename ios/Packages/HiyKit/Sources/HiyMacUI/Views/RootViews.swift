@@ -26,7 +26,7 @@ struct HomeContent: View {
     var showsExpandControl = true
 
     var body: some View {
-        if model.sampleDataOn { ChannelView(model: model, showsExpandControl: showsExpandControl) } else { HomeReadyView(model: model) }
+        if model.showsChannels { ChannelView(model: model, showsExpandControl: showsExpandControl) } else { HomeReadyView(model: model) }
     }
 }
 
@@ -118,10 +118,10 @@ struct ChannelsSidebar: View {
                     .font(Theme.font(Theme.Size.label, Theme.Weight.button)).foregroundStyle(Theme.Text.secondary).multilineTextAlignment(.center)
                     .lineLimit(1).fixedSize().padding(.horizontal, 12).padding(.vertical, 6).background(Theme.Surface.fill3, in: Capsule())
             }.padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 12)
-            if model.sampleDataOn {
+            if model.showsChannels {
                 ScrollView {
                     VStack(spacing: 0) {
-                        ForEach(SampleData.channels) { channel in ChannelRow(channel: channel, model: model) }
+                        ForEach(model.channels) { channel in ChannelRow(channel: channel, model: model) }
                         HStack(spacing: 12) {
                             Circle().stroke(Theme.Text.disabled, lineWidth: 1).frame(width: 42, height: 42)
                                 .overlay(IconView(.link, size: 16).foregroundStyle(Theme.Text.secondary))
@@ -133,7 +133,7 @@ struct ChannelsSidebar: View {
                         }.padding(.horizontal, 18).padding(.top, 18)
                     }
                 }
-                SampleDataNote().padding(20)
+                if model.sampleDataOn { SampleDataNote().padding(20) }
             } else {
                 Text("No channels yet.").font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary).padding(14)
                 Button("Show sample channels") { model.sampleDataOn = true }
@@ -201,7 +201,7 @@ struct ChannelListScreen: View {
             NavBar(title: "Channels") { model.pop() }
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    VStack(spacing: 2) { ForEach(SampleData.channels) { channel in ChannelRow(channel: channel, model: model) } }
+                    VStack(spacing: 2) { ForEach(model.channels) { channel in ChannelRow(channel: channel, model: model) } }
                     GroupedList {
                         row("New payment") { model.push(.choosePayee) }
                         RowDivider()

@@ -59,21 +59,33 @@ enum MacEnvironment {
         }
 
         let rpID = Self.rpID
+        // Every sponsored transaction is logged here (D-038). The Hiy relay serves the sponsor interface today (D-042).
+        let relayer = HiyRelayerClient(relay: relay, log: SponsorshipLog())
+        @Sendable func authSigner(_ descriptor: WalletDescriptor) async throws -> AuthEntrySigner {
+            let passkey: any PasskeySigner
+            if let rpID {
+                passkey = await PlatformPasskeySigner(rpID: rpID, credentialID: descriptor.credentialID, presentationAnchor: { Self.anchor() })
+            } else {
+                passkey = try await vault.passkeySigner()
+            }
+            let signer = try WebAuthnSigner(
+                verifier: network.webauthnVerifier, publicKey65: descriptor.publicKey65, credentialID: descriptor.credentialID)
+            return AuthEntrySigner(network: network, signer: signer, passkey: passkey)
+        }
         let services = MacServices(
             balance: USDCBalanceReader(network: network),
             makeSendService: { descriptor in
-                let passkey: any PasskeySigner
-                if let rpID {
-                    passkey = await PlatformPasskeySigner(rpID: rpID, credentialID: descriptor.credentialID, presentationAnchor: { Self.anchor() })
-                } else {
-                    passkey = try await vault.passkeySigner()
-                }
-                let signer = try WebAuthnSigner(
-                    verifier: network.webauthnVerifier, publicKey65: descriptor.publicKey65, credentialID: descriptor.credentialID)
-                return RelaySendService(
-                    relay: relay, signer: AuthEntrySigner(network: network, signer: signer, passkey: passkey),
-                    account: .init(credentialID: descriptor.credentialID, publicKey65: descriptor.publicKey65))
+                RelaySendService(
+                    relay: relay, signer: try await authSigner(descriptor),
+                    account: .init(credentialID: descriptor.credentialID, publicKey65: descriptor.publicKey65), relayer: relayer)
             },
+            makePayments: { descriptor in
+                RelayPaymentsRepository(
+                    relay: relay, relayer: relayer, identity: .init(credentialID: descriptor.credentialID, publicKey65: descriptor.publicKey65),
+                    makeSigner: { try await authSigner(descriptor) })
+            },
+            paymentNotes: FilePaymentNotes(url: directory.appendingPathComponent("payment-notes.json")),
+            paymentPollInterval: .seconds(15),
             copyToPasteboard: { text in
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(text, forType: .string)

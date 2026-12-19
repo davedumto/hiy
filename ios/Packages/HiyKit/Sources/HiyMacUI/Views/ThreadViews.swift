@@ -158,6 +158,10 @@ struct ThreadItemView: View {
             HiyCardView(card: card, model: model)
         case .ask(let card):
             AskCardView(card: card, model: model)
+        case .hiyve(let card):
+            HiyveMembersCard(card: card, model: model)
+        case .bill(let card):
+            BillCardView(card: card, model: model)
         }
     }
 }

@@ -26,6 +26,8 @@ public struct MacServices: Sendable {
     public var makeVoicePlayer: @MainActor @Sendable () -> any VoicePlayer
     /// Asks, under a session the wallet's passkey opens (D-077, D-078).
     public var makeAsks: @Sendable (WalletDescriptor) -> any AsksRepository
+    /// Hiyves and bills, under the same session as asks (D-091).
+    public var makeHiyves: @Sendable (WalletDescriptor) -> any HiyvesRepository
     /// Tags and test money (D-064).
     public var makeDirectory: @Sendable (WalletDescriptor) -> any DirectoryService
     public var preferences: any PreferencesStore
@@ -51,6 +53,7 @@ public struct MacServices: Sendable {
         makeHiys: @escaping @Sendable (WalletDescriptor) -> any HiysRepository = { _ in NoHiys() },
         hiyNotes: any HiyNotesStore = MemoryHiyNotes(),
         makeAsks: @escaping @Sendable (WalletDescriptor) -> any AsksRepository = { _ in NoAsks() },
+        makeHiyves: @escaping @Sendable (WalletDescriptor) -> any HiyvesRepository = { _ in NoHiyves() },
         makeVoice: @escaping @Sendable (WalletDescriptor) -> any VoiceRepository = { _ in NoVoice() },
         makeVoiceRecorder: @escaping @MainActor @Sendable () -> any VoiceRecorder = { AVVoiceRecorder() },
         makeVoicePlayer: @escaping @MainActor @Sendable () -> any VoicePlayer = { AVVoicePlayer() },
@@ -71,6 +74,7 @@ public struct MacServices: Sendable {
         self.makeHiys = makeHiys
         self.hiyNotes = hiyNotes
         self.makeAsks = makeAsks
+        self.makeHiyves = makeHiyves
         self.makeVoice = makeVoice
         self.makeVoiceRecorder = makeVoiceRecorder
         self.makeVoicePlayer = makeVoicePlayer
@@ -94,6 +98,10 @@ public enum Route: Hashable, Sendable {
     case wallet
     case receive
     case settings
+    /// Starting a hiyve: a name and who is in it.
+    case newHiyve
+    /// Sharing a bill in the hiyve with this id.
+    case shareBill(String)
     /// The list of conversations, for leaving a chat in the popover.
     case conversations
     /// A screen of the design that has no backend yet (add money, cash out, recovery...). Local sample text only.
@@ -145,7 +153,7 @@ public final class AppModel {
     private var seenDirect: Set<String> = []
     private var directLoaded = false
     /// Conversations that exist because of real hiys (a phone number, an account address) and are not in the sample set.
-    public private(set) var hiyConversations: [Conversation] = []
+    public internal(set) var hiyConversations: [Conversation] = []
     public var hiyve = SampleData.sundayLunchHiyve()
     public private(set) var balance: BalanceState = .unknown
     public private(set) var lastBalance: USDCAmount?
@@ -177,6 +185,18 @@ public final class AppModel {
     var voiceSounds: [String: VoiceSound] = [:]
     /// What each voice note is doing: loading, playing, or why it could not play. Absent: idle.
     public internal(set) var voicePlayback: [String: VoicePlayback] = [:]
+    var hiyvesService: (any HiyvesRepository)?
+    var hiyvesTask: Task<Void, Never>?
+    var hiyveActionTask: Task<Void, Never>?
+    /// The hiyves and bills as last read from the relay.
+    var knownHiyves: [Hiyve] = []
+    var knownBills: [String: [Bill]] = [:]
+    /// The bills whose settling this Mac has already shown, so the settled moment plays once.
+    var seenSettled: Set<String> = []
+    /// What the "Start a hiyve" and "Share a bill" screens are doing.
+    public internal(set) var hiyveAction = HiyveActionState.idle
+    /// A bill that has just settled: the thread plays the honeycomb's moment once.
+    public internal(set) var justSettledBillID: String?
     var asksTask: Task<Void, Never>?
     var askActionTasks: [String: Task<Void, Never>] = [:]
     /// The asks as last read from the relay, newest first.
@@ -340,7 +360,7 @@ public final class AppModel {
 
     /// Starts a hiy to `person`. Fails closed: no wallet, or a wallet the relay contradicted, sends nothing.
     @discardableResult
-    public func beginHiy(to person: Person, paying ask: Ask? = nil, mode: SendFlow.Mode = .hiy) -> Bool {
+    public func beginHiy(to person: Person, paying ask: Ask? = nil, payingBill: ShareToPay? = nil, mode: SendFlow.Mode = .hiy) -> Bool {
         guard machine.canSend, let from = address else {
             sendUnavailableReason = Copy.text("error.hiy.notReady")
             return false
@@ -349,7 +369,7 @@ public final class AppModel {
         let conversationID = conversationID(for: person)
         let flow = SendFlow(
             recipient: person, from: from, service: LazySendService(services: services, descriptor: descriptor), knownBalance: displayedBalance,
-            mode: mode, payingAsk: ask, asks: asksRepository(), onAsked: { [weak self] in self?.askWasMade($0) },
+            mode: mode, payingAsk: ask, payingBill: payingBill, asks: asksRepository(), onAsked: { [weak self] in self?.askWasMade($0) },
             recorder: voiceRecorder(), voices: voiceRepository(), onVoiceUploaded: { [weak self] note, clip in self?.voiceUploaded(note, clip: clip) },
             onProgress: { [weak self] status in self?.hiyProgressed(person: person, conversationID: conversationID, status: status) })
         send = flow
@@ -380,6 +400,7 @@ public final class AppModel {
             refreshHiys()
         case .sent:
             if flow.payingAsk != nil { refreshAsks() }
+            if flow.payingBill != nil { refreshHiyves() }
             localWalletHistory.insert(
                 WalletEntry(id: "wallet-\(card.id)", day: Copy.text("common.today"), title: Copy.text("balance.history.to", ["name": person.name]), detail: card.reason,
                             amountText: "−\(card.amount.dollarsDisplay)", tintKey: person.tintKey), at: 0)
@@ -501,6 +522,7 @@ public final class AppModel {
             if let hiys { applyHiys(hiys, now: services.now()) }
             if let direct { applyDirectHiys(direct, now: services.now()) }
             refreshAsks()
+            refreshHiyves()
         }
     }
 

@@ -53,6 +53,8 @@ public final class SendFlow {
     public var knownBalance: USDCAmount?
     /// Paying an ask: the amount is the ask's and cannot be changed, and the relay links the hiy to the ask.
     public let payingAsk: Ask?
+    /// Paying a share of a bill: the amount is the share's and cannot be changed, and the relay links the hiy to the bill (D-091).
+    public let payingBill: ShareToPay?
     /// The ask made in `.ask` mode, once the relay has it.
     public private(set) var madeAsk: Ask?
     public private(set) var recording: Recording = .none
@@ -75,13 +77,14 @@ public final class SendFlow {
 
     public init(
         recipient: Person, from: StellarAddress, service: any SendService, knownBalance: USDCAmount?,
-        mode: Mode = .hiy, payingAsk: Ask? = nil, asks: any AsksRepository = NoAsks(), onAsked: @escaping @MainActor (Ask) -> Void = { _ in },
+        mode: Mode = .hiy, payingAsk: Ask? = nil, payingBill: ShareToPay? = nil, asks: any AsksRepository = NoAsks(), onAsked: @escaping @MainActor (Ask) -> Void = { _ in },
         recorder: any VoiceRecorder = AVVoiceRecorder(), voices: any VoiceRepository = NoVoice(),
         onVoiceUploaded: @escaping @MainActor (VoiceNote, VoiceClip) -> Void = { _, _ in },
         onProgress: @escaping @MainActor (HiyCard.Status) -> Void = { _ in }
     ) {
         self.mode = mode
         self.payingAsk = payingAsk
+        self.payingBill = payingBill
         self.asks = asks
         self.onAsked = onAsked
         self.recorder = recorder
@@ -97,9 +100,11 @@ public final class SendFlow {
     public var trimmedReason: String { reason.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     /// The amount: the ask's when one is being paid, else what was typed.
-    public var amount: USDCAmount? { payingAsk?.amount ?? entry.amount }
+    public var amount: USDCAmount? { payingAsk?.amount ?? payingBill?.amount ?? entry.amount }
+    /// True when what is being paid was decided by an ask or a bill: the keypad is not shown.
+    public var hasFixedAmount: Bool { payingAsk != nil || payingBill != nil }
     /// `$12.00`, for the sheet and the cards.
-    public var amountDisplay: String { payingAsk?.amount.dollarsDisplay ?? entry.display }
+    public var amountDisplay: String { (payingAsk?.amount ?? payingBill?.amount)?.dollarsDisplay ?? entry.display }
 
     // MARK: Validation
 
@@ -172,7 +177,7 @@ public final class SendFlow {
             let outcome: Result<SendReceipt, SendFailure>
             do throws(SendFailure) {
                 try await uploadVoiceIfNeeded(to: route)
-                let hiy = OutgoingHiy(from: from, route: route, amount: amount, reason: trimmedReason, claimID: claimID, askID: payingAsk?.id, voiceID: uploadedVoice?.id)
+                let hiy = OutgoingHiy(from: from, route: route, amount: amount, reason: trimmedReason, claimID: claimID, askID: payingAsk?.id, voiceID: uploadedVoice?.id, billID: payingBill?.billID)
                 outcome = .success(try await service.send(hiy, idempotencyKey: key))
             } catch {
                 outcome = .failure(error)

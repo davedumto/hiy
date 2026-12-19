@@ -122,11 +122,11 @@ public struct RelayClient: Sendable {
     }
 
     /// `POST /v1/hiys/prepare`: the relay simulates the transfer and returns the entry to sign.
-    public func prepareHiy(intent: TransferIntent, reason: String? = nil, askID: String? = nil, voiceID: String? = nil, idempotencyKey: String) async throws -> PreparedHiy {
+    public func prepareHiy(intent: TransferIntent, reason: String? = nil, askID: String? = nil, voiceID: String? = nil, billID: String? = nil, idempotencyKey: String) async throws -> PreparedHiy {
         try Self.validate(idempotencyKey: idempotencyKey)
         let note = reason.flatMap { $0.isEmpty ? nil : $0 }
         let body = PrepareRequest(
-            from: intent.from.string, to: intent.to.string, amount: intent.amount.baseUnitsString, idempotencyKey: idempotencyKey, reason: note, askId: askID, voiceId: voiceID)
+            from: intent.from.string, to: intent.to.string, amount: intent.amount.baseUnitsString, idempotencyKey: idempotencyKey, reason: note, askId: askID, voiceId: voiceID, billId: billID)
         return try preparedHiy(from: try await post("/v1/hiys/prepare", body))
     }
 
@@ -285,6 +285,8 @@ private struct PrepareRequest: Encodable {
     let askId: String?
     /// A voice note uploaded for this recipient (D-079). The relay checks the sender and the recipient.
     let voiceId: String?
+    /// The bill whose share this hiy pays (D-091). The relay checks the payer, the creator and the amount.
+    let billId: String?
 }
 
 struct SubmitRequest: Encodable {

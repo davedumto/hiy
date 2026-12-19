@@ -174,18 +174,72 @@ public struct AskCard: Identifiable, Equatable, Sendable {
     }
 }
 
+/// One person of a hiyve as the thread draws them: a cell of the honeycomb.
+public struct HiyveMember: Identifiable, Equatable, Sendable {
+    public var id: String { address.string }
+    public let address: StellarAddress
+    public let name: String
+    public let tintKey: String
+    public let isMe: Bool
+
+    public init(address: StellarAddress, name: String, tintKey: String, isMe: Bool) {
+        self.address = address
+        self.name = name
+        self.tintKey = tintKey
+        self.isMe = isMe
+    }
+}
+
+/// The top of a hiyve's thread: who is in it.
+public struct HiyveCard: Identifiable, Equatable, Sendable {
+    public let hiyveID: String
+    public let name: String
+    public let members: [HiyveMember]
+    public var id: String { "hiyve-card-\(hiyveID)" }
+
+    public init(hiyveID: String, name: String, members: [HiyveMember]) {
+        self.hiyveID = hiyveID
+        self.name = name
+        self.members = members
+    }
+}
+
+/// A bill in a hiyve's thread (D-091): what it is, who has paid their share, and what this wallet can do.
+public struct BillCard: Identifiable, Equatable, Sendable {
+    public let bill: Bill
+    public let members: [HiyveMember]
+    /// This wallet's account, to tell which share is its own.
+    public let me: StellarAddress
+    public var id: String { "bill-\(bill.id)" }
+
+    public init(bill: Bill, members: [HiyveMember], me: StellarAddress) {
+        self.bill = bill
+        self.members = members
+        self.me = me
+    }
+
+    /// The share this wallet still owes, if any.
+    public var myOwedShare: BillShare? { bill.owed(by: me) }
+    public var iPaidTheBill: Bool { bill.creator == me }
+    public func member(_ address: StellarAddress) -> HiyveMember? { members.first { $0.address == address } }
+}
+
 public enum ThreadItem: Identifiable, Equatable, Sendable {
     case day(id: String, label: String)
     case text(id: String, fromThem: Bool, text: String)
     case voice(id: String, fromThem: Bool, seconds: Int)
     case hiy(HiyCard)
     case ask(AskCard)
+    case hiyve(HiyveCard)
+    case bill(BillCard)
 
     public var id: String {
         switch self {
         case .day(let id, _), .text(let id, _, _), .voice(let id, _, _): return id
         case .hiy(let card): return card.id
         case .ask(let card): return card.id
+        case .hiyve(let card): return card.id
+        case .bill(let card): return card.id
         }
     }
 }

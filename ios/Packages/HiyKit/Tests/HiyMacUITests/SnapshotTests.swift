@@ -141,6 +141,40 @@ final class SnapshotTests: XCTestCase {
         m.finishSend()
     }
 
+    func testHiyveScreens() async throws {
+        let names = ["Tobi", "Ama", "Dayo", "Ife", "Zara", "Kofi", "Nia", "Obi", "Lola", "Sam", "Temi"]
+        func account(_ name: String) -> StellarAddress { try! StellarAddress(kind: .contract, payload: Data(SHA256.hash(data: Data("hiyve-\(name)".utf8)))) }
+        let faces = names.enumerated().map { i, name in Face(id: name, name: name, tintKey: ["Tobi", "Ama", "Cash"][i % 3], address: account(name).string) }
+        let m = try await ModelFixture.model(balance: ScriptedBalance([.value("1234.5678")]), faces: faces)
+        let me = try XCTUnwrap(m.address)
+        let when = Date(timeIntervalSince1970: 1_766_000_000)
+        func hiyve(_ id: String, _ name: String, _ others: [String]) -> Hiyve { Hiyve(id: String(repeating: id, count: 16), name: name, creator: me, members: [me] + others.map(account), createdAt: when) }
+        func bill(_ id: String, in hiyve: Hiyve, _ title: String, total: String, paid: Set<String>, settled: Bool = false) throws -> Bill {
+            let shares = Bill.divide(try USDCAmount(parsing: total), among: hiyve.members).map { part in
+                BillShare(address: part.address, amount: part.amount, isPaid: part.address == me || paid.contains { account($0) == part.address })
+            }
+            return Bill(id: String(repeating: id, count: 16), hiyveID: hiyve.id, creator: me, title: title, total: try USDCAmount(parsing: total), isSettled: settled, createdAt: when, shares: shares)
+        }
+        let pair = hiyve("a1", "Tobi and me", ["Tobi"])
+        let flat = hiyve("b2", "Flat 4B", Array(names.prefix(4)))
+        let all = hiyve("c3", "Team lunch", names)
+        let flatBill = try bill("d4", in: flat, "Groceries", total: "50", paid: ["Tobi", "Ama"])
+        let allBill = try bill("e5", in: all, "Team lunch", total: "240", paid: Set(names), settled: true)
+        m.applyHiyves([pair, flat, all], bills: [flat.id: [flatBill], all.id: [allBill]], now: when)
+        m.select(try XCTUnwrap(m.hiyConversations.first { $0.id == pair.conversationID }))
+        try render(PopoverRootView(model: m), size: PopoverRootView.size, name: "popover-hiyve-two")
+        m.select(try XCTUnwrap(m.hiyConversations.first { $0.id == flat.conversationID }))
+        try render(PopoverRootView(model: m), size: PopoverRootView.size, name: "popover-hiyve-bill-five")
+        try render(PopoverRootView(model: m), size: PopoverRootView.size, name: "popover-hiyve-bill-five-light", light: true)
+        m.select(try XCTUnwrap(m.hiyConversations.first { $0.id == all.conversationID }))
+        try render(ExpandedRootView(model: m), size: ExpandedRootView.size, name: "window-hiyve-bill-twelve-settled")
+        m.push(.newHiyve)
+        try render(PopoverRootView(model: m), size: PopoverRootView.size, name: "popover-hiyve-new")
+        m.pop()
+        m.push(.shareBill(flat.id))
+        try render(PopoverRootView(model: m), size: PopoverRootView.size, name: "popover-hiyve-share-bill")
+    }
+
     func testLightScreens() async throws {
         let m = try await ModelFixture.model(balance: ScriptedBalance([.value("1234.5678")]))
         m.sampleDataOn = true

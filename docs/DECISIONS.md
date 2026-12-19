@@ -730,3 +730,9 @@
 - **Decision:** The relay sends every transaction from a source account, and one account can have one transaction in flight. Five funded testnet sender accounts (`RELAY_SENDER_SECRETS`) are leased one per in-flight transaction, first come first served, and handed back however the transaction ends. The faucet keeps the relay account (it is the USDC sender). Without sender accounts nothing changes.
 - **Live:** five share payments at the same moment, five sources, no sequence error, about 4.5 s in total (`npm run e2e:hiyve`).
 
+## D-093: How hiyves look and work on the Mac
+
+- **Date:** 2026-12-19
+- **Decision:** A hiyve is a conversation with its people as a honeycomb (2 to 12 cells, filled with honey as people pay, one pulse when the bill settles, none with Reduce Motion). "Start a hiyve" takes a name and people who are on Hiy (people this Mac has hiy'd, or by @tag); phone numbers cannot be in one. "Share a bill" is for what this wallet already paid: a title, a total, who shares it; the relay's even division is previewed with the same arithmetic. A share is paid with the ordinary amount sheet, amount and note fixed, the hiy carrying the bill id; the card turns only when the relay reads the payment from the chain. Settled is shown once per bill, and only when the app sees it settle (a bill already settled when first read is not news).
+- **Not done:** Hiy and Ask from inside a hiyve still open the people list rather than choosing within the hiyve; the sample hiyves (Flat 4B, Sunday lunch) remain under Sample data.
+

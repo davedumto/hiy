@@ -137,7 +137,7 @@ public final class AppModel {
 
     /// The panel's height from the screen's own height plus the balance card when it is showing.
     public func updatePopoverHeight() {
-        let height = PopoverMetrics.height(forContent: wantedContentHeight.map { $0 + (popoverShowsBalancePill ? PopoverMetrics.balanceCardSpace : 0) })
+        let height = PopoverMetrics.height(forContent: wantedContentHeight.map { $0 + (popoverShowsBalanceCard ? PopoverMetrics.balanceCardSpace : 0) })
         guard abs(height - popoverHeight) >= 1 else { return }
         popoverHeight = height
         onPopoverHeightChanged?(height)

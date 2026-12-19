@@ -50,6 +50,7 @@ struct ChannelHeader: View {
 struct ChannelView: View {
     let model: AppModel
     var showsExpandControl = true
+    @State private var metrics = ThreadMetrics()
 
     var body: some View {
         let channel = model.selectedChannel
@@ -66,7 +67,9 @@ struct ChannelView: View {
                         }
                     }
                     .padding(.horizontal, 4).padding(.vertical, 14)
+                    .reportsHeight(as: \.content)
                 }
+                .reportsHeight(as: \.viewport)
                 .onChange(of: model.selectedThread.count) { _, _ in
                     if let last = model.selectedThread.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } }
                 }
@@ -82,6 +85,9 @@ struct ChannelView: View {
             }
             Composer(model: model, channel: channel)
         }
+        .reportsHeight(as: \.total)
+        .onPreferenceChange(ThreadMetricsKey.self) { metrics = $0 }
+        .preference(key: WantedContentHeightKey.self, value: metrics.wantedHeight)
     }
 }
 

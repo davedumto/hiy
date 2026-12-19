@@ -84,6 +84,18 @@ public final class AppModel {
     /// Told when the user asks to expand or collapse; the app glue moves the popover and the window.
     public var onExpandedChanged: (@MainActor (Bool) -> Void)?
 
+    /// How tall the dropdown is right now (D-044). Screens report what they need; the menu bar controller resizes the panel.
+    public private(set) var popoverHeight: CGFloat = PopoverMetrics.maxHeight
+    public var onPopoverHeightChanged: (@MainActor (CGFloat) -> Void)?
+
+    /// A screen says how much content it has (`nil`: it does not measure itself and takes the full height).
+    public func popoverWantsContentHeight(_ wanted: CGFloat?) {
+        let height = PopoverMetrics.height(forContent: wanted)
+        guard abs(height - popoverHeight) >= 1 else { return }
+        popoverHeight = height
+        onPopoverHeightChanged?(height)
+    }
+
     // Data
     public var sampleDataOn = false
     public private(set) var threads = SampleData.initialThreads()

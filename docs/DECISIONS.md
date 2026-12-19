@@ -51,6 +51,7 @@
 | D-041 | Escrow contract ABI: one drop per payment, optional recipient, permissionless refund | Accepted | §4.3 |
 | D-042 | The Hiy relay serves the sponsor interface until the managed relayer key exists | Accepted | §4.4 |
 | D-043 | One context rule id per authorization context when signing | Accepted (found on testnet) | §3, §4.3 |
+| D-044 | Mac dropdown 424 wide, 194 to 652 tall by content, grows from the menu bar item | Accepted | none |
 
 ---
 
@@ -396,4 +397,12 @@
 - **Date:** 2026-12-19
 - **Decision:** engineering. The smart account's `__check_auth` needs `context_rule_ids` to have exactly one entry per authorization context, and every sub-invocation is a context (OZ `ContextRuleIdsLengthMismatch`, error 3014). A plain transfer has one context, an escrow `create_drop` has two (the escrow call and the USDC transfer it pulls), a claim or decline has one. Both signers (`relay/src/smartAccount.ts`, `AuthEntrySigner.swift`) now derive the list from the entry (the default rule 0 for each) instead of a fixed `[0]`.
 - **How it was found:** the first real `create_drop` on testnet failed in `__check_auth` with #3014. The fake-chain tests could not show it. `npm run e2e:escrow` now covers it against the real contracts.
+
+## D-044: The Mac dropdown follows the reference app's width and moves like it
+
+- **Date:** 2026-12-19
+- **Decision:** CTO. The dropdown is 424 pt wide (was 400) and as tall as its screen needs, between 194 pt and 652 pt. A conversation and a new wallet's home measure themselves (the part that does not scroll plus what the scroll area holds, plus 12 pt above and 18 pt below). Every other screen (onboarding, send, wallet, receive, settings, lists) keeps 652 pt. It opens by growing from a rectangle a tenth of its size under the menu bar item over 0.24 s (fast, easing out) and closes by shrinking back over 0.16 s; a height change animates over 0.2 s with the top edge fixed. With "Reduce motion" on it only fades.
+- **Reference measurements:** the reference app's dropdown window reads 424 x 194. In the frames recorded while it opened from a hotkey or cursor it grew from about 44 x 21 to full size in roughly 0.25 s and overshot by 1 pt. The open from its menu bar icon showed no frame animation, so that motion is inside its window and is not matched exactly. Whether its height changes with content was not seen.
+- **Why not 194 fixed:** a conversation and the composer do not fit in 194 pt without changing the screen layouts, which the brief rules out.
+- **SPEC affected:** none. Supersedes the 400 pt width in D-036.
 

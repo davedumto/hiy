@@ -30,9 +30,11 @@ struct HomeContent: View {
     }
 }
 
-/// The popover, 400 x 652: onboarding until the wallet is ready, then the home and whatever is pushed on it.
+/// The popover, 424 wide and 194 to 652 tall (D-044): onboarding until the wallet is ready, then the home and whatever
+/// is pushed on it. The conversation and the new wallet's home ask for the height they need; every other screen takes 652.
 public struct PopoverRootView: View {
-    public static let size = CGSize(width: 400, height: 652)
+    /// The largest the popover gets.
+    public static let size = CGSize(width: PopoverMetrics.width, height: PopoverMetrics.maxHeight)
     let model: AppModel
 
     public init(model: AppModel) { self.model = model }
@@ -47,13 +49,16 @@ public struct PopoverRootView: View {
                 HomeContent(model: model)
             }
         }
+        .onPreferenceChange(WantedContentHeightKey.self) { model.popoverWantsContentHeight($0) }
         // Margins around every screen, so nothing sits against the popover's edge. The background stays full-bleed.
-        .padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 18)
+        .padding(.horizontal, 12).padding(.top, PopoverMetrics.topMargin).padding(.bottom, PopoverMetrics.bottomMargin)
         .background(PopoverBackground())
-        .frame(width: Self.size.width, height: Self.size.height)
+        .frame(width: Self.size.width, height: model.popoverHeight)
         .ignoresSafeArea()
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.popover, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.popover, style: .continuous).strokeBorder(Theme.Surface.frameRim, lineWidth: 1))
+        // While the panel is resizing, the screen keeps its layout at the new height and is cropped, not squeezed.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .environment(\.colorScheme, .dark)
         .task(id: model.machine.state) { await observeOnboarding() }
         .onAppear { model.refreshBalance() }

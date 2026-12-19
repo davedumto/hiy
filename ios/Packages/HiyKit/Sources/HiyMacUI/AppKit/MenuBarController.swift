@@ -3,7 +3,7 @@ import AppKit
 import Network
 import SwiftUI
 
-/// The menu bar side of the app: the status item, the glass panel (400 x 652), the expanded window (860 x 752) and the
+/// The menu bar side of the app: the status item, the glass panel (424 wide, 194 to 652 tall), the expanded window (860 x 752) and the
 /// menu from frame M1. Left click opens or closes the panel; right click (or control click) opens the menu.
 ///
 /// The panel and the window are two views of one `AppModel`. Both are created once and
@@ -16,6 +16,8 @@ public final class MenuBarController: NSObject, NSWindowDelegate {
     /// When the panel last closed because it lost focus, so the click on the status item that caused it is not a reopen.
     private var closedByFocusLossAt = Date.distantPast
     private var outsideClickMonitor: Any?
+    /// True from the moment the panel starts shrinking until it is gone, so a second click does not start a second close.
+    private var isClosing = false
     private var window: NSWindow?
     private let pathMonitor = NWPathMonitor()
     /// Set while the window is closed by its own close button, so collapsing does not also pop the popover open.
@@ -29,15 +31,18 @@ public final class MenuBarController: NSObject, NSWindowDelegate {
         configureStatusItem()
         let host = NSHostingView(rootView: PopoverRootView(model: model))
         host.sizingOptions = []
-        host.frame = NSRect(origin: .zero, size: PopoverRootView.size)
+        let size = NSSize(width: PopoverMetrics.width, height: model.popoverHeight)
+        host.frame = NSRect(origin: .zero, size: size)
+        host.autoresizingMask = [.width, .height]
         let glass = Glass.container(wrapping: host, cornerRadius: Theme.Radius.popover)
-        glass.frame = NSRect(origin: .zero, size: PopoverRootView.size)
+        glass.frame = NSRect(origin: .zero, size: size)
         panel.contentView = glass
-        panel.setContentSize(PopoverRootView.size)
+        panel.setContentSize(size)
         panel.onCancel = { [weak self] in self?.closePanel() }
         NotificationCenter.default.addObserver(self, selector: #selector(panelLostFocus), name: NSWindow.didResignKeyNotification, object: panel)
 
         model.onExpandedChanged = { [weak self] expanded in self?.expandedChanged(expanded) }
+        model.onPopoverHeightChanged = { [weak self] height in self?.resizePanel(toHeight: height) }
         startReachability()
     }
 
@@ -86,6 +91,7 @@ public final class MenuBarController: NSObject, NSWindowDelegate {
     // MARK: Panel
 
     public func togglePopover() {
+        if isClosing { return }
         if panel.isVisible {
             closePanel()
         } else if Date().timeIntervalSince(closedByFocusLossAt) > 0.25 {
@@ -94,16 +100,26 @@ public final class MenuBarController: NSObject, NSWindowDelegate {
     }
 
     public func showPopover() {
-        guard !model.isExpanded else { return }
+        guard !model.isExpanded, !isClosing else { return }
         model.refreshBalance()
-        panel.setFrameOrigin(Self.panelOrigin(size: PopoverRootView.size, anchor: statusItem.button?.window?.frame, screen: statusItem.button?.window?.screen ?? NSScreen.main))
+        let size = CGSize(width: PopoverMetrics.width, height: model.popoverHeight)
+        let anchor = statusItem.button?.window?.frame
+        let target = NSRect(
+            origin: Self.panelOrigin(size: size, anchor: anchor, screen: statusItem.button?.window?.screen ?? NSScreen.main), size: size)
+        // It grows out of the menu bar item and settles in about a quarter of a second (D-044). With reduced motion it fades.
+        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        panel.setFrame(reduceMotion ? target : PopoverMetrics.collapsed(target, anchorX: target.midX), display: false)
         panel.alphaValue = 0
         panel.orderFrontRegardless()
         // An accessory app is not active by default, and a text field in an inactive window takes no typing.
         NSApp.activate(ignoringOtherApps: true)
         panel.makeKey()
-        panel.invalidateShadow()
-        NSAnimationContext.runAnimationGroup { $0.duration = 0.12; panel.animator().alphaValue = 1 }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = reduceMotion ? Motion.fade : Motion.open
+            context.timingFunction = Motion.openCurve
+            panel.animator().setFrame(target, display: true)
+            panel.animator().alphaValue = 1
+        } completionHandler: { [weak self] in MainActor.assumeIsolated { self?.panel.invalidateShadow() } }
         outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             Task { @MainActor in self?.closePanel() }
         }
@@ -112,11 +128,45 @@ public final class MenuBarController: NSObject, NSWindowDelegate {
     private func closePanel() {
         if let outsideClickMonitor { NSEvent.removeMonitor(outsideClickMonitor) }
         outsideClickMonitor = nil
-        panel.orderOut(nil)
+        guard panel.isVisible, !isClosing else { return }
+        isClosing = true
+        let full = panel.frame
+        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = reduceMotion ? Motion.fade : Motion.close
+            context.timingFunction = Motion.closeCurve
+            if !reduceMotion { panel.animator().setFrame(PopoverMetrics.collapsed(full, anchorX: full.midX), display: true) }
+            panel.animator().alphaValue = 0
+        } completionHandler: { [weak self] in
+            // AppKit calls this on the main thread.
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.panel.orderOut(nil)
+                // Back to full size and opacity, so the next open starts from a known state.
+                self.panel.setFrame(full, display: false)
+                self.panel.alphaValue = 1
+                self.isClosing = false
+            }
+        }
+    }
+
+    /// The screen under the panel needs a different height (D-044). The top edge stays under the menu bar item.
+    private func resizePanel(toHeight height: CGFloat) {
+        let target = PopoverMetrics.frame(keepingTopOf: panel.frame, height: height)
+        guard panel.isVisible, !isClosing else {
+            // Not on screen: just set it, so the next open starts at the right size.
+            if !isClosing { panel.setFrame(target, display: false) }
+            return
+        }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : Motion.resize
+            context.timingFunction = Motion.openCurve
+            panel.animator().setFrame(target, display: true)
+        }
     }
 
     @objc private func panelLostFocus() {
-        guard panel.isVisible else { return }
+        guard panel.isVisible, !isClosing else { return }
         closedByFocusLossAt = Date()
         closePanel()
     }
@@ -248,8 +298,21 @@ public final class MenuBarController: NSObject, NSWindowDelegate {
     // MARK: Test access
 
     var panelForTesting: NSPanel { panel }
-    var isPanelShown: Bool { panel.isVisible }
+    /// False as soon as the panel starts to close, not when its shrinking ends.
+    var isPanelShown: Bool { panel.isVisible && !isClosing }
     var statusItemForTesting: NSStatusItem { statusItem }
     var windowForTesting: NSWindow? { window }
+}
+
+/// How the panel moves (D-044), read from the reference app's dropdown: it grows from a small rectangle in about a
+/// quarter of a second, fast at first and easing out, and shrinks back faster than it grew.
+enum Motion {
+    static let open: TimeInterval = 0.24
+    static let close: TimeInterval = 0.16
+    static let resize: TimeInterval = 0.2
+    /// With reduced motion the panel only fades.
+    static let fade: TimeInterval = 0.12
+    static var openCurve: CAMediaTimingFunction { CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.3, 1) }
+    static var closeCurve: CAMediaTimingFunction { CAMediaTimingFunction(controlPoints: 0.4, 0, 1, 1) }
 }
 #endif

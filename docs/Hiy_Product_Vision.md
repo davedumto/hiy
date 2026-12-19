@@ -77,13 +77,18 @@ This follows the seven acts from the original concept, updated for the revised a
 
 ### Act 1: First launch (0 to 30 seconds), no sign-up
 
-Maya downloads Hiy on her iPhone. There's no email box and no password, and no 12-word phrase to write down.
+Maya downloads Hiy on her iPhone. There's no sign-up: no email, no password,
+no seed phrase. Her Apple ID is the account.
 
-- Hiy reads her Apple ID through iCloud and creates her private channel space.
-- She sees one prompt: "Create your Hiy passkey." She confirms with Face ID.
-- The first screen shows her menu bar (or iPhone quick-drop strip) with two default faces: 🏦 Bank and 💵 Cash, plus a + button and a $0.00 balance.
+- Hiy checks whether she already has a Hiy wallet on this Apple ID. She doesn't.
+- One sheet appears: "Create your Hiy wallet. One Face ID. No passwords, no seed phrase."
+- She confirms with Face ID. Her passkey is created and syncs through iCloud Keychain.
+- Her wallet address exists right away and can receive money. Nothing is deployed
+  or paid for until her first send.
+- Hiy asks one optional question: "What should friends call you?"
 
-She can receive money right away, even with $0.00.
+Her home screen shows a $0.00 balance and her first faces. She can receive money
+right away.
 
 ### Act 2: Getting money in (1 to 3 minutes)
 
@@ -130,7 +135,9 @@ For cash pickup, she can drag the amount onto 💵 Cash and collect with a refer
 
 ### Act 7: Day 30, a new phone
 
-Maya signs in to her Apple ID on a new iPhone and opens Hiy. Her menu-bar faces, chat history, voice notes, passkey, and balance are restored. One Face ID, and she's back.
+Maya signs in to her Apple ID on a new iPhone and opens Hiy. Hiy finds her existing
+passkey and wallet through iCloud Keychain. One Face ID, and her wallet and balance
+are back. Hiy never creates a second wallet for the same Apple ID.
 
 ---
 

@@ -57,6 +57,10 @@ public struct RelayHiysRepository: HiysRepository {
         try await relay.listClaims(account: account).compactMap { Hiy($0, as: account) }
     }
 
+    public func directHiys(for account: StellarAddress) async throws -> [DirectHiy] {
+        try await relay.listDirectHiys(account: account).compactMap { DirectHiy($0, as: account) }
+    }
+
     public func settle(_ op: SettleOp, claimID: ClaimID, as account: StellarAddress) async throws(SendFailure) {
         do {
             if let identity {

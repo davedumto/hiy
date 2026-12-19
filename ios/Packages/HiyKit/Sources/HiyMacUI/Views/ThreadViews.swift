@@ -214,6 +214,8 @@ struct HiyCardView: View {
             HStack(spacing: 8) { ProgressView().controlSize(.small).colorScheme(.dark); Text(text).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary) }
         case .accepted:
             Text(Copy.text("hiy.card.accepted") + (card.isSample ? Copy.text("common.sample.suffix") : "")).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
+        case .received:
+            Text(Copy.text("hiy.card.received")).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
         case .declined:
             Text(card.direction == .sent ? Copy.text("hiy.card.declinedMine", ["amount": card.amount.dollarsDisplay]) : Copy.text("hiy.card.declined"))
                 .font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)

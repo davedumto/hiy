@@ -350,6 +350,17 @@ export class Store {
     return this.toHiy(this.db.prepare("SELECT * FROM prepared_hiys WHERE idempotency_key = ?").get(idempotencyKey) as HiyRow | undefined);
   }
 
+  /** Plain hiys (not claim calls) that account sent or received and that were sent to the network, newest first. */
+  listDirectHiys(account: string, limit: number): HiyRecord[] {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM prepared_hiys WHERE kind = 'hiy' AND state IN ('pending','success') AND (from_address = ? OR to_address = ?)
+         ORDER BY created_at DESC, prepared_id DESC LIMIT ?`,
+      )
+      .all(account, account, limit) as HiyRow[];
+    return rows.map((r) => this.toHiy(r)!);
+  }
+
   insertHiy(t: HiyRecord): void {
     this.db
       .prepare(

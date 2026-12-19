@@ -1,8 +1,8 @@
 /**
  * End to end on testnet, through the real relay code (in process, in-memory database):
  *   two software-passkey smart accounts A and B (B stands in for a second Hiy user)
- *   1. A pays B through the escrow (known recipient); B accepts with B's own passkey           -> balances move
- *   2. A pays B; B declines                                                                    -> money back to A
+ *   1. A hiys B (a Hiy user): one direct transfer with a note, no escrow; both see it in the relay's list
+ *   2. B hiys A part of it back with B's own passkey
  *   3. A pays a phone number; the phone code is read from the development file; the attestation claims it for B
  *   4. a claim with another account's address, and a replayed attestation, are rejected by the contract
  *   5. an early refund is rejected by the contract (the 24 hour expiry cannot be waited out here; the contract's own
@@ -69,7 +69,7 @@ async function newWallet(verifier: string, fund: bigint): Promise<Wallet> {
 }
 
 /** What the app does: sign the prepared entry with the passkey (here a software one) and submit it. */
-async function signAndSubmit(w: Wallet, route: "claims", prepared: { preparedId: string; authEntryXdr: string }): Promise<{ status: number; body: any }> { // eslint-disable-line @typescript-eslint/no-explicit-any
+async function signAndSubmit(w: Wallet, route: "claims" | "hiys", prepared: { preparedId: string; authEntryXdr: string }): Promise<{ status: number; body: any }> { // eslint-disable-line @typescript-eslint/no-explicit-any
   const expiration = (await net.rpc.getLatestLedger()).sequence + 200;
   const signed = signAuthEntry({
     entry: entryFromBase64(prepared.authEntryXdr), networkPassphrase: net.passphrase, signatureExpirationLedger: expiration,
@@ -83,6 +83,13 @@ async function createClaim(from: Wallet, to: { recipient: string } | { phone: st
   const prepare = await call("POST", "/v1/claims/prepare", { kind: "create", account: from.address, claimId, amount: amount.toString(), reason: "e2e", idempotencyKey: `c-${claimId.slice(0, 12)}`, ...to });
   if (prepare.status !== 200) throw new Error(`create prepare failed: ${JSON.stringify(prepare.body)}`);
   return { claimId, submit: await signAndSubmit(from, "claims", prepare.body) };
+}
+
+/** A hiy to a Hiy user: prepare, sign with the passkey, submit. One USDC transfer, no escrow. */
+async function directHiy(from: Wallet, to: string, reason: string, amount = AMOUNT): Promise<{ submit: { status: number; body: any } }> { // eslint-disable-line @typescript-eslint/no-explicit-any
+  const prepare = await call("POST", "/v1/hiys/prepare", { from: from.address, to, amount: amount.toString(), reason, idempotencyKey: `d-${randomBytes(8).toString("hex")}` });
+  if (prepare.status !== 200) throw new Error(`hiy prepare failed: ${JSON.stringify(prepare.body)}`);
+  return { submit: await signAndSubmit(from, "hiys", prepare.body) };
 }
 
 async function settle(kind: "accept" | "decline", w: Wallet, claimId: string): Promise<{ status: number; body: any }> { // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -113,32 +120,29 @@ async function main(): Promise<void> {
     const a0 = await balance(a.address);
     check(a0 === 10n * ONE_USDC, "A holds 10 USDC", { a0 });
 
-    // 1. known recipient, accept
-    const one = await createClaim(a, { recipient: b.address });
-    check(one.submit.status === 200 && one.submit.body.status === "success", "1. create claim for B (A's passkey signs the escrow call and the USDC sub-transfer)", one.submit.body);
-    check((await balance(a.address)) === a0 - AMOUNT && (await balance(escrow)) === AMOUNT, "1. A's balance dropped and the escrow holds the amount");
-    const view1 = await call("GET", `/v1/claims/${one.claimId}`);
-    check(view1.body?.state === "open" && view1.body.expiresAt - view1.body.createdAt === 86_400, "1. the claim is open with a 24 hour expiry", view1.body);
-    const early = await call("POST", "/v1/claims/refund", { claimId: one.claimId, idempotencyKey: `refund-early-${one.claimId.slice(0, 8)}` });
-    check(early.status === 409, "5. an early refund is refused before any transaction", early.body);
-    const claimed = await settle("accept", b, one.claimId);
-    check(claimed.status === 200 && claimed.body.status === "success", "1. B accepts with B's own passkey", claimed.body);
-    check((await balance(b.address)) === AMOUNT, "1. B received the amount");
-    check((await call("GET", `/v1/claims/${one.claimId}`)).body?.state === "accepted", "1. the claim is claimed");
-    const again = await settle("accept", b, one.claimId);
-    check(again.status === 409, "1. a second claim is refused", again.body);
+    // 1. a hiy to a Hiy user is one direct transfer (W1): no escrow, nothing to accept
+    const one = await directHiy(a, b.address, "lunch from the e2e");
+    check(one.submit.status === 200 && one.submit.body.status === "success", "1. A's hiy to B is one direct transfer signed with A's passkey", one.submit.body);
+    check((await balance(a.address)) === a0 - AMOUNT && (await balance(b.address)) === AMOUNT, "1. A's balance dropped and B has the amount at once");
+    check((await balance(escrow)) === 0n, "1. the escrow holds nothing for it");
+    for (const [who, w] of [["A", a], ["B", b]] as const) {
+      const list = await call("GET", `/v1/hiys?account=${w.address}`);
+      check(list.status === 200 && list.body.hiys.length === 1 && list.body.hiys[0].reason === "lunch from the e2e" && list.body.hiys[0].txHash === one.submit.body.txHash, `1. ${who} sees the hiy in the relay's list, with its note`, list.body);
+    }
+    log("direct hiy transaction", one.submit.body.txHash);
 
-    // 2. known recipient, decline
-    const aBefore2 = await balance(a.address);
-    const two = await createClaim(a, { recipient: b.address });
-    check(two.submit.status === 200, "2. create a second claim for B", two.submit.body);
-    const declined = await settle("decline", b, two.claimId);
-    check(declined.status === 200 && declined.body.status === "success", "2. B declines", declined.body);
-    check((await balance(a.address)) === aBefore2, "2. the money is back with A", { now: String(await balance(a.address)), expected: String(aBefore2) });
+    // 2. and back: B hiys A a part of it, with B's own passkey
+    const half = AMOUNT / 2n;
+    const back = await directHiy(b, a.address, "half back", half);
+    check(back.submit.status === 200 && back.submit.body.status === "success", "2. B hiys A back with B's own passkey", back.submit.body);
+    check((await balance(b.address)) === AMOUNT - half && (await balance(a.address)) === a0 - AMOUNT + half, "2. both balances moved");
 
     // 3. phone claim, attested claim
     const three = await createClaim(a, { phone: PHONE });
     check(three.submit.status === 200 && three.submit.body.status === "success", "3. create a phone claim", three.submit.body);
+    check((await balance(escrow)) === AMOUNT, "3. the escrow holds the phone claim");
+    const early = await call("POST", "/v1/claims/refund", { claimId: three.claimId, idempotencyKey: `refund-early-${three.claimId.slice(0, 8)}` });
+    check(early.status === 409, "5. an early refund is refused before any transaction", early.body);
     const started = await call("POST", "/v1/phone/start", { claimId: three.claimId, phone: PHONE });
     check(started.status === 200, "3. the phone code is requested", started.body);
     const lines = readFileSync(otpPath, "utf8").trim().split("\n");
@@ -159,7 +163,7 @@ async function main(): Promise<void> {
 
     const sponsored = relay.store.listSponsored(50).map((r) => r.kind).sort();
     log("sponsored transactions (relay paid the fees)", sponsored);
-    check(sponsored.filter((k) => k === "create").length === 3 && sponsored.includes("accept") && sponsored.includes("decline"), "the relay logged create, claim and decline as sponsored");
+    check(sponsored.filter((k) => k === "hiy").length === 2 && sponsored.filter((k) => k === "create").length === 1 && sponsored.includes("accept"), "the relay logged two direct hiys, one create and one accept as sponsored");
   } finally {
     await relay.close();
   }

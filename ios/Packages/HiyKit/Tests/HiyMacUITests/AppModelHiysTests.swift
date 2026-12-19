@@ -15,7 +15,10 @@ private final class FakeHiys: HiysRepository, @unchecked Sendable {
     private(set) var listCalls = 0
     var settleDelay: Duration?
 
+    private var directList: [DirectHiy] = []
     func set(_ hiys: [Hiy]) { lock.withLock { list = hiys } }
+    func setDirect(_ hiys: [DirectHiy]) { lock.withLock { directList = hiys } }
+    func directHiys(for account: StellarAddress) async throws -> [DirectHiy] { lock.withLock { directList } }
     func failListing(_ fails: Bool) { lock.withLock { listFails = fails } }
     /// `nil` succeeds, a failure fails, in order; then success.
     func script(_ results: [SendFailure?]) { lock.withLock { settleResults = results } }
@@ -394,6 +397,78 @@ final class AppModelHiysTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(120))
         r.model.stopHiyPolling()
         XCTAssertEqual(r.hiys.listCalls, before)
+    }
+
+    // MARK: Direct hiys (W1, D-063)
+
+    private func direct(
+        _ direction: Hiy.Direction, with other: StellarAddress? = nil, key: String = "key-1", amount: String = "7", reason: String = "Lunch", settled: Bool = true
+    ) -> DirectHiy {
+        DirectHiy(id: DirectHiy.cardID(forKey: key), direction: direction, counterpart: other ?? stranger, amount: try! USDCAmount(parsing: amount),
+                  reason: reason, createdAt: t0, settled: settled, txHash: settled ? String(repeating: "e", count: 64) : nil)
+    }
+
+    func testAHiyThatCameStraightInIsAReceivedCardWithNothingToAccept() async throws {
+        let r = try await rig()
+        r.hiys.setDirect([direct(.received)])
+        r.model.refreshHiys(); await r.model.waitForHiys()
+        let card = try XCTUnwrap(cards(r.model, in: stranger.string).first)
+        XCTAssertEqual(card.status, .received)
+        XCTAssertEqual(card.direction, .received)
+        XCTAssertEqual(card.amount.dollarsDisplay, "$7.00")
+        XCTAssertEqual(card.reason, "Lunch")
+        XCTAssertNil(card.claimID, "no escrow behind it")
+        XCTAssertTrue(r.model.showsConversations)
+    }
+
+    func testAHiySentFromAnotherDeviceIsListedAsSent() async throws {
+        let r = try await rig()
+        r.hiys.setDirect([direct(.sent)])
+        r.model.refreshHiys(); await r.model.waitForHiys()
+        XCTAssertEqual(try XCTUnwrap(cards(r.model, in: stranger.string).first).status, .sent)
+    }
+
+    func testADirectHiyStillConfirmingShowsAsSending() async throws {
+        let r = try await rig()
+        r.hiys.setDirect([direct(.sent, settled: false)])
+        r.model.refreshHiys(); await r.model.waitForHiys()
+        XCTAssertEqual(try XCTUnwrap(cards(r.model, in: stranger.string).first).status, .sending)
+        XCTAssertFalse(r.model.walletHistory.contains { $0.id == "wallet-\(DirectHiy.cardID(forKey: "key-1"))" }, "nothing is in the history until it is confirmed")
+    }
+
+    func testTheCardThisMacSentIsNotDoubledWhenTheRelayListsIt() async throws {
+        let r = try await rig()
+        let other = Person(id: "ama", name: "Ama", tintKey: "Ama", address: stranger, isOnHiy: true)
+        await pay(r.model, to: other)
+        let flow = try XCTUnwrap(r.model.send)
+        XCTAssertFalse(flow.recipient.route!.usesEscrow)
+        let sent = await r.sender.hiys
+        XCTAssertEqual(sent.count, 1)
+        let key = flow.idempotencyKey
+        r.hiys.setDirect([direct(.sent, with: stranger, key: key, amount: "12", reason: "Dinner")])
+        r.model.refreshHiys(); await r.model.waitForHiys()
+        let all = (r.model.threads.values.flatMap { $0 }).compactMap { item -> HiyCard? in if case .hiy(let c) = item { c } else { nil } }
+        XCTAssertEqual(all.filter { $0.id == DirectHiy.cardID(forKey: key) }.count, 1, "one card for one hiy")
+        XCTAssertEqual(r.model.walletHistory.filter { $0.id == "wallet-\(DirectHiy.cardID(forKey: key))" }.count, 1, "one history line for one hiy")
+    }
+
+    func testAHiyThatArrivesAfterTheFirstReadReadsTheBalanceAgain() async throws {
+        let r = try await rig(balance: "100")
+        r.model.refreshBalance(); await r.model.waitForBalance()
+        r.hiys.setDirect([]); r.model.refreshHiys(); await r.model.waitForHiys()
+        r.balance.withLock { $0 = .success(try! USDCAmount(parsing: "107")) }
+        r.hiys.setDirect([direct(.received, key: "new-1")])
+        r.model.refreshHiys(); await r.model.waitForHiys()
+        await r.model.waitForBalance()
+        XCTAssertEqual(r.model.displayedBalance?.dollarsDisplay, "$107.00")
+    }
+
+    func testTheHistoryHasAReceivedAndASentLineForDirectHiys() async throws {
+        let r = try await rig()
+        r.hiys.setDirect([direct(.received, key: "a", amount: "5"), direct(.sent, key: "b", amount: "3")])
+        r.model.refreshHiys(); await r.model.waitForHiys()
+        let amounts = Set(r.model.walletHistory.map(\.amountText))
+        XCTAssertTrue(amounts.contains("+$5.00") && amounts.contains("−$3.00"), "\(amounts)")
     }
 }
 

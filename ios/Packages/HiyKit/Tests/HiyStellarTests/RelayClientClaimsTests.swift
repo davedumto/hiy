@@ -682,3 +682,52 @@ final class RelayClientClaimsTests: XCTestCase {
         }
     }
 }
+
+// MARK: Direct hiys (D-063)
+
+extension RelayClientClaimsTests {
+    private func directJSON(_ edits: [String: String] = [:]) -> String {
+        var fields: [String: String] = [
+            "preparedId": "\"p-1\"", "idempotencyKey": "\"key-1\"", "from": "\"\(Sample.sender)\"", "to": "\"\(Sample.sender)\"",
+            "amount": "\"25000000\"", "reason": "\"Lunch\"", "state": "\"success\"", "txHash": "\"\(Sample.tx1)\"", "createdAt": "1000",
+        ]
+        for (k, v) in edits { fields[k] = v }
+        return "{" + fields.sorted { $0.key < $1.key }.map { "\"\($0.key)\":\($0.value)" }.joined(separator: ",") + "}"
+    }
+
+    func testListDirectHiys() async throws {
+        let transport = MockTransport([reply(#"{"hiys":["# + directJSON() + "," + directJSON(["state": "\"pending\"", "txHash": "null", "reason": "\"\""]) + "]}")])
+        let hiys = try await client(transport).listDirectHiys(account: world.sender)
+        XCTAssertEqual(hiys.count, 2)
+        XCTAssertEqual(hiys[0].reason, "Lunch")
+        XCTAssertEqual(hiys[0].amount.baseUnits, 25_000_000)
+        XCTAssertEqual(hiys[0].state, .success)
+        XCTAssertEqual(hiys[0].idempotencyKey, "key-1")
+        XCTAssertEqual(hiys[1].state, .pending)
+        XCTAssertNil(hiys[1].txHash)
+        let request = try await onlyRequest(of: transport)
+        XCTAssertEqual(request.httpMethod, "GET")
+        XCTAssertEqual(request.url?.path, "/v1/hiys")
+        XCTAssertEqual(request.url?.query, "account=\(Sample.sender)")
+    }
+
+    func testAnEmptyListOfDirectHiys() async throws {
+        let hiys = try await client(MockTransport([reply(#"{"hiys":[]}"#)])).listDirectHiys(account: world.sender)
+        XCTAssertEqual(hiys, [])
+    }
+
+    func testDirectHiysNeedAContractAccount() async throws {
+        let transport = MockTransport()
+        await XCTAssertThrowsAsync(try await client(transport).listDirectHiys(account: try StellarAddress(Sample.otherAccount))) {
+            XCTAssertEqual($0 as? ClaimRequestError, .recipientNotContract)
+        }
+        await assertNothingSent(transport)
+    }
+
+    func testABadDirectHiyIsRefused() async throws {
+        for edit in [["txHash": "\"nothex\""], ["state": "\"failed\""], ["from": "\"nope\""], ["amount": "\"-1\""]] {
+            let transport = MockTransport([reply(#"{"hiys":["# + directJSON(edit) + "]}")])
+            await XCTAssertThrowsAsync(try await client(transport).listDirectHiys(account: world.sender)) { _ in }
+        }
+    }
+}

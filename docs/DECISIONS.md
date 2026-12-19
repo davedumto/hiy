@@ -70,6 +70,7 @@
 | D-060 | The escrow verb `claim` became `accept`; every claim row stores its escrow contract ID; relay schema v5; escrow redeployed (third) | Accepted | D-058 |
 | D-061 | The app says hiy, not payment: `Payment*` types renamed; the glossary lint flags "payment" outside the chain layer; "Conversation" is a code-only term | Accepted | D-049, D-050 |
 | D-062 | A hiy card leads with the amount; the Mac account name only pre-fills the name screen, which is always shown | Accepted | D-045 |
+| D-063 | A hiy to a Hiy user is one direct transfer; the escrow is only for phone numbers not on Hiy; notes ride on the hiy | Accepted | D-041, D-060 |
 
 ---
 
@@ -547,3 +548,12 @@
 
 - **Date:** 2026-12-19
 - **Decision:** CTO (briefs W4, W5). A hiy card shows the amount as its largest line, the sentence "You hiy'd {name}" or "{name} hiy'd you" under it, then the note. A hiy held for someone not on Hiy reads "{amount} is waiting for {name}" until they accept. The Mac account's name now only pre-fills the name screen, which is always shown and can be edited or skipped; nothing is saved unseen. This replaces the auto-submit of D-045.
+
+## D-063: A hiy to a Hiy user is one direct transfer
+
+- **Date:** 2026-12-19
+- **Decision:** CTO (brief W1, Part A). A hiy to someone on Hiy is one USDC transfer signed with the sender's passkey: no escrow, nothing to accept or decline, the money is there at once. Only a phone number not on Hiy still goes through the escrow (24 hours, attested claim, refund). This replaces the accept-or-decline step D-041 gave to Hiy users.
+- **Relay.** `POST /v1/hiys/prepare` takes an optional `reason` (a note, 1 to 280 characters, no control characters; part of the idempotency hash, stored in the row's `params_json`, so there is no schema change). `GET /v1/hiys?account=` lists the direct hiys the account sent or received (sent to the network, pending or success), with note, idempotency key and transaction hash, so the receiver sees them and the sender sees them after a relaunch. The listing is public data on a public testnet, like `GET /v1/claims`.
+- **Mac.** `HiyRoute.hiyAccount` is sent as a plain hiy; `usesEscrow` is true only for a phone. A sent card and the relay's record of it share one id (`direct-<idempotency key>`), so a hiy is never shown twice. A received direct hiy has the status `received` ("Received"); the balance is read again when one arrives after the first read.
+- **Kept.** The contract's `decline` and known-recipient `create_claim` are unused by the app but kept (a redeploy would be needed to remove them); listed as a QUESTION.
+- **Live check.** `npm run e2e:escrow`: A hiys B as a direct transfer, B hiys A back, both see it in the list, the escrow holds nothing for it; the phone-claim, wrong-address, replay and early-refund cases still pass. Direct hiy transaction `ac64ce4c97cda4156560354e5e1371150afc638b96cae0796b40afc3748a70fd`.

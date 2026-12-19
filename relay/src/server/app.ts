@@ -113,6 +113,11 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   post("/v1/hiys/prepare", schemas.prepareRequest, schemas.prepareResponse, (req) => hiys.prepare(req));
   post("/v1/hiys/submit", schemas.submitRequest, schemas.submitResponse, (req) => hiys.submit(req));
 
+  app.get("/v1/hiys", async (request) => {
+    const { account } = parseWith(schemas.directHiysQuery, request.query);
+    return schemas.directHiysResponse.parse({ hiys: hiys.list(account) });
+  });
+
   app.get("/v1/hiys/:preparedId", async (request) => {
     const { preparedId } = parseWith(schemas.statusParams, request.params);
     return schemas.statusResponse.parse(await hiys.status(preparedId));

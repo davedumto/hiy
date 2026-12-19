@@ -10,12 +10,19 @@ function recorder(): { log: { warn: (obj: object, msg: string) => void }; warnin
 const request = { method: "POST", url: "/v1/accounts/predict" };
 
 describe("attest guard", () => {
-  it("with the skip flag set in development it lets every request through and warns each time", () => {
+  it("with the skip flag set in development it lets every request through and warns once a minute", () => {
     const { log, warnings } = recorder();
-    const guard = createAttestGuard({ nodeEnv: "development", skip: true });
+    let clock = 1_000_000;
+    const guard = createAttestGuard({ nodeEnv: "development", skip: true, now: () => clock });
     for (let i = 0; i < 3; i++) guard(log, request);
-    assert.equal(warnings.length, 3);
-    assert.ok(warnings.every((w) => /SKIPPED/.test(w)));
+    assert.equal(warnings.length, 1, "three requests in the same minute, one warning");
+    assert.match(warnings[0]!, /SKIPPED/);
+    clock += 59_999;
+    guard(log, request);
+    assert.equal(warnings.length, 1);
+    clock += 1;
+    guard(log, request);
+    assert.equal(warnings.length, 2, "a minute later it says so again");
   });
 
   it("without the flag it rejects every request with attestation_required and does not warn", () => {

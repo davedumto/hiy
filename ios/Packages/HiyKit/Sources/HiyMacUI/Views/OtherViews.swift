@@ -54,13 +54,15 @@ struct AddressPill: View {
 /// G1: balance (real), Add money and Cash out (sample), history (real sends first, then sample).
 struct WalletScreen: View {
     let model: AppModel
+    @Environment(\.walletCardNamespace) private var walletCard
 
     var body: some View {
         VStack(spacing: 0) {
             NavBar(title: Copy.text("balance.screen.title")) { model.pop() }
+            // One wallet card, pinned: in the window it glides here from the sidebar and back; only the history scrolls under it.
+            BalanceHeader(model: model, style: .full).padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 6).walletCardGlide(walletCard)
             ScrollView {
                 VStack(spacing: 14) {
-                    BalanceHeader(model: model, style: .full).padding(.top, 8)
                     VStack(alignment: .leading, spacing: 8) {
                         ForEach(Array(Dictionary(grouping: model.walletHistory, by: \.day).keys.sorted { $0 == Copy.text("common.today") ? true : $1 != Copy.text("common.today") && $0 < $1 }), id: \.self) { day in
                             SectionLabel(day)
@@ -228,6 +230,10 @@ struct InfoScreen: View {
         switch title {
         case Copy.text("balance.actions.cashOut"): return Copy.text("settings.placeholder.cashOut")
         case Copy.text("settings.list.signOut"): return Copy.text("settings.placeholder.signOut")
+        case Copy.text("settings.list.notifications"): return Copy.text("settings.placeholder.notifications")
+        case Copy.text("settings.list.permissions"): return Copy.text("settings.placeholder.permissions")
+        case Copy.text("settings.list.recovery"): return Copy.text("settings.placeholder.recovery")
+        case Copy.text("home.toolbar.search"): return Copy.text("settings.placeholder.search")
         default: return Copy.text("settings.placeholder.generic")
         }
     }

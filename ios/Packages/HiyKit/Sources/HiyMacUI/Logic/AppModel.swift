@@ -102,6 +102,8 @@ public enum Route: Hashable, Sendable {
     case newHiyve
     /// Sharing a bill in the hiyve with this id.
     case shareBill(String)
+    /// Choosing which member of a hiyve to hiy (`asking: false`) or ask (`asking: true`).
+    case hiyveMember(String, asking: Bool)
     /// The list of conversations, for leaving a chat in the popover.
     case conversations
     /// A screen of the design that has no backend yet (add money, cash out, recovery...). Local sample text only.

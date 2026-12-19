@@ -14,6 +14,7 @@
     "setup:relay-account": "tsx scripts/setup-relay-account.ts",
     "setup:senders": "tsx scripts/setup-senders.ts",
     "e2e:hiyve": "tsx scripts/e2e-hiyve.ts",
+    "e2e:persist": "tsx scripts/e2e-persist.ts",
     "deploy:contracts": "tsx scripts/deploy-contracts.ts",
     "deploy:escrow": "tsx scripts/deploy-escrow.ts",
     "e2e:escrow": "tsx scripts/e2e-escrow.ts",

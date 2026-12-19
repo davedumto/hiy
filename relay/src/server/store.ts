@@ -519,6 +519,11 @@ export class Store {
     })();
   }
 
+  /** A consistent copy of the whole database, taken while the relay runs (SQLite's online backup). */
+  async backupTo(path: string): Promise<void> {
+    await this.db.backup(path);
+  }
+
   close(): void {
     this.db.close();
   }

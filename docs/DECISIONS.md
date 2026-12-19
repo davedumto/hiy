@@ -734,5 +734,13 @@
 
 - **Date:** 2026-12-19
 - **Decision:** A hiyve is a conversation with its people as a honeycomb (2 to 12 cells, filled with honey as people pay, one pulse when the bill settles, none with Reduce Motion). "Start a hiyve" takes a name and people who are on Hiy (people this Mac has hiy'd, or by @tag); phone numbers cannot be in one. "Share a bill" is for what this wallet already paid: a title, a total, who shares it; the relay's even division is previewed with the same arithmetic. A share is paid with the ordinary amount sheet, amount and note fixed, the hiy carrying the bill id; the card turns only when the relay reads the payment from the chain. Settled is shown once per bill, and only when the app sees it settle (a bill already settled when first read is not news).
-- **Not done:** Hiy and Ask from inside a hiyve still open the people list rather than choosing within the hiyve; the sample hiyves (Flat 4B, Sunday lunch) remain under Sample data.
+- **Done later (D-094 session):** Hiy and Ask started from inside a hiyve choose among that hiyve's other members (`HiyveMemberPicker`), not the global people search.
+- **Not done:** the sample hiyves (Flat 4B, Sunday lunch) remain under Sample data.
 
+## D-094: The relay is hosted on Railway (testnet), in development mode
+
+- **Date:** 2026-12-20
+- **Decision:** One Railway project `hiy-relay`, one service `relay`, one volume `relay-volume` at `/data` (SQLite and backups), on Railway's own https domain. No databases or add-ons. The Mac app points at it by default; `HIYRelayURL` overrides it. Details and the runbook are in `docs/ops/hosting.md`.
+- **Why development mode:** the App Attest gate is a stub that rejects every request when `NODE_ENV=production`, and the faucet is off in production. So the hosted testnet relay runs `NODE_ENV=development` with `HIY_DEV_SKIP_ATTEST=true`. What still protects it: signed requests, rate limits, per-address and daily caps, testnet funds only. The dev one-time code is off, so claiming a hiy sent to a phone number is unavailable until an SMS provider exists. Before any mainnet use, App Attest must be real (this decision is then reversed).
+- **Backups:** the relay copies its database to `/data/backups` every 6 hours and keeps the newest 4. Downloading one needs a registered SSH key (an account setting, not done).
+- **Also in this session:** Hiy and Ask inside a hiyve pick a member of it; the Settings placeholders (notifications, permissions, recovery, search) each say one honest line ("coming after the hackathon").

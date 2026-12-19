@@ -93,6 +93,36 @@ struct BillCardView: View {
     }
 }
 
+/// Who in the hiyve to hiy or ask: the hiyve's own members, never the whole search.
+struct HiyveMemberPicker: View {
+    let model: AppModel
+    let hiyveID: String
+    let asking: Bool
+
+    var body: some View {
+        VStack(spacing: 0) {
+            NavBar(title: Copy.text(asking ? "home.actions.ask" : "home.actions.hiy"), leading: Copy.text("common.cancel"), showsChevron: false) { model.pop() }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    SectionLabel(Copy.text("hiyve.member.title", ["name": model.hiyve(withID: hiyveID)?.name ?? ""]))
+                    GroupedList {
+                        ForEach(Array(model.otherMembers(of: hiyveID).enumerated()), id: \.element.id) { index, person in
+                            if index > 0 { RowDivider() }
+                            Button { model.chooseMember(person, asking: asking) } label: {
+                                HStack(spacing: 12) {
+                                    AvatarView(initial: person.initial, tintKey: person.tintKey, size: 34)
+                                    Text(person.name).font(Theme.font(Theme.Size.body + 3)).foregroundStyle(Theme.Text.primary)
+                                    Spacer()
+                                }.padding(.horizontal, 16).padding(.vertical, 10).contentShape(Rectangle())
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                }.padding(.horizontal, 16).padding(.bottom, 16)
+            }
+        }
+    }
+}
+
 /// "Start a hiyve": a name and the people on Hiy who are in it.
 struct NewHiyveScreen: View {
     let model: AppModel

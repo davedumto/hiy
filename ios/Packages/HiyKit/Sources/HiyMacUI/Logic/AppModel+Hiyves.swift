@@ -105,6 +105,21 @@ extension AppModel {
         }
     }
 
+    /// The other people in a hiyve, as people the amount sheet can pay or ask: this Mac's face for them when it has one, else a Hiy account.
+    public func otherMembers(of hiyveID: String) -> [Person] {
+        guard let hiyve = hiyve(withID: hiyveID), let me = address else { return [] }
+        return members(of: hiyve, me: me).filter { !$0.isMe }.map { member in
+            faces.first { $0.address == member.address.string }?.person()
+                ?? Person(id: member.address.string, name: member.name, tintKey: member.tintKey, address: member.address, isOnHiy: true)
+        }
+    }
+
+    /// A member was chosen in a hiyve: the amount sheet for a hiy, or for an ask.
+    public func chooseMember(_ person: Person, asking: Bool) {
+        pop()
+        if asking { beginAsk(from: person) } else { beginHiy(to: person) }
+    }
+
     // MARK: Starting a hiyve
 
     /// What is wrong with a hiyve of these people, or nil. The wallet itself is one of the members, so `others` is at most 11.

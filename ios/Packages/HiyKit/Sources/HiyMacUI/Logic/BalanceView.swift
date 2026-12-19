@@ -48,6 +48,10 @@ public enum BalanceMovement: Equatable, Sendable {
 }
 
 extension AppModel {
+    /// True while a hiy or ask is being sent, which is when Touch ID is asked for. The system's sheet takes the keyboard
+    /// and any click, so the dropdown must not treat that as the person leaving it.
+    public var keepsPanelOpen: Bool { send?.step == .sending }
+
     /// Every pushed screen shows the card under its back bar, except the balance screen, which is the balance.
     public var routeShowsBalanceCard: Bool {
         guard let route = path.last else { return false }

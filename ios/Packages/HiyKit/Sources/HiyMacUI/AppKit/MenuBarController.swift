@@ -122,7 +122,10 @@ public final class MenuBarController: NSObject, NSWindowDelegate {
             panel.animator().alphaValue = 1
         }
         outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-            Task { @MainActor in self?.closePanel() }
+            Task { @MainActor in
+                guard let self, !self.model.keepsPanelOpen else { return }
+                self.closePanel()
+            }
         }
     }
 
@@ -168,8 +171,21 @@ public final class MenuBarController: NSObject, NSWindowDelegate {
 
     @objc private func panelLostFocus() {
         guard panel.isVisible, !isClosing else { return }
+        // Touch ID takes the keyboard while a hiy is being sent. The dropdown stays, and takes the keyboard back once the
+        // sheet is gone, so the result (sent, or why not) is on screen where the person left it.
+        if model.keepsPanelOpen {
+            Task { @MainActor [weak self] in await self?.reclaimFocusAfterSending() }
+            return
+        }
         closedByFocusLossAt = Date()
         closePanel()
+    }
+
+    private func reclaimFocusAfterSending() async {
+        for _ in 0..<300 where model.keepsPanelOpen { try? await Task.sleep(for: .milliseconds(200)) }
+        guard panel.isVisible, !isClosing else { return }
+        NSApp.activate(ignoringOtherApps: true)
+        panel.makeKey()
     }
 
     /// Centred under the status item, kept 8 pt inside the screen's visible area.

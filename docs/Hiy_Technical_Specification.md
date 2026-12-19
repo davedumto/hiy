@@ -2,6 +2,8 @@ Superseded where noted by /docs/DECISIONS.md.
 
 # Hiy: Technical Specification
 
+Terminology follows /docs/GLOSSARY.md. Older terms in this document: channel, split, table = hiyve; drop = hiy, or claim when held for a non-user.
+
 Status: Research-verified draft, 18 December 2026
 Companion document: Hiy Product Vision and User Journey
 

@@ -199,8 +199,6 @@ CREATE TABLE IF NOT EXISTS sponsored_txs (
   created_at INTEGER NOT NULL
 );
 `;
-// legacy-names:end
-
 /**
  * v3 -> v4 (glossary rename, D-058): drop -> claim and transfer -> hiy. Tables, columns, indexes and the stored
  * `kind` and `params_json` values change; every row is kept. The statements above are the databases older relays
@@ -227,6 +225,7 @@ ALTER TABLE drop_calls RENAME TO claim_calls;
 ALTER TABLE sponsored_txs RENAME COLUMN drop_id TO claim_id;
 UPDATE sponsored_txs SET kind = 'hiy' WHERE kind = 'transfer';
 `;
+// legacy-names:end
 
 interface ClaimRow {
   claim_id: string; sender: string; recipient: string | null; phone: string | null; amount: string; reason: string;
@@ -259,7 +258,7 @@ export class Store {
   private migrate(from: number): void {
     this.db.transaction(() => {
       this.db.exec(SCHEMA);
-      if (from === 0) this.db.exec(preparedTransfersTable("prepared_transfers") + MIGRATE_V2_TO_V3);
+      if (from === 0) this.db.exec(preparedTransfersTable("prepared_transfers") + MIGRATE_V2_TO_V3); // legacy-names:line
       if (from === 1) this.db.exec(MIGRATE_V1_TO_V2 + MIGRATE_V2_TO_V3);
       if (from === 2) this.db.exec(MIGRATE_V2_TO_V3);
       if (from < 3) this.db.exec(LEGACY_V3_TABLES);

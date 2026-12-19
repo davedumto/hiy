@@ -8,6 +8,7 @@
  *
  * Needs relay/.env (RELAY_SOURCE_SECRET with testnet USDC, and RELAY_SENDER_SECRETS from `npm run setup:senders`).
  * Prints public data only. Run: cd relay && npm run e2e:hiyve
+ * Against a hosted relay: HIY_RELAY_URL=https://... npm run e2e:hiyve (the settled-once count is then checked in the unit tests only).
  */
 import { randomBytes } from "node:crypto";
 import { ONE_USDC } from "../src/usdc.js";
@@ -60,7 +61,7 @@ await runE2E({}, async (e: E2E) => {
   const settled = await bill(four.tokens[0]!, hiyve.body.id, made.body.id);
   check(settled.state === "settled" && settled.shares.every((s: { state: string }) => s.state === "paid"), "1. the bill is settled and every share is paid", settled);
   check((await e.balance(creator.address)) === 3n * ONE_USDC, "1. the creator holds 3 USDC on testnet (three shares in)");
-  check(e.relay.store.settledEventCount(made.body.id) === 1, "1. settled fired exactly once");
+  if (!process.env["HIY_RELAY_URL"]) check(e.relay.store.settledEventCount(made.body.id) === 1, "1. settled fired exactly once");
 
   // 3. five at once
   const six = await group(6, ONE_USDC);
@@ -75,5 +76,5 @@ await runE2E({}, async (e: E2E) => {
   log("five share transactions", all.map((r) => r.body?.txHash));
   const done = await bill(six.tokens[0]!, big.body.id, bigBill.body.id);
   check(done.state === "settled", "3. that bill is settled too", done);
-  check(e.relay.store.settledEventCount(bigBill.body.id) === 1, "3. settled fired exactly once");
+  if (!process.env["HIY_RELAY_URL"]) check(e.relay.store.settledEventCount(bigBill.body.id) === 1, "3. settled fired exactly once");
 });

@@ -117,6 +117,9 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     attest(request.log, request);
   });
 
+  /** For the host's health check: no database read, no attestation, nothing about the wallets. */
+  app.get("/health", async () => ({ status: "ok" }));
+
   /** A POST route: validate the body, run the handler, validate the answer before sending it. */
   const post = <B extends z.ZodType, R extends z.ZodType>(
     path: string, body: B, response: R, handler: (req: z.infer<B>) => Promise<z.infer<R>>,

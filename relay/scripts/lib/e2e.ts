@@ -59,11 +59,22 @@ export async function runE2E(env: Record<string, string>, body: (e: E2E) => Prom
     const config = loadConfig({ NODE_ENV: "development", HIY_DEV_SKIP_ATTEST: "true", HIY_DB_PATH: ":memory:", REFUND_JOB_INTERVAL_SECONDS: "3600", ...env });
     const relay = createRelay({ config, net, relay: relayKey, deployments, usdcSac: sac, senders: senderKeypairs(process.env, (secret) => Keypair.fromSecret(secret)) });
     const parse = (text: string): any => (text ? JSON.parse(text) : undefined); // eslint-disable-line @typescript-eslint/no-explicit-any
+    // With HIY_RELAY_URL set the same checks run over https against a hosted relay instead of an in-process one.
+    const remote = process.env["HIY_RELAY_URL"]?.replace(/\/$/, "");
     const call: E2E["call"] = async (method, url, payload, headers = {}) => {
+      if (remote) {
+        const res = await fetch(remote + url, { method, headers: { ...(payload === undefined ? {} : { "content-type": "application/json" }), ...headers }, ...(payload === undefined ? {} : { body: JSON.stringify(payload) }) });
+        return { status: res.status, body: parse(await res.text()) };
+      }
       const res = await relay.app.inject({ method, url, headers, ...(payload === undefined ? {} : { payload: payload as object }) });
       return { status: res.statusCode, body: parse(res.body) };
     };
     const raw: E2E["raw"] = async (method, url, headers, payload) => {
+      if (remote) {
+        const res = await fetch(remote + url, { method, headers, ...(payload === undefined ? {} : { body: new Uint8Array(payload) }) });
+        const body = Buffer.from(await res.arrayBuffer());
+        return { status: res.status, body, text: body.toString("utf8") };
+      }
       const res = await relay.app.inject({ method, url, headers, ...(payload === undefined ? {} : { payload }) });
       return { status: res.statusCode, body: res.rawPayload, text: res.body };
     };

@@ -4,6 +4,7 @@ import type { FastifyInstance, FastifyServerOptions } from "fastify";
 import type { Deployments } from "../deployments.js";
 import type { Network } from "../stellar.js";
 import { buildApp } from "./app.js";
+import { startBackups } from "./backups.js";
 import { StellarGateway } from "./chain.js";
 import { SenderPool } from "./senders.js";
 import { Attester } from "./escrow.js";
@@ -58,10 +59,12 @@ export function createRelay(o: RelayOptions): Relay {
     ...(o.logger === undefined ? {} : { logger: o.logger }),
   });
   app.refundJob?.start(o.config.refundJobIntervalSeconds * 1000);
+  const stopBackups = startBackups(store, o.config.backups.dir, o.config.backups.keep, o.config.backups.everyHours, (message, detail) => app.log.info(detail ?? {}, message));
   return {
     app,
     store,
     close: async () => {
+      stopBackups();
       app.refundJob?.stop();
       await app.close();
       store.close();

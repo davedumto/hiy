@@ -48,6 +48,10 @@ const envSchema = z.object({
   /** Exact tag lookups and tag changes, per client per window. */
   TAG_LOOKUP_PER_IP: positiveInt.default(30),
   TAG_WRITE_PER_IP: positiveInt.default(10),
+  /** Hours between database backups into BACKUP_DIR; 0 is off. */
+  BACKUP_EVERY_HOURS: z.coerce.number().int().min(0).max(720).default(0),
+  BACKUP_DIR: z.string().min(1).default("data/backups"),
+  BACKUP_KEEP: positiveInt.max(100).default(3),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
 });
 
@@ -66,6 +70,7 @@ export interface RelayConfig {
   devOtpPath: string;
   faucet: { enabled: boolean; amount: bigint; perIpPerDay: number; dailyCap: number };
   tags: { lookupPerIp: number; writePerIp: number };
+  backups: { everyHours: number; dir: string; keep: number };
   logLevel: "fatal" | "error" | "warn" | "info" | "debug" | "trace" | "silent";
 }
 
@@ -97,6 +102,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): RelayConfig {
       amount: e.FAUCET_AMOUNT_BASE_UNITS, perIpPerDay: e.FAUCET_PER_IP_PER_DAY, dailyCap: e.FAUCET_DAILY_CAP,
     },
     tags: { lookupPerIp: e.TAG_LOOKUP_PER_IP, writePerIp: e.TAG_WRITE_PER_IP },
+    backups: { everyHours: e.BACKUP_EVERY_HOURS, dir: e.BACKUP_DIR, keep: e.BACKUP_KEEP },
     logLevel: e.LOG_LEVEL,
   };
 }

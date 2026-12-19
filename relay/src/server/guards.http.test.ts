@@ -14,14 +14,21 @@ afterEach(async () => { await h.close(); });
 const skipWarnings = (x: Harness): number => x.warnings().filter((l) => /App Attest SKIPPED/.test(String(l.msg))).length;
 
 describe("App Attest gate", () => {
-  it("with HIY_DEV_SKIP_ATTEST=true every /v1 request is served and each one logs a warning", async () => {
+  it("with HIY_DEV_SKIP_ATTEST=true every /v1 request is served and the bypass is warned about once a minute", async () => {
     h = new Harness({ env: { HIY_DEV_SKIP_ATTEST: "true" } });
     const passkey = h.newPasskey();
     await h.post("/v1/accounts/predict", passkey);
     await h.post("/v1/accounts/predict", { nonsense: true });
     await h.get("/v1/hiys/prep_missing");
     await h.post("/v1/accounts/deploy", { ...passkey, idempotencyKey: "d1" });
-    assert.equal(skipWarnings(h), 4);
+    assert.equal(skipWarnings(h), 1, "four requests, one warning");
+  });
+
+  it("/health answers without attestation, without the flag, and says nothing about the wallets", async () => {
+    h = new Harness({ env: { HIY_DEV_SKIP_ATTEST: "false" } });
+    const r = await h.get("/health");
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.body, { status: "ok" });
   });
 
   it("without the flag every /v1 route answers 401 attestation_required and nothing reaches the chain", async () => {

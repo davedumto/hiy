@@ -144,6 +144,12 @@ A hiyve is a shared space of 2 to 12 Hiy accounts. Only members can see it; anyo
 - **Sender accounts (D-092).** An account's sequence number moves only when a transaction confirms, so one source account sends one transaction per ledger. `RELAY_SENDER_SECRETS` (comma separated, never printed; `npm run setup:senders` makes and funds five on testnet) gives each in-flight transaction its own account, so five members can pay at the same moment. Without them the relay account sends one at a time. The faucet always sends from the relay account, because it holds the USDC.
 - Tests: `relay/src/server/hiyves.http.test.ts`, `chain.test.ts` (pool). Live: `npm run e2e:hiyve`.
 
+## Health and backups (D-094)
+
+- `GET /health` answers `200 {"status":"ok"}` with no session, no attestation and no database access. Hosts use it to know the process is up.
+- Backups: with `BACKUP_EVERY_HOURS` above 0 the relay writes a consistent copy of its database into `BACKUP_DIR` at start and then every that many hours, keeping the newest `BACKUP_KEEP` (default 3). A copy is written as `.partial` and renamed, so a half-written file is never taken for a backup.
+- Hosting: see `docs/ops/hosting.md`.
+
 ## Errors
 
 Every non-2xx response has this body:

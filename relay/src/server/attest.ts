@@ -12,6 +12,8 @@ import { ApiError } from "./errors.js";
 export interface AttestOptions {
   nodeEnv: "development" | "test" | "production";
   skip: boolean;
+  /** The clock, for tests. */
+  now?: () => number;
 }
 
 export interface AttestLogger {
@@ -20,11 +22,17 @@ export interface AttestLogger {
 
 export type AttestGuard = (log: AttestLogger, request: { method: string; url: string }) => void;
 
-export function createAttestGuard({ nodeEnv, skip }: AttestOptions): AttestGuard {
+export function createAttestGuard({ nodeEnv, skip, now: clock = Date.now }: AttestOptions): AttestGuard {
   const mayBypass = skip && nodeEnv !== "production"; // evaluated here, once, from the same two inputs
+  let lastWarned: number | undefined;
   return (log, request) => {
     if (mayBypass) {
-      log.warn({ method: request.method, url: request.url }, "App Attest SKIPPED (HIY_DEV_SKIP_ATTEST=true); never use this setting in production");
+      // One warning a minute is enough to see in the logs that the bypass is on; one per request buries everything else.
+      const now = clock();
+      if (lastWarned === undefined || now - lastWarned >= 60_000) {
+        lastWarned = now;
+        log.warn({ method: request.method, url: request.url }, "App Attest SKIPPED (HIY_DEV_SKIP_ATTEST=true); never use this setting in production");
+      }
       return;
     }
     throw new ApiError("attestation_required", "App Attest is required for this request");

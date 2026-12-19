@@ -11,7 +11,7 @@ use soroban_sdk::{
 };
 
 use crate::{
-    attestation_digest, attestation_digest_for, DropState, Error, Escrow, EscrowClient, OP_CLAIM,
+    attestation_digest, attestation_digest_for, ClaimState, Error, Escrow, EscrowClient, OP_CLAIM,
     OP_DECLINE,
 };
 
@@ -118,24 +118,24 @@ impl Fixture {
         self.token.balance(&self.escrow)
     }
 
-    /// Drop for a recipient already on Hiy.
+    /// Claim for a recipient already on Hiy.
     fn create_known(&self, n: u8, amount: i128) -> BytesN<32> {
-        let drop_id = self.id(n);
-        self.client.create_drop(
+        let claim_id = self.id(n);
+        self.client.create_claim(
             &self.sender,
-            &drop_id,
+            &claim_id,
             &Some(self.recipient.clone()),
             &amount,
         );
-        drop_id
+        claim_id
     }
 
-    /// Drop for a recipient not on Hiy yet (attestation-gated).
+    /// Claim for a recipient not on Hiy yet (attestation-gated).
     fn create_unknown(&self, n: u8, amount: i128) -> BytesN<32> {
-        let drop_id = self.id(n);
+        let claim_id = self.id(n);
         self.client
-            .create_drop(&self.sender, &drop_id, &None, &amount);
-        drop_id
+            .create_claim(&self.sender, &claim_id, &None, &amount);
+        claim_id
     }
 
     fn sign_digest(&self, digest: &BytesN<32>) -> BytesN<64> {
@@ -146,29 +146,29 @@ impl Fixture {
     fn attest(
         &self,
         op: u8,
-        drop_id: &BytesN<32>,
+        claim_id: &BytesN<32>,
         recipient: &Address,
         valid_until: u64,
     ) -> BytesN<64> {
         let digest =
-            attestation_digest_for(&self.env, &self.escrow, op, drop_id, recipient, valid_until)
+            attestation_digest_for(&self.env, &self.escrow, op, claim_id, recipient, valid_until)
                 .unwrap();
         self.sign_digest(&digest)
     }
 
     /// Valid claim attestation for `recipient`, good for one hour.
-    fn claim_att(&self, drop_id: &BytesN<32>, recipient: &Address) -> (Option<BytesN<64>>, u64) {
+    fn claim_att(&self, claim_id: &BytesN<32>, recipient: &Address) -> (Option<BytesN<64>>, u64) {
         let vu = self.now() + 3_600;
-        (Some(self.attest(OP_CLAIM, drop_id, recipient, vu)), vu)
+        (Some(self.attest(OP_CLAIM, claim_id, recipient, vu)), vu)
     }
 
-    fn decline_att(&self, drop_id: &BytesN<32>, recipient: &Address) -> (Option<BytesN<64>>, u64) {
+    fn decline_att(&self, claim_id: &BytesN<32>, recipient: &Address) -> (Option<BytesN<64>>, u64) {
         let vu = self.now() + 3_600;
-        (Some(self.attest(OP_DECLINE, drop_id, recipient, vu)), vu)
+        (Some(self.attest(OP_DECLINE, claim_id, recipient, vu)), vu)
     }
 
-    fn state(&self, drop_id: &BytesN<32>) -> DropState {
-        self.client.get_drop(drop_id).state
+    fn state(&self, claim_id: &BytesN<32>) -> ClaimState {
+        self.client.get_claim(claim_id).state
     }
 
     /// Sum of every balance that can ever hold this test's USDC.
@@ -189,15 +189,15 @@ fn constructor_stores_usdc_and_attester() {
     );
 }
 
-// ---------------------------------------------------------------- create_drop
+// ---------------------------------------------------------------- create_claim
 
 #[test]
-fn create_drop_locks_usdc_and_stores_state() {
+fn create_claim_locks_usdc_and_stores_state() {
     let f = Fixture::new();
-    let drop_id = f.id(1);
-    let expires = f.client.create_drop(
+    let claim_id = f.id(1);
+    let expires = f.client.create_claim(
         &f.sender,
-        &drop_id,
+        &claim_id,
         &Some(f.recipient.clone()),
         &(25 * USDC),
     );
@@ -206,87 +206,87 @@ fn create_drop_locks_usdc_and_stores_state() {
     assert_eq!(f.bal(&f.sender), SENDER_FUNDS - 25 * USDC);
     assert_eq!(f.escrow_bal(), 25 * USDC);
 
-    let d = f.client.get_drop(&drop_id);
+    let d = f.client.get_claim(&claim_id);
     assert_eq!(d.sender, f.sender);
     assert_eq!(d.recipient, Some(f.recipient.clone()));
     assert_eq!(d.amount, 25 * USDC);
     assert_eq!(d.created_at, T0);
     assert_eq!(d.expires_at, T0 + 86_400);
-    assert_eq!(d.state, DropState::Open);
+    assert_eq!(d.state, ClaimState::Open);
 }
 
 #[test]
-fn create_drop_expiry_follows_ledger_time_not_the_caller() {
+fn create_claim_expiry_follows_ledger_time_not_the_caller() {
     let f = Fixture::new();
     f.set_time(1_234_567);
-    let expires = f.client.create_drop(&f.sender, &f.id(1), &None, &USDC);
+    let expires = f.client.create_claim(&f.sender, &f.id(1), &None, &USDC);
     assert_eq!(expires, 1_234_567 + 86_400);
-    assert_eq!(f.client.get_drop(&f.id(1)).created_at, 1_234_567);
+    assert_eq!(f.client.get_claim(&f.id(1)).created_at, 1_234_567);
 }
 
 #[test]
-fn create_drop_without_recipient_stores_none() {
+fn create_claim_without_recipient_stores_none() {
     let f = Fixture::new();
     let d = f.create_unknown(1, USDC);
-    assert_eq!(f.client.get_drop(&d).recipient, None);
+    assert_eq!(f.client.get_claim(&d).recipient, None);
 }
 
 #[test]
-fn create_drop_rejects_zero_amount() {
+fn create_claim_rejects_zero_amount() {
     let f = Fixture::new();
-    let r = f.client.try_create_drop(&f.sender, &f.id(1), &None, &0);
+    let r = f.client.try_create_claim(&f.sender, &f.id(1), &None, &0);
     assert_eq!(r, Err(Ok(Error::InvalidAmount)));
     assert_eq!(f.escrow_bal(), 0);
 }
 
 #[test]
-fn create_drop_rejects_negative_amount() {
+fn create_claim_rejects_negative_amount() {
     let f = Fixture::new();
-    let r = f.client.try_create_drop(&f.sender, &f.id(1), &None, &-5);
+    let r = f.client.try_create_claim(&f.sender, &f.id(1), &None, &-5);
     assert_eq!(r, Err(Ok(Error::InvalidAmount)));
     assert_eq!(f.bal(&f.sender), SENDER_FUNDS);
 }
 
 #[test]
-fn create_drop_rejects_duplicate_id() {
+fn create_claim_rejects_duplicate_id() {
     let f = Fixture::new();
     f.create_known(1, USDC);
     let r = f
         .client
-        .try_create_drop(&f.sender, &f.id(1), &None, &(2 * USDC));
-    assert_eq!(r, Err(Ok(Error::DropExists)));
-    // The original drop is untouched and only its funds are locked.
-    assert_eq!(f.client.get_drop(&f.id(1)).amount, USDC);
+        .try_create_claim(&f.sender, &f.id(1), &None, &(2 * USDC));
+    assert_eq!(r, Err(Ok(Error::ClaimExists)));
+    // The original claim is untouched and only its funds are locked.
+    assert_eq!(f.client.get_claim(&f.id(1)).amount, USDC);
     assert_eq!(f.escrow_bal(), USDC);
 }
 
 #[test]
-fn duplicate_id_rejected_even_after_the_drop_is_settled() {
+fn duplicate_id_rejected_even_after_the_claim_is_settled() {
     let f = Fixture::new();
     let d = f.create_known(1, USDC);
     f.client.decline(&d, &f.recipient, &None, &0);
-    let r = f.client.try_create_drop(&f.sender, &d, &None, &USDC);
-    assert_eq!(r, Err(Ok(Error::DropExists)));
+    let r = f.client.try_create_claim(&f.sender, &d, &None, &USDC);
+    assert_eq!(r, Err(Ok(Error::ClaimExists)));
 }
 
 #[test]
-fn create_drop_insufficient_balance_fails_and_leaves_no_drop() {
+fn create_claim_insufficient_balance_fails_and_leaves_no_claim() {
     let f = Fixture::new();
     let r = f
         .client
-        .try_create_drop(&f.sender, &f.id(1), &None, &(SENDER_FUNDS + 1));
+        .try_create_claim(&f.sender, &f.id(1), &None, &(SENDER_FUNDS + 1));
     assert!(r.is_err());
     assert_eq!(f.bal(&f.sender), SENDER_FUNDS);
     assert_eq!(f.escrow_bal(), 0);
     assert_eq!(
-        f.client.try_get_drop(&f.id(1)),
-        Err(Ok(Error::NoSuchDrop)),
-        "a failed create must not leave a drop behind"
+        f.client.try_get_claim(&f.id(1)),
+        Err(Ok(Error::NoSuchClaim)),
+        "a failed create must not leave a claim behind"
     );
 }
 
 #[test]
-fn create_drop_of_entire_balance_works() {
+fn create_claim_of_entire_balance_works() {
     let f = Fixture::new();
     f.create_known(1, SENDER_FUNDS);
     assert_eq!(f.bal(&f.sender), 0);
@@ -294,7 +294,7 @@ fn create_drop_of_entire_balance_works() {
 }
 
 #[test]
-fn many_independent_drops_do_not_interfere() {
+fn many_independent_claims_do_not_interfere() {
     let f = Fixture::new();
     let a = f.create_known(1, 10 * USDC);
     let b = f.create_unknown(2, 20 * USDC);
@@ -302,9 +302,9 @@ fn many_independent_drops_do_not_interfere() {
     assert_eq!(f.escrow_bal(), 60 * USDC);
 
     f.client.claim(&a, &f.recipient, &None, &0);
-    assert_eq!(f.state(&a), DropState::Claimed);
-    assert_eq!(f.state(&b), DropState::Open);
-    assert_eq!(f.state(&c), DropState::Open);
+    assert_eq!(f.state(&a), ClaimState::Claimed);
+    assert_eq!(f.state(&b), ClaimState::Open);
+    assert_eq!(f.state(&c), ClaimState::Open);
     assert_eq!(f.escrow_bal(), 50 * USDC);
     assert_eq!(f.bal(&f.recipient), 10 * USDC);
 }
@@ -316,7 +316,7 @@ fn seven_decimal_amount_round_trips_exactly() {
     let f = Fixture::new();
     let amount = 123_456_789; // 12.3456789 USDC
     let d = f.create_known(1, amount);
-    assert_eq!(f.client.get_drop(&d).amount, amount);
+    assert_eq!(f.client.get_claim(&d).amount, amount);
     assert_eq!(f.escrow_bal(), amount);
     f.client.claim(&d, &f.recipient, &None, &0);
     assert_eq!(f.bal(&f.recipient), amount);
@@ -350,7 +350,7 @@ fn i128_max_amount_fails_cleanly() {
     let f = Fixture::new();
     let r = f
         .client
-        .try_create_drop(&f.sender, &f.id(1), &None, &i128::MAX);
+        .try_create_claim(&f.sender, &f.id(1), &None, &i128::MAX);
     assert!(r.is_err());
     assert_eq!(f.escrow_bal(), 0);
 }
@@ -364,7 +364,7 @@ fn claim_known_recipient_pays_and_marks_claimed() {
     f.client.claim(&d, &f.recipient, &None, &0);
     assert_eq!(f.bal(&f.recipient), 40 * USDC);
     assert_eq!(f.escrow_bal(), 0);
-    assert_eq!(f.state(&d), DropState::Claimed);
+    assert_eq!(f.state(&d), ClaimState::Claimed);
 }
 
 #[test]
@@ -373,7 +373,7 @@ fn claim_known_recipient_ignores_attestation_argument() {
     let d = f.create_known(1, USDC);
     let junk = Some(BytesN::from_array(&f.env, &[9u8; 64]));
     f.client.claim(&d, &f.recipient, &junk, &0);
-    assert_eq!(f.state(&d), DropState::Claimed);
+    assert_eq!(f.state(&d), ClaimState::Claimed);
 }
 
 #[test]
@@ -384,7 +384,7 @@ fn claim_wrong_recipient_rejected() {
     let r = f.client.try_claim(&d, &other, &None, &0);
     assert_eq!(r, Err(Ok(Error::WrongRecipient)));
     assert_eq!(f.bal(&other), 0);
-    assert_eq!(f.state(&d), DropState::Open);
+    assert_eq!(f.state(&d), ClaimState::Open);
 }
 
 #[test]
@@ -408,10 +408,10 @@ fn claim_twice_rejected() {
 }
 
 #[test]
-fn claim_unknown_drop_rejected() {
+fn claim_unknown_claim_rejected() {
     let f = Fixture::new();
     let r = f.client.try_claim(&f.id(77), &f.recipient, &None, &0);
-    assert_eq!(r, Err(Ok(Error::NoSuchDrop)));
+    assert_eq!(r, Err(Ok(Error::NoSuchClaim)));
 }
 
 // ------------------------------------------------------- claim, unknown recipient
@@ -424,7 +424,7 @@ fn claim_with_valid_attestation_pays() {
     f.client.claim(&d, &f.recipient, &att, &vu);
     assert_eq!(f.bal(&f.recipient), 15 * USDC);
     assert_eq!(f.escrow_bal(), 0);
-    assert_eq!(f.state(&d), DropState::Claimed);
+    assert_eq!(f.state(&d), ClaimState::Claimed);
 }
 
 #[test]
@@ -457,7 +457,7 @@ fn claim_attestation_signed_by_another_key_rejected() {
     let bad = BytesN::from_array(&f.env, &rogue.sign(&digest.to_array()).to_bytes());
     let r = f.client.try_claim(&d, &f.recipient, &Some(bad), &vu);
     assert!(r.is_err(), "a signature from a different key must trap");
-    assert_eq!(f.state(&d), DropState::Open);
+    assert_eq!(f.state(&d), ClaimState::Open);
     assert_eq!(f.escrow_bal(), USDC);
     assert_eq!(f.bal(&f.recipient), 0);
 }
@@ -478,14 +478,14 @@ fn claim_attestation_for_a_different_recipient_rejected() {
 }
 
 #[test]
-fn claim_attestation_for_a_different_drop_rejected() {
+fn claim_attestation_for_a_different_claim_rejected() {
     let f = Fixture::new();
     let d1 = f.create_unknown(1, USDC);
     let d2 = f.create_unknown(2, 2 * USDC);
     let (att, vu) = f.claim_att(&d1, &f.recipient);
     let r = f.client.try_claim(&d2, &f.recipient, &att, &vu);
     assert!(r.is_err());
-    assert_eq!(f.state(&d2), DropState::Open);
+    assert_eq!(f.state(&d2), ClaimState::Open);
 }
 
 #[test]
@@ -499,7 +499,7 @@ fn claim_attestation_for_a_different_contract_rejected() {
     let att = f.sign_digest(&digest);
     let r = f.client.try_claim(&d, &f.recipient, &Some(att), &vu);
     assert!(r.is_err(), "cross-contract replay must fail");
-    assert_eq!(f.state(&d), DropState::Open);
+    assert_eq!(f.state(&d), ClaimState::Open);
 }
 
 #[test]
@@ -510,7 +510,7 @@ fn decline_attestation_cannot_be_used_to_claim() {
     let r = f.client.try_claim(&d, &f.recipient, &att, &vu);
     assert!(r.is_err());
     assert_eq!(f.bal(&f.recipient), 0);
-    assert_eq!(f.state(&d), DropState::Open);
+    assert_eq!(f.state(&d), ClaimState::Open);
 }
 
 #[test]
@@ -520,7 +520,7 @@ fn claim_attestation_cannot_be_used_to_decline() {
     let (att, vu) = f.claim_att(&d, &f.recipient);
     let r = f.client.try_decline(&d, &f.recipient, &att, &vu);
     assert!(r.is_err());
-    assert_eq!(f.state(&d), DropState::Open);
+    assert_eq!(f.state(&d), ClaimState::Open);
     assert_eq!(f.escrow_bal(), USDC);
 }
 
@@ -532,7 +532,7 @@ fn tampered_valid_until_rejected() {
     // Extending the validity window after signing must invalidate the signature.
     let r = f.client.try_claim(&d, &f.recipient, &att, &(vu + 1));
     assert!(r.is_err());
-    assert_eq!(f.state(&d), DropState::Open);
+    assert_eq!(f.state(&d), ClaimState::Open);
 }
 
 #[test]
@@ -558,7 +558,7 @@ fn tampered_signature_rejected() {
         &vu,
     );
     assert!(r2.is_err());
-    assert_eq!(f.state(&d), DropState::Open);
+    assert_eq!(f.state(&d), ClaimState::Open);
 }
 
 #[test]
@@ -581,7 +581,7 @@ fn attestation_with_valid_until_in_the_past_rejected() {
     let att = f.attest(OP_CLAIM, &d, &f.recipient, vu);
     let r = f.client.try_claim(&d, &f.recipient, &Some(att), &vu);
     assert_eq!(r, Err(Ok(Error::AttestationExpired)));
-    assert_eq!(f.state(&d), DropState::Open);
+    assert_eq!(f.state(&d), ClaimState::Open);
 }
 
 #[test]
@@ -590,7 +590,7 @@ fn attestation_valid_until_equal_to_now_is_accepted() {
     let d = f.create_unknown(1, USDC);
     let att = f.attest(OP_CLAIM, &d, &f.recipient, T0);
     f.client.claim(&d, &f.recipient, &Some(att), &T0);
-    assert_eq!(f.state(&d), DropState::Claimed);
+    assert_eq!(f.state(&d), ClaimState::Claimed);
 }
 
 #[test]
@@ -632,7 +632,7 @@ fn claim_one_second_before_expiry_succeeds() {
     let d = f.create_known(1, USDC);
     f.set_time(T0 + DAY - 1);
     f.client.claim(&d, &f.recipient, &None, &0);
-    assert_eq!(f.state(&d), DropState::Claimed);
+    assert_eq!(f.state(&d), ClaimState::Claimed);
 }
 
 #[test]
@@ -642,7 +642,7 @@ fn claim_exactly_at_expiry_rejected() {
     f.set_time(T0 + DAY);
     let r = f.client.try_claim(&d, &f.recipient, &None, &0);
     assert_eq!(r, Err(Ok(Error::Expired)));
-    assert_eq!(f.state(&d), DropState::Open);
+    assert_eq!(f.state(&d), ClaimState::Open);
 }
 
 #[test]
@@ -662,7 +662,7 @@ fn attested_claim_at_and_after_expiry_rejected_even_with_a_fresh_attestation() {
     let f = Fixture::new();
     let d = f.create_unknown(1, USDC);
     f.set_time(T0 + DAY);
-    // Attestation is valid for another hour, but the drop is expired.
+    // Attestation is valid for another hour, but the claim is expired.
     let (att, vu) = f.claim_att(&d, &f.recipient);
     let r = f.client.try_claim(&d, &f.recipient, &att, &vu);
     assert_eq!(r, Err(Ok(Error::Expired)));
@@ -682,7 +682,7 @@ fn attested_claim_one_second_before_expiry_succeeds() {
     f.set_time(T0 + DAY - 1);
     let (att, vu) = f.claim_att(&d, &f.recipient);
     f.client.claim(&d, &f.recipient, &att, &vu);
-    assert_eq!(f.state(&d), DropState::Claimed);
+    assert_eq!(f.state(&d), ClaimState::Claimed);
 }
 
 // ------------------------------------------------------------------------ decline
@@ -695,7 +695,7 @@ fn decline_known_recipient_returns_funds_to_sender_immediately() {
     assert_eq!(f.bal(&f.sender), SENDER_FUNDS);
     assert_eq!(f.bal(&f.recipient), 0);
     assert_eq!(f.escrow_bal(), 0);
-    assert_eq!(f.state(&d), DropState::Declined);
+    assert_eq!(f.state(&d), ClaimState::Declined);
 }
 
 #[test]
@@ -706,7 +706,7 @@ fn decline_attested_returns_funds_to_sender() {
     f.client.decline(&d, &f.recipient, &att, &vu);
     assert_eq!(f.bal(&f.sender), SENDER_FUNDS);
     assert_eq!(f.escrow_bal(), 0);
-    assert_eq!(f.state(&d), DropState::Declined);
+    assert_eq!(f.state(&d), ClaimState::Declined);
 }
 
 #[test]
@@ -724,7 +724,7 @@ fn decline_wrong_recipient_rejected() {
     let other = Address::generate(&f.env);
     let r = f.client.try_decline(&d, &other, &None, &0);
     assert_eq!(r, Err(Ok(Error::WrongRecipient)));
-    assert_eq!(f.state(&d), DropState::Open);
+    assert_eq!(f.state(&d), ClaimState::Open);
 }
 
 #[test]
@@ -734,11 +734,11 @@ fn decline_attested_with_other_recipient_attestation_rejected() {
     let someone = Address::generate(&f.env);
     let (att, vu) = f.decline_att(&d, &someone);
     assert!(f.client.try_decline(&d, &f.recipient, &att, &vu).is_err());
-    assert_eq!(f.state(&d), DropState::Open);
+    assert_eq!(f.state(&d), ClaimState::Open);
 }
 
 #[test]
-fn declined_drop_cannot_be_claimed() {
+fn declined_claim_cannot_be_claimed() {
     let f = Fixture::new();
     let d = f.create_known(1, USDC);
     f.client.decline(&d, &f.recipient, &None, &0);
@@ -750,7 +750,7 @@ fn declined_drop_cannot_be_claimed() {
 }
 
 #[test]
-fn declined_drop_cannot_be_refunded_afterwards() {
+fn declined_claim_cannot_be_refunded_afterwards() {
     let f = Fixture::new();
     let d = f.create_known(1, USDC);
     f.client.decline(&d, &f.recipient, &None, &0);
@@ -760,7 +760,7 @@ fn declined_drop_cannot_be_refunded_afterwards() {
 }
 
 #[test]
-fn declined_drop_cannot_be_declined_twice() {
+fn declined_claim_cannot_be_declined_twice() {
     let f = Fixture::new();
     let d = f.create_known(1, USDC);
     f.client.decline(&d, &f.recipient, &None, &0);
@@ -784,7 +784,7 @@ fn decline_exactly_at_and_after_expiry_rejected() {
         f.client.try_decline(&d, &f.recipient, &None, &0),
         Err(Ok(Error::Expired))
     );
-    assert_eq!(f.state(&d), DropState::Open);
+    assert_eq!(f.state(&d), ClaimState::Open);
 }
 
 #[test]
@@ -805,11 +805,11 @@ fn decline_one_second_before_expiry_succeeds() {
     let d = f.create_known(1, USDC);
     f.set_time(T0 + DAY - 1);
     f.client.decline(&d, &f.recipient, &None, &0);
-    assert_eq!(f.state(&d), DropState::Declined);
+    assert_eq!(f.state(&d), ClaimState::Declined);
 }
 
 #[test]
-fn claimed_drop_cannot_be_declined() {
+fn claimed_claim_cannot_be_declined() {
     let f = Fixture::new();
     let d = f.create_known(1, USDC);
     f.client.claim(&d, &f.recipient, &None, &0);
@@ -830,7 +830,7 @@ fn refund_before_expiry_rejected() {
     f.set_time(T0 + DAY - 1);
     assert_eq!(f.client.try_refund(&d), Err(Ok(Error::NotExpired)));
     assert_eq!(f.escrow_bal(), USDC);
-    assert_eq!(f.state(&d), DropState::Open);
+    assert_eq!(f.state(&d), ClaimState::Open);
 }
 
 #[test]
@@ -841,11 +841,11 @@ fn refund_exactly_at_expiry_succeeds_and_pays_sender() {
     f.client.refund(&d);
     assert_eq!(f.bal(&f.sender), SENDER_FUNDS);
     assert_eq!(f.escrow_bal(), 0);
-    assert_eq!(f.state(&d), DropState::Refunded);
+    assert_eq!(f.state(&d), ClaimState::Refunded);
 }
 
 #[test]
-fn refund_unknown_recipient_drop_long_after_expiry() {
+fn refund_unknown_recipient_claim_long_after_expiry() {
     let f = Fixture::new();
     let d = f.create_unknown(1, 30 * USDC);
     f.set_time(T0 + 30 * DAY); // relayer outage only delays the refund
@@ -861,10 +861,10 @@ fn refund_twice_rejected_and_pays_once() {
     f.set_time(T0 + DAY);
     f.client.refund(&d);
     assert_eq!(f.client.try_refund(&d), Err(Ok(Error::NotOpen)));
-    // The second drop's funds were not touched by the failed refund.
+    // The second claim's funds were not touched by the failed refund.
     assert_eq!(f.escrow_bal(), 10 * USDC);
     assert_eq!(f.bal(&f.sender), SENDER_FUNDS - 10 * USDC);
-    assert_eq!(f.state(&other), DropState::Open);
+    assert_eq!(f.state(&other), ClaimState::Open);
 }
 
 #[test]
@@ -879,9 +879,9 @@ fn refund_after_claim_rejected() {
 }
 
 #[test]
-fn refund_unknown_drop_rejected() {
+fn refund_unknown_claim_rejected() {
     let f = Fixture::new();
-    assert_eq!(f.client.try_refund(&f.id(99)), Err(Ok(Error::NoSuchDrop)));
+    assert_eq!(f.client.try_refund(&f.id(99)), Err(Ok(Error::NoSuchClaim)));
 }
 
 #[test]
@@ -935,30 +935,30 @@ fn conservation_holds_across_every_outcome() {
     assert_eq!(f.bal(&f.sender), SENDER_FUNDS - (11 + 33) * USDC);
 }
 
-// ------------------------------------------------------------------------ get_drop
+// ------------------------------------------------------------------------ get_claim
 
 #[test]
-fn get_drop_unknown_errors() {
+fn get_claim_unknown_errors() {
     let f = Fixture::new();
-    assert_eq!(f.client.try_get_drop(&f.id(5)), Err(Ok(Error::NoSuchDrop)));
+    assert_eq!(f.client.try_get_claim(&f.id(5)), Err(Ok(Error::NoSuchClaim)));
 }
 
 // ---------------------------------------------------- real (non-mocked) auth checks
 
 #[test]
-fn create_drop_fails_without_sender_auth() {
+fn create_claim_fails_without_sender_auth() {
     let f = Fixture::new();
     f.enforce_auth();
-    let r = f.client.try_create_drop(&f.sender, &f.id(1), &None, &USDC);
+    let r = f.client.try_create_claim(&f.sender, &f.id(1), &None, &USDC);
     assert!(r.is_err());
     assert_eq!(f.escrow_bal(), 0);
     assert_eq!(f.bal(&f.sender), SENDER_FUNDS);
 }
 
-fn create_drop_auth<'a>(
+fn create_claim_auth<'a>(
     f: &'a Fixture,
     who: &'a Address,
-    drop_id: &'a BytesN<32>,
+    claim_id: &'a BytesN<32>,
     amount: i128,
     with_token_subcall: bool,
 ) -> MockAuth<'a> {
@@ -977,8 +977,8 @@ fn create_drop_auth<'a>(
     };
     let invoke = std::boxed::Box::leak(std::boxed::Box::new(MockAuthInvoke {
         contract: &f.escrow,
-        fn_name: "create_drop",
-        args: (f.sender.clone(), drop_id.clone(), None::<Address>, amount).into_val(&f.env),
+        fn_name: "create_claim",
+        args: (f.sender.clone(), claim_id.clone(), None::<Address>, amount).into_val(&f.env),
         sub_invokes: subs,
     }));
     MockAuth {
@@ -988,49 +988,49 @@ fn create_drop_auth<'a>(
 }
 
 #[test]
-fn create_drop_succeeds_with_exactly_the_senders_auth_for_create_and_transfer() {
+fn create_claim_succeeds_with_exactly_the_senders_auth_for_create_and_transfer() {
     let f = Fixture::new();
     f.enforce_auth();
-    let drop_id = f.id(1);
+    let claim_id = f.id(1);
     f.env
-        .mock_auths(&[create_drop_auth(&f, &f.sender, &drop_id, USDC, true)]);
-    f.client.create_drop(&f.sender, &drop_id, &None, &USDC);
+        .mock_auths(&[create_claim_auth(&f, &f.sender, &claim_id, USDC, true)]);
+    f.client.create_claim(&f.sender, &claim_id, &None, &USDC);
     assert_eq!(f.escrow_bal(), USDC);
 }
 
 #[test]
-fn create_drop_fails_if_the_sender_did_not_authorise_the_token_transfer() {
+fn create_claim_fails_if_the_sender_did_not_authorise_the_token_transfer() {
     let f = Fixture::new();
     f.enforce_auth();
-    let drop_id = f.id(1);
+    let claim_id = f.id(1);
     f.env
-        .mock_auths(&[create_drop_auth(&f, &f.sender, &drop_id, USDC, false)]);
-    let r = f.client.try_create_drop(&f.sender, &drop_id, &None, &USDC);
+        .mock_auths(&[create_claim_auth(&f, &f.sender, &claim_id, USDC, false)]);
+    let r = f.client.try_create_claim(&f.sender, &claim_id, &None, &USDC);
     assert!(r.is_err());
     assert_eq!(f.escrow_bal(), 0);
 }
 
 #[test]
-fn create_drop_fails_if_someone_else_authorises_the_sender_funds() {
+fn create_claim_fails_if_someone_else_authorises_the_sender_funds() {
     let f = Fixture::new();
     f.enforce_auth();
-    let drop_id = f.id(1);
+    let claim_id = f.id(1);
     let attacker = Address::generate(&f.env);
     f.env
-        .mock_auths(&[create_drop_auth(&f, &attacker, &drop_id, USDC, true)]);
+        .mock_auths(&[create_claim_auth(&f, &attacker, &claim_id, USDC, true)]);
     assert!(f
         .client
-        .try_create_drop(&f.sender, &drop_id, &None, &USDC)
+        .try_create_claim(&f.sender, &claim_id, &None, &USDC)
         .is_err());
     assert_eq!(f.bal(&f.sender), SENDER_FUNDS);
 }
 
-fn claim_auth<'a>(f: &'a Fixture, who: &'a Address, drop_id: &BytesN<32>) -> MockAuth<'a> {
+fn claim_auth<'a>(f: &'a Fixture, who: &'a Address, claim_id: &BytesN<32>) -> MockAuth<'a> {
     let invoke = std::boxed::Box::leak(std::boxed::Box::new(MockAuthInvoke {
         contract: &f.escrow,
         fn_name: "claim",
         args: (
-            drop_id.clone(),
+            claim_id.clone(),
             f.recipient.clone(),
             None::<BytesN<64>>,
             0u64,
@@ -1051,7 +1051,7 @@ fn claim_known_recipient_fails_without_recipient_auth() {
     f.enforce_auth();
     assert!(f.client.try_claim(&d, &f.recipient, &None, &0).is_err());
     assert_eq!(f.bal(&f.recipient), 0);
-    assert_eq!(f.state(&d), DropState::Open);
+    assert_eq!(f.state(&d), ClaimState::Open);
 }
 
 #[test]
@@ -1081,7 +1081,7 @@ fn decline_known_recipient_fails_without_recipient_auth() {
     let d = f.create_known(1, USDC);
     f.enforce_auth();
     assert!(f.client.try_decline(&d, &f.recipient, &None, &0).is_err());
-    assert_eq!(f.state(&d), DropState::Open);
+    assert_eq!(f.state(&d), ClaimState::Open);
 }
 
 #[test]
@@ -1109,7 +1109,7 @@ fn the_sender_cannot_decline_on_the_recipients_behalf() {
 fn reference_digest(
     op: u8,
     contract: &str,
-    drop_id: &[u8; 32],
+    claim_id: &[u8; 32],
     recipient: &str,
     valid_until: u64,
 ) -> [u8; 32] {
@@ -1119,14 +1119,14 @@ fn reference_digest(
     msg.extend_from_slice(b"hiy-escrow-v1");
     msg.push(op);
     msg.extend_from_slice(contract.as_bytes());
-    msg.extend_from_slice(drop_id);
+    msg.extend_from_slice(claim_id);
     msg.extend_from_slice(recipient.as_bytes());
     msg.extend_from_slice(&valid_until.to_be_bytes());
     assert_eq!(msg.len(), 13 + 1 + 56 + 32 + 56 + 8);
     Sha256::digest(&msg).into()
 }
 
-fn vector_drop_id() -> [u8; 32] {
+fn vector_claim_id() -> [u8; 32] {
     let mut b = [0u8; 32];
     for (i, v) in b.iter_mut().enumerate() {
         *v = i as u8;
@@ -1137,7 +1137,7 @@ fn vector_drop_id() -> [u8; 32] {
 #[test]
 fn digest_matches_independent_sha256() {
     let f = Fixture::build(Some(VECTOR_ESCROW));
-    let drop_id = BytesN::from_array(&f.env, &vector_drop_id());
+    let claim_id = BytesN::from_array(&f.env, &vector_claim_id());
     let recipient = Address::from_str(&f.env, VECTOR_RECIPIENT);
 
     for op in [OP_CLAIM, OP_DECLINE] {
@@ -1145,7 +1145,7 @@ fn digest_matches_independent_sha256() {
             &f.env,
             &f.escrow,
             op,
-            &drop_id,
+            &claim_id,
             &recipient,
             VECTOR_VALID_UNTIL,
         )
@@ -1153,7 +1153,7 @@ fn digest_matches_independent_sha256() {
         let want = reference_digest(
             op,
             VECTOR_ESCROW,
-            &vector_drop_id(),
+            &vector_claim_id(),
             VECTOR_RECIPIENT,
             VECTOR_VALID_UNTIL,
         );
@@ -1164,11 +1164,11 @@ fn digest_matches_independent_sha256() {
 #[test]
 fn digest_inside_the_contract_equals_the_explicit_form() {
     let f = Fixture::new();
-    let drop_id = f.id(3);
+    let claim_id = f.id(3);
     let explicit =
-        attestation_digest_for(&f.env, &f.escrow, OP_CLAIM, &drop_id, &f.recipient, 1234).unwrap();
+        attestation_digest_for(&f.env, &f.escrow, OP_CLAIM, &claim_id, &f.recipient, 1234).unwrap();
     let inside = f.env.as_contract(&f.escrow, || {
-        attestation_digest(&f.env, OP_CLAIM, &drop_id, &f.recipient, 1234).unwrap()
+        attestation_digest(&f.env, OP_CLAIM, &claim_id, &f.recipient, 1234).unwrap()
     });
     assert_eq!(explicit, inside);
 }
@@ -1201,15 +1201,15 @@ fn attestation_vector_is_pinned_and_written_for_the_relay() {
         f.escrow.to_string(),
         soroban_sdk::String::from_str(&f.env, VECTOR_ESCROW)
     );
-    let drop_id_bytes = vector_drop_id();
-    let drop_id = BytesN::from_array(&f.env, &drop_id_bytes);
+    let claim_id_bytes = vector_claim_id();
+    let claim_id = BytesN::from_array(&f.env, &claim_id_bytes);
     let recipient = Address::from_str(&f.env, VECTOR_RECIPIENT);
 
     let claim = attestation_digest_for(
         &f.env,
         &f.escrow,
         OP_CLAIM,
-        &drop_id,
+        &claim_id,
         &recipient,
         VECTOR_VALID_UNTIL,
     )
@@ -1218,7 +1218,7 @@ fn attestation_vector_is_pinned_and_written_for_the_relay() {
         &f.env,
         &f.escrow,
         OP_DECLINE,
-        &drop_id,
+        &claim_id,
         &recipient,
         VECTOR_VALID_UNTIL,
     )
@@ -1230,8 +1230,8 @@ fn attestation_vector_is_pinned_and_written_for_the_relay() {
     assert_eq!(hex(&decline.to_array()), VECTOR_DECLINE_DIGEST);
 
     let json = format!(
-        "{{\n  \"description\": \"Escrow attestation vector. message = sha256(\\\"hiy-escrow-v1\\\" || op || contractStrkey(56 ascii) || dropId(32) || recipientStrkey(56 ascii) || validUntil(u64 big-endian)); op 0x01 claim, 0x02 decline; signature = ed25519 over the 32-byte digest. Generated by contracts/escrow/src/test.rs (attestation_vector_is_pinned_and_written_for_the_relay). TEST KEY ONLY, never use this seed anywhere real.\",\n  \"contract\": \"{VECTOR_ESCROW}\",\n  \"dropId\": \"{}\",\n  \"recipient\": \"{VECTOR_RECIPIENT}\",\n  \"validUntil\": {VECTOR_VALID_UNTIL},\n  \"claimDigest\": \"{}\",\n  \"declineDigest\": \"{}\",\n  \"attesterSeedHex\": \"{}\",\n  \"attesterPublicKeyHex\": \"{}\",\n  \"claimSignature\": \"{}\",\n  \"declineSignature\": \"{}\"\n}}\n",
-        hex(&drop_id_bytes),
+        "{{\n  \"description\": \"Escrow attestation vector. message = sha256(\\\"hiy-escrow-v1\\\" || op || contractStrkey(56 ascii) || claimId(32) || recipientStrkey(56 ascii) || validUntil(u64 big-endian)); op 0x01 claim, 0x02 decline; signature = ed25519 over the 32-byte digest. Generated by contracts/escrow/src/test.rs (attestation_vector_is_pinned_and_written_for_the_relay). TEST KEY ONLY, never use this seed anywhere real.\",\n  \"contract\": \"{VECTOR_ESCROW}\",\n  \"claimId\": \"{}\",\n  \"recipient\": \"{VECTOR_RECIPIENT}\",\n  \"validUntil\": {VECTOR_VALID_UNTIL},\n  \"claimDigest\": \"{}\",\n  \"declineDigest\": \"{}\",\n  \"attesterSeedHex\": \"{}\",\n  \"attesterPublicKeyHex\": \"{}\",\n  \"claimSignature\": \"{}\",\n  \"declineSignature\": \"{}\"\n}}\n",
+        hex(&claim_id_bytes),
         hex(&claim.to_array()),
         hex(&decline.to_array()),
         hex(&ATTESTER_SEED),
@@ -1246,16 +1246,16 @@ fn attestation_vector_is_pinned_and_written_for_the_relay() {
 
 #[test]
 fn vector_signatures_release_funds_on_the_vector_contract() {
-    // End to end with the exact vector inputs: drop id 00..1f, recipient C...,
+    // End to end with the exact vector inputs: claim id 00..1f, recipient C...,
     // contract at the fixed address, signing with the fixed seed.
     let f = Fixture::build(Some(VECTOR_ESCROW));
     f.set_time(VECTOR_VALID_UNTIL - 100);
-    let drop_id = BytesN::from_array(&f.env, &vector_drop_id());
+    let claim_id = BytesN::from_array(&f.env, &vector_claim_id());
     let recipient = Address::from_str(&f.env, VECTOR_RECIPIENT);
-    f.client.create_drop(&f.sender, &drop_id, &None, &USDC);
+    f.client.create_claim(&f.sender, &claim_id, &None, &USDC);
 
-    let sig = f.attest(OP_CLAIM, &drop_id, &recipient, VECTOR_VALID_UNTIL);
+    let sig = f.attest(OP_CLAIM, &claim_id, &recipient, VECTOR_VALID_UNTIL);
     f.client
-        .claim(&drop_id, &recipient, &Some(sig), &VECTOR_VALID_UNTIL);
+        .claim(&claim_id, &recipient, &Some(sig), &VECTOR_VALID_UNTIL);
     assert_eq!(f.bal(&recipient), USDC);
 }

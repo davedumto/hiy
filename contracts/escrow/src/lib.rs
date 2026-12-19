@@ -1,21 +1,21 @@
 #![no_std]
 //! Hiy claimable escrow (testnet only).
 //!
-//! A *drop* is a USDC payment held by this contract for at most 24 hours. The
+//! A *claim* is a USDC payment held by this contract for at most 24 hours. The
 //! contract itself enforces every rule; neither the app nor the relayer is
 //! trusted for escrow or refund behaviour.
 //!
 //! # Lifecycle
 //!
 //! ```text
-//!            create_drop
+//!            create_claim
 //!                |
 //!              Open --- claim (before expires_at) ----> Claimed   (USDC -> recipient)
 //!                |  \-- decline (before expires_at) --> Declined  (USDC -> sender)
 //!                \----- refund (at/after expires_at) -> Refunded  (USDC -> sender)
 //! ```
 //!
-//! Every transition leaves `Open` exactly once, so a drop pays out at most once.
+//! Every transition leaves `Open` exactly once, so a claim pays out at most once.
 //! The new state is written before the token transfer (checks-effects-interactions).
 //!
 //! # Who may claim
@@ -36,12 +36,12 @@
 //! | 13    | ASCII `hiy-escrow-v1` (domain separator) |
 //! | 1     | op: `0x01` claim, `0x02` decline |
 //! | 56    | this escrow's own `C...` strkey, ASCII |
-//! | 32    | `drop_id` |
+//! | 32    | `claim_id` |
 //! | 56    | recipient `G...` / `C...` strkey, ASCII |
 //! | 8     | `valid_until`, big-endian u64 (ledger timestamp seconds) |
 //!
 //! See [`attestation_digest`]. The attestation is valid while
-//! `ledger timestamp <= valid_until`, and never past the drop's `expires_at`.
+//! `ledger timestamp <= valid_until`, and never past the claim's `expires_at`.
 //!
 //! # Time
 //!
@@ -60,8 +60,8 @@ use soroban_sdk::{
     BytesN, Env,
 };
 
-/// How long a drop stays claimable.
-pub const DROP_LIFETIME_SECS: u64 = 86_400;
+/// How long a claim stays claimable.
+pub const CLAIM_LIFETIME_SECS: u64 = 86_400;
 
 /// Domain separator that prefixes every attestation message.
 pub const ATTESTATION_DOMAIN: &[u8; 13] = b"hiy-escrow-v1";
@@ -74,7 +74,7 @@ pub const STRKEY_LEN: usize = 56;
 
 // Ledgers close about every 5 seconds: 17_280 ledgers per day.
 const DAY_LEDGERS: u32 = 17_280;
-// Extend whenever less than 7 days remain, back out to 60 days. A drop lives
+// Extend whenever less than 7 days remain, back out to 60 days. A claim lives
 // 1 day, so even a long relayer outage cannot let the entry be archived before
 // it is refunded.
 const TTL_THRESHOLD: u32 = 7 * DAY_LEDGERS;
@@ -86,19 +86,19 @@ const TTL_EXTEND_TO: u32 = 60 * DAY_LEDGERS;
 pub enum Error {
     /// `amount` was zero or negative.
     InvalidAmount = 1,
-    /// A drop with this `drop_id` already exists.
-    DropExists = 2,
-    /// No drop with this `drop_id`.
-    NoSuchDrop = 3,
-    /// The drop is already Claimed, Declined or Refunded.
+    /// A claim with this `claim_id` already exists.
+    ClaimExists = 2,
+    /// No claim with this `claim_id`.
+    NoSuchClaim = 3,
+    /// The claim is already Claimed, Declined or Refunded.
     NotOpen = 4,
     /// Claim or decline attempted at or after `expires_at`.
     Expired = 5,
     /// Refund attempted before `expires_at`.
     NotExpired = 6,
-    /// `recipient` does not match the drop's recipient.
+    /// `recipient` does not match the claim's recipient.
     WrongRecipient = 7,
-    /// The drop has no recipient and no attestation was supplied.
+    /// The claim has no recipient and no attestation was supplied.
     AttestationRequired = 8,
     /// The ledger timestamp is past the attestation's `valid_until`.
     AttestationExpired = 9,
@@ -108,7 +108,7 @@ pub enum Error {
 
 #[contracttype]
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
-pub enum DropState {
+pub enum ClaimState {
     Open,
     Claimed,
     Declined,
@@ -117,14 +117,14 @@ pub enum DropState {
 
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Drop {
+pub struct Claim {
     pub sender: Address,
     /// `Some` for a recipient already on Hiy; `None` means attestation-gated.
     pub recipient: Option<Address>,
     pub amount: i128,
     pub created_at: u64,
     pub expires_at: u64,
-    pub state: DropState,
+    pub state: ClaimState,
 }
 
 #[contracttype]
@@ -132,45 +132,45 @@ enum DataKey {
     // Instance storage.
     Usdc,
     Attester,
-    // Persistent storage, one entry per drop.
-    Drop(BytesN<32>),
+    // Persistent storage, one entry per claim.
+    Claim(BytesN<32>),
 }
 
-#[contractevent(topics = ["drop_created"])]
+#[contractevent(topics = ["claim_created"])]
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct DropCreated {
+pub struct ClaimCreated {
     #[topic]
-    pub drop_id: BytesN<32>,
+    pub claim_id: BytesN<32>,
     pub sender: Address,
     pub recipient: Option<Address>,
     pub amount: i128,
     pub expires_at: u64,
 }
 
-#[contractevent(topics = ["drop_claimed"])]
+#[contractevent(topics = ["claim_claimed"])]
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct DropClaimed {
+pub struct ClaimClaimed {
     #[topic]
-    pub drop_id: BytesN<32>,
+    pub claim_id: BytesN<32>,
     pub recipient: Address,
     pub amount: i128,
 }
 
-#[contractevent(topics = ["drop_declined"])]
+#[contractevent(topics = ["claim_declined"])]
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct DropDeclined {
+pub struct ClaimDeclined {
     #[topic]
-    pub drop_id: BytesN<32>,
+    pub claim_id: BytesN<32>,
     pub recipient: Address,
     pub sender: Address,
     pub amount: i128,
 }
 
-#[contractevent(topics = ["drop_refunded"])]
+#[contractevent(topics = ["claim_refunded"])]
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct DropRefunded {
+pub struct ClaimRefunded {
     #[topic]
-    pub drop_id: BytesN<32>,
+    pub claim_id: BytesN<32>,
     pub sender: Address,
     pub amount: i128,
 }
@@ -196,14 +196,14 @@ pub fn attestation_digest_for(
     env: &Env,
     contract: &Address,
     op: u8,
-    drop_id: &BytesN<32>,
+    claim_id: &BytesN<32>,
     recipient: &Address,
     valid_until: u64,
 ) -> Result<BytesN<32>, Error> {
     let mut msg = Bytes::from_array(env, ATTESTATION_DOMAIN);
     msg.push_back(op);
     append_strkey(env, &mut msg, contract)?;
-    msg.append(&Bytes::from_array(env, &drop_id.to_array()));
+    msg.append(&Bytes::from_array(env, &claim_id.to_array()));
     append_strkey(env, &mut msg, recipient)?;
     msg.append(&Bytes::from_array(env, &valid_until.to_be_bytes()));
     Ok(env.crypto().sha256(&msg).to_bytes())
@@ -213,7 +213,7 @@ pub fn attestation_digest_for(
 pub fn attestation_digest(
     env: &Env,
     op: u8,
-    drop_id: &BytesN<32>,
+    claim_id: &BytesN<32>,
     recipient: &Address,
     valid_until: u64,
 ) -> Result<BytesN<32>, Error> {
@@ -221,22 +221,22 @@ pub fn attestation_digest(
         env,
         &env.current_contract_address(),
         op,
-        drop_id,
+        claim_id,
         recipient,
         valid_until,
     )
 }
 
-fn load_drop(env: &Env, drop_id: &BytesN<32>) -> Result<Drop, Error> {
+fn load_claim(env: &Env, claim_id: &BytesN<32>) -> Result<Claim, Error> {
     env.storage()
         .persistent()
-        .get(&DataKey::Drop(drop_id.clone()))
-        .ok_or(Error::NoSuchDrop)
+        .get(&DataKey::Claim(claim_id.clone()))
+        .ok_or(Error::NoSuchClaim)
 }
 
-fn save_drop(env: &Env, drop_id: &BytesN<32>, drop: &Drop) {
-    let key = DataKey::Drop(drop_id.clone());
-    env.storage().persistent().set(&key, drop);
+fn save_claim(env: &Env, claim_id: &BytesN<32>, claim: &Claim) {
+    let key = DataKey::Claim(claim_id.clone());
+    env.storage().persistent().set(&key, claim);
     env.storage()
         .persistent()
         .extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND_TO);
@@ -261,22 +261,22 @@ fn bump_instance(env: &Env) {
 fn settle(
     env: &Env,
     op: u8,
-    drop_id: &BytesN<32>,
+    claim_id: &BytesN<32>,
     recipient: &Address,
     attestation: Option<BytesN<64>>,
     valid_until: u64,
 ) -> Result<(), Error> {
     bump_instance(env);
-    let mut drop = load_drop(env, drop_id)?;
-    if drop.state != DropState::Open {
+    let mut claim = load_claim(env, claim_id)?;
+    if claim.state != ClaimState::Open {
         return Err(Error::NotOpen);
     }
     let now = env.ledger().timestamp();
-    if now >= drop.expires_at {
+    if now >= claim.expires_at {
         return Err(Error::Expired);
     }
 
-    match &drop.recipient {
+    match &claim.recipient {
         // Known recipient: only that account, authorising this call.
         Some(known) => {
             if known != recipient {
@@ -290,7 +290,7 @@ fn settle(
             if now > valid_until {
                 return Err(Error::AttestationExpired);
             }
-            let digest = attestation_digest(env, op, drop_id, recipient, valid_until)?;
+            let digest = attestation_digest(env, op, claim_id, recipient, valid_until)?;
             let attester: BytesN<32> = env.storage().instance().get(&DataKey::Attester).unwrap();
             // Traps (aborting the whole invocation) if the signature is invalid.
             env.crypto().ed25519_verify(
@@ -302,25 +302,25 @@ fn settle(
     }
 
     // Effects before interactions.
-    let amount = drop.amount;
+    let amount = claim.amount;
     if op == OP_CLAIM {
-        drop.state = DropState::Claimed;
-        save_drop(env, drop_id, &drop);
+        claim.state = ClaimState::Claimed;
+        save_claim(env, claim_id, &claim);
         pay(env, recipient, amount);
-        DropClaimed {
-            drop_id: drop_id.clone(),
+        ClaimClaimed {
+            claim_id: claim_id.clone(),
             recipient: recipient.clone(),
             amount,
         }
         .publish(env);
     } else {
-        drop.state = DropState::Declined;
-        save_drop(env, drop_id, &drop);
-        pay(env, &drop.sender, amount);
-        DropDeclined {
-            drop_id: drop_id.clone(),
+        claim.state = ClaimState::Declined;
+        save_claim(env, claim_id, &claim);
+        pay(env, &claim.sender, amount);
+        ClaimDeclined {
+            claim_id: claim_id.clone(),
             recipient: recipient.clone(),
-            sender: drop.sender.clone(),
+            sender: claim.sender.clone(),
             amount,
         }
         .publish(env);
@@ -334,17 +334,17 @@ pub struct Escrow;
 #[contractimpl]
 impl Escrow {
     /// `usdc` is the USDC Stellar Asset Contract; `attester` is the ed25519
-    /// public key whose signatures release attestation-gated drops.
+    /// public key whose signatures release attestation-gated claims.
     pub fn __constructor(env: Env, usdc: Address, attester: BytesN<32>) {
         env.storage().instance().set(&DataKey::Usdc, &usdc);
         env.storage().instance().set(&DataKey::Attester, &attester);
     }
 
     /// Locks `amount` USDC from `sender` for 24 hours and returns `expires_at`.
-    pub fn create_drop(
+    pub fn create_claim(
         env: Env,
         sender: Address,
-        drop_id: BytesN<32>,
+        claim_id: BytesN<32>,
         recipient: Option<Address>,
         amount: i128,
     ) -> Result<u64, Error> {
@@ -356,23 +356,23 @@ impl Escrow {
         if env
             .storage()
             .persistent()
-            .has(&DataKey::Drop(drop_id.clone()))
+            .has(&DataKey::Claim(claim_id.clone()))
         {
-            return Err(Error::DropExists);
+            return Err(Error::ClaimExists);
         }
 
         let created_at = env.ledger().timestamp();
-        let expires_at = created_at + DROP_LIFETIME_SECS;
-        save_drop(
+        let expires_at = created_at + CLAIM_LIFETIME_SECS;
+        save_claim(
             &env,
-            &drop_id,
-            &Drop {
+            &claim_id,
+            &Claim {
                 sender: sender.clone(),
                 recipient: recipient.clone(),
                 amount,
                 created_at,
                 expires_at,
-                state: DropState::Open,
+                state: ClaimState::Open,
             },
         );
 
@@ -383,8 +383,8 @@ impl Escrow {
             &amount,
         );
 
-        DropCreated {
-            drop_id,
+        ClaimCreated {
+            claim_id,
             sender,
             recipient,
             amount,
@@ -394,10 +394,10 @@ impl Escrow {
         Ok(expires_at)
     }
 
-    /// Pays the drop to `recipient`. Only before `expires_at`.
+    /// Pays the claim to `recipient`. Only before `expires_at`.
     pub fn claim(
         env: Env,
-        drop_id: BytesN<32>,
+        claim_id: BytesN<32>,
         recipient: Address,
         attestation: Option<BytesN<64>>,
         valid_until: u64,
@@ -405,18 +405,18 @@ impl Escrow {
         settle(
             &env,
             OP_CLAIM,
-            &drop_id,
+            &claim_id,
             &recipient,
             attestation,
             valid_until,
         )
     }
 
-    /// Returns the drop to its sender immediately. Same checks as `claim`, but
-    /// an attestation-gated drop needs a *decline* attestation.
+    /// Returns the claim to its sender immediately. Same checks as `claim`, but
+    /// an attestation-gated claim needs a *decline* attestation.
     pub fn decline(
         env: Env,
-        drop_id: BytesN<32>,
+        claim_id: BytesN<32>,
         recipient: Address,
         attestation: Option<BytesN<64>>,
         valid_until: u64,
@@ -424,37 +424,37 @@ impl Escrow {
         settle(
             &env,
             OP_DECLINE,
-            &drop_id,
+            &claim_id,
             &recipient,
             attestation,
             valid_until,
         )
     }
 
-    /// Permissionless: pays an expired, still-Open drop back to its sender.
-    pub fn refund(env: Env, drop_id: BytesN<32>) -> Result<(), Error> {
+    /// Permissionless: pays an expired, still-Open claim back to its sender.
+    pub fn refund(env: Env, claim_id: BytesN<32>) -> Result<(), Error> {
         bump_instance(&env);
-        let mut drop = load_drop(&env, &drop_id)?;
-        if drop.state != DropState::Open {
+        let mut claim = load_claim(&env, &claim_id)?;
+        if claim.state != ClaimState::Open {
             return Err(Error::NotOpen);
         }
-        if env.ledger().timestamp() < drop.expires_at {
+        if env.ledger().timestamp() < claim.expires_at {
             return Err(Error::NotExpired);
         }
-        drop.state = DropState::Refunded;
-        save_drop(&env, &drop_id, &drop);
-        pay(&env, &drop.sender, drop.amount);
-        DropRefunded {
-            drop_id,
-            sender: drop.sender,
-            amount: drop.amount,
+        claim.state = ClaimState::Refunded;
+        save_claim(&env, &claim_id, &claim);
+        pay(&env, &claim.sender, claim.amount);
+        ClaimRefunded {
+            claim_id,
+            sender: claim.sender,
+            amount: claim.amount,
         }
         .publish(&env);
         Ok(())
     }
 
-    pub fn get_drop(env: Env, drop_id: BytesN<32>) -> Result<Drop, Error> {
-        load_drop(&env, &drop_id)
+    pub fn get_claim(env: Env, claim_id: BytesN<32>) -> Result<Claim, Error> {
+        load_claim(&env, &claim_id)
     }
 
     pub fn attester(env: Env) -> BytesN<32> {

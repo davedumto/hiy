@@ -1,27 +1,27 @@
 import HiyCore
 import SwiftUI
 
-/// The header of a channel: avatar, name, pin count and the expand / collapse control (frames D7, E1).
-struct ChannelHeader: View {
-    let channel: Channel
+/// The header of a conversation: avatar, name, pin count and the expand / collapse control (frames D7, E1).
+struct ConversationHeader: View {
+    let conversation: Conversation
     let model: AppModel
     var showsExpandControl = true
 
     var body: some View {
         HStack(spacing: 14) {
             if !model.isExpanded {
-                Button { model.push(.channels) } label: {
+                Button { model.push(.conversations) } label: {
                     Text("‹").font(Theme.font(30)).foregroundStyle(Theme.Text.secondary)
                         .frame(width: 28, height: Theme.minimumTapTarget)
                 }
                 .buttonStyle(.plain).accessibilityLabel(Copy.text("home.list.all"))
             }
-            AvatarView(initial: channel.id == "me" ? model.avatarInitial : String(channel.title.prefix(1)), tintKey: channel.tintKey, size: 42,
-                       isGroup: channel.kind == .group, image: channel.id == "me" ? model.accountPicture : nil)
+            AvatarView(initial: conversation.id == "me" ? model.avatarInitial : String(conversation.title.prefix(1)), tintKey: conversation.tintKey, size: 42,
+                       isHiyve: conversation.kind == .hiyve, image: conversation.id == "me" ? model.accountPicture : nil)
             VStack(alignment: .leading, spacing: 1) {
-                Text(channel.id == "me" ? model.displayName : channel.title)
+                Text(conversation.id == "me" ? model.displayName : conversation.title)
                     .font(Theme.font(Theme.Size.screenTitle, Theme.Weight.headline)).foregroundStyle(Theme.Text.primary).lineLimit(1)
-                Text(channel.subtitle).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary).lineLimit(1)
+                Text(conversation.subtitle).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary).lineLimit(1)
             }
             .layoutPriority(1)
             Spacer(minLength: 4)
@@ -46,24 +46,24 @@ struct ChannelHeader: View {
     }
 }
 
-/// One channel: header, the thread, the composer (frames D7, E1, D7b, J6).
-struct ChannelView: View {
+/// One conversation: header, the thread, the composer (frames D7, E1, D7b, J6).
+struct ConversationView: View {
     let model: AppModel
     var showsExpandControl = true
     @State private var metrics = ThreadMetrics()
 
     var body: some View {
-        let channel = model.selectedChannel
+        let conversation = model.selectedConversation
         VStack(spacing: 0) {
-            ChannelHeader(channel: channel, model: model, showsExpandControl: showsExpandControl)
+            ConversationHeader(conversation: conversation, model: model, showsExpandControl: showsExpandControl)
             if !model.isOnline { OfflineBanner() }
             if model.sampleDataOn { SampleDataNote(text: SampleData.notice).padding(.top, 6).padding(.bottom, 4) }
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: 14) {
-                        if channel.id == "sunday" { SplitCardView(model: model) }
+                        if conversation.id == "sunday" { HiyveCardView(model: model) }
                         ForEach(model.selectedThread) { item in
-                            ThreadItemView(item: item, model: model, partner: channel.person?.name ?? channel.title).id(item.id)
+                            ThreadItemView(item: item, model: model, partner: conversation.person?.name ?? conversation.title).id(item.id)
                         }
                     }
                     .padding(.horizontal, 4).padding(.vertical, 14)
@@ -74,16 +74,16 @@ struct ChannelView: View {
                     if let last = model.selectedThread.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } }
                 }
             }
-            if model.failedPaymentCount(in: channel.id) > 0 {
+            if model.failedPaymentCount(in: conversation.id) > 0 {
                 HStack(spacing: 8) {
-                    Text(Copy.text("hiy.send.failedCount", ["count": "\(model.failedPaymentCount(in: channel.id))"])).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
+                    Text(Copy.text("hiy.send.failedCount", ["count": "\(model.failedPaymentCount(in: conversation.id))"])).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
                     Button { model.retryFailedPayment() } label: {
                         HStack(spacing: 4) { Text(Copy.text("common.retry")); IconView(.retry, size: 14) }.font(Theme.font(Theme.Size.body, Theme.Weight.button))
                             .foregroundStyle(Theme.Text.primary)
                     }.buttonStyle(.plain)
                 }.padding(.vertical, 6)
             }
-            Composer(model: model, channel: channel)
+            Composer(model: model, conversation: conversation)
         }
         .reportsHeight(as: \.total)
         .onPreferenceChange(ThreadMetricsKey.self) { metrics = $0 }
@@ -113,7 +113,7 @@ struct ThreadItemView: View {
             Text(label).font(Theme.font(Theme.Size.body, Theme.Weight.button)).foregroundStyle(Theme.Text.timeLabel).padding(.top, 6)
         case .text(_, let fromThem, let text):
             HStack(alignment: .bottom, spacing: 8) {
-                if fromThem { AvatarView(initial: String(partner.prefix(1)), tintKey: model.selectedChannel.tintKey, size: 34) } else { Spacer(minLength: 40) }
+                if fromThem { AvatarView(initial: String(partner.prefix(1)), tintKey: model.selectedConversation.tintKey, size: 34) } else { Spacer(minLength: 40) }
                 Text(text).font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.primary)
                     .padding(.horizontal, 18).padding(.vertical, 12)
                     .background(fromThem ? Theme.Surface.bubbleTheirs : Theme.Surface.bubbleMine, in: RoundedRectangle(cornerRadius: Theme.Radius.bubble))
@@ -121,7 +121,7 @@ struct ThreadItemView: View {
             }
         case .voice(_, let fromThem, let seconds):
             HStack(spacing: 8) {
-                if fromThem { AvatarView(initial: String(partner.prefix(1)), tintKey: model.selectedChannel.tintKey, size: 34) }
+                if fromThem { AvatarView(initial: String(partner.prefix(1)), tintKey: model.selectedConversation.tintKey, size: 34) }
                 VoiceNoteBubble(seconds: seconds)
                 Spacer(minLength: 40)
             }
@@ -230,18 +230,18 @@ struct PaymentCardView: View {
 }
 
 /// Frame F4. Sample data: paying the share settles the sample bill and moves no money.
-struct SplitCardView: View {
+struct HiyveCardView: View {
     let model: AppModel
 
     var body: some View {
-        let split = model.split
+        let hiyve = model.hiyve
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(split.title).font(Theme.font(Theme.Size.screenTitle - 2, Theme.Weight.headline)).foregroundStyle(Theme.Text.primary)
+                Text(hiyve.title).font(Theme.font(Theme.Size.screenTitle - 2, Theme.Weight.headline)).foregroundStyle(Theme.Text.primary)
                 Spacer()
-                Text(split.total.dollarsDisplay).font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.secondary)
+                Text(hiyve.total.dollarsDisplay).font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.secondary)
             }
-            ForEach(split.shares) { share in
+            ForEach(hiyve.shares) { share in
                 Theme.Surface.divider.frame(height: 1)
                 HStack(spacing: 12) {
                     AvatarView(initial: share.id == "you" ? model.avatarInitial : String(share.name.prefix(1)), tintKey: share.tintKey, size: 30,
@@ -254,9 +254,9 @@ struct SplitCardView: View {
                         .frame(minWidth: 78, alignment: .trailing)
                 }
             }
-            ProgressBar(fraction: split.progress)
-            Text(Copy.text("hiyve.card.progress", ["settled": split.settled.dollarsDisplay, "total": split.total.dollarsDisplay])).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
-            if let mine = split.yourShare, mine.state == .yourShare {
+            ProgressBar(fraction: hiyve.progress)
+            Text(Copy.text("hiyve.card.progress", ["settled": hiyve.settled.dollarsDisplay, "total": hiyve.total.dollarsDisplay])).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
+            if let mine = hiyve.yourShare, mine.state == .yourShare {
                 PrimaryButton(title: Copy.text("hiyve.card.pay", ["amount": mine.amount.dollarsDisplay])) { model.paySampleShare() }
             }
         }
@@ -265,7 +265,7 @@ struct SplitCardView: View {
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.paymentCard).stroke(Theme.Surface.divider, lineWidth: 1))
     }
 
-    static func label(_ state: SampleData.SplitShare.State) -> String {
+    static func label(_ state: SampleData.HiyveShare.State) -> String {
         switch state {
         case .paid: return Copy.text("hiyve.card.paid")
         case .joined: return Copy.text("hiyve.card.joined")
@@ -289,12 +289,12 @@ struct ProgressBar: View {
 
 struct Composer: View {
     let model: AppModel
-    let channel: Channel
+    let conversation: Conversation
     @State private var text = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            TextField("", text: $text, prompt: Text(channel.id == "me" ? Copy.text("home.note.self") : Copy.text("home.note.other", ["title": channel.title])).foregroundStyle(Theme.Text.disabled), axis: .vertical)
+            TextField("", text: $text, prompt: Text(conversation.id == "me" ? Copy.text("home.note.self") : Copy.text("home.note.other", ["title": conversation.title])).foregroundStyle(Theme.Text.disabled), axis: .vertical)
                 .textFieldStyle(.plain).font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.primary)
                 .lineLimit(1...3).onSubmit(sendNote)
             HStack(spacing: 18) {
@@ -334,6 +334,6 @@ struct Composer: View {
     }
 
     private func startPayment() {
-        if let person = channel.person { model.beginPayment(to: person) } else { model.push(.choosePayee) }
+        if let person = conversation.person { model.beginPayment(to: person) } else { model.push(.choosePayee) }
     }
 }

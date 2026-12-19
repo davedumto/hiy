@@ -1,6 +1,6 @@
 # hiy-escrow
 
-Claimable USDC escrow for Hiy drops (Soroban, testnet only). The contract enforces
+Claimable USDC escrow for Hiy claims (Soroban, testnet only). The contract enforces
 every escrow and refund rule itself; the app and the relayer are not trusted for them.
 
 ## ABI
@@ -8,25 +8,25 @@ every escrow and refund rule itself; the app and the relayer are not trusted for
 | Function | Auth | Notes |
 |----------|------|-------|
 | `__constructor(usdc: Address, attester: BytesN<32>)` | none | `usdc` = USDC Stellar Asset Contract, `attester` = ed25519 public key. Immutable: no admin, no upgrade, no rotation. Rotate = redeploy (testnet). |
-| `create_drop(sender, drop_id: BytesN<32>, recipient: Option<Address>, amount: i128) -> u64` | `sender` (and the USDC `transfer` sub-invocation) | Locks `amount`, returns `expires_at = ledger timestamp + 86400`. |
-| `claim(drop_id, recipient: Address, attestation: Option<BytesN<64>>, valid_until: u64)` | `recipient` if the drop has a known recipient; none if attestation-gated | Only while `timestamp < expires_at`. Pays `recipient`. |
-| `decline(drop_id, recipient, attestation, valid_until)` | same as `claim` | Same checks, pays the sender back immediately. |
-| `refund(drop_id)` | none (permissionless) | Only when `timestamp >= expires_at` and still Open. Pays the stored sender. |
-| `get_drop(drop_id) -> Drop`, `attester() -> BytesN<32>`, `usdc() -> Address` | none | Read-only. |
+| `create_claim(sender, claim_id: BytesN<32>, recipient: Option<Address>, amount: i128) -> u64` | `sender` (and the USDC `transfer` sub-invocation) | Locks `amount`, returns `expires_at = ledger timestamp + 86400`. |
+| `claim(claim_id, recipient: Address, attestation: Option<BytesN<64>>, valid_until: u64)` | `recipient` if the claim has a known recipient; none if attestation-gated | Only while `timestamp < expires_at`. Pays `recipient`. |
+| `decline(claim_id, recipient, attestation, valid_until)` | same as `claim` | Same checks, pays the sender back immediately. |
+| `refund(claim_id)` | none (permissionless) | Only when `timestamp >= expires_at` and still Open. Pays the stored sender. |
+| `get_claim(claim_id) -> Claim`, `attester() -> BytesN<32>`, `usdc() -> Address` | none | Read-only. |
 
-`Drop { sender, recipient: Option<Address>, amount: i128, created_at, expires_at, state }`,
-`DropState = Open | Claimed | Declined | Refunded`.
+`Claim { sender, recipient: Option<Address>, amount: i128, created_at, expires_at, state }`,
+`ClaimState = Open | Claimed | Declined | Refunded`.
 
-Errors: 1 InvalidAmount, 2 DropExists, 3 NoSuchDrop, 4 NotOpen, 5 Expired,
+Errors: 1 InvalidAmount, 2 ClaimExists, 3 NoSuchClaim, 4 NotOpen, 5 Expired,
 6 NotExpired, 7 WrongRecipient, 8 AttestationRequired, 9 AttestationExpired,
 10 InvalidAddress.
 
-Events: `drop_created`, `drop_claimed`, `drop_declined`, `drop_refunded` (first topic
-is the name, second the `drop_id`).
+Events: `claim_created`, `claim_claimed`, `claim_declined`, `claim_refunded` (first topic
+is the name, second the `claim_id`).
 
 ## Attestation message (the TypeScript relay must reproduce this exactly)
 
-For a drop with `recipient = None`, `claim` / `decline` need an ed25519 signature
+For a claim with `recipient = None`, `claim` / `decline` need an ed25519 signature
 over a 32-byte digest:
 
 ```
@@ -34,7 +34,7 @@ digest = SHA-256(
   "hiy-escrow-v1"            13 ASCII bytes, domain separator
   op                         1 byte: 0x01 claim, 0x02 decline
   contract_strkey            56 ASCII bytes: this escrow's C... address
-  drop_id                    32 bytes
+  claim_id                    32 bytes
   recipient_strkey           56 ASCII bytes: recipient G... or C... address
   valid_until                8 bytes, big-endian u64, ledger timestamp seconds
 )                            total preimage 166 bytes
@@ -42,9 +42,9 @@ signature = ed25519_sign(attester_secret, digest)   // signs the 32 digest bytes
 ```
 
 The contract accepts the attestation while `ledger timestamp <= valid_until`, and
-never once the drop itself has expired. Claim and decline attestations are not
+never once the claim itself has expired. Claim and decline attestations are not
 interchangeable (different `op`), and an attestation is bound to one contract, one
-drop and one recipient. Because the recipient is bound, the relayer may submit the
+claim and one recipient. Because the recipient is bound, the relayer may submit the
 claim without the recipient's signature.
 
 A test vector (inputs, digests, a fixed test seed and the resulting signatures) is
@@ -56,7 +56,7 @@ in the test source, so any drift fails the test.
 
 `expires_at = ledger timestamp at create + 86400`. Claim and decline need
 `timestamp < expires_at`; refund needs `timestamp >= expires_at`. At exactly
-`expires_at` the drop can only be refunded.
+`expires_at` the claim can only be refunded.
 
 ## Build and test
 

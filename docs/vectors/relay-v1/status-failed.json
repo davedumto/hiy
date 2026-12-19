@@ -1,5 +1,5 @@
 {
-  "description": "GET /v1/transfers/:preparedId after the transaction was sent and failed on chain. A rejected signature never gets here: that is a 422 simulation_failed at /submit and the transfer stays prepared. cause is the decoded result and diagnostics.",
+  "description": "GET /v1/hiys/:preparedId after the transaction was sent and failed on chain. A rejected signature never gets here: that is a 422 simulation_failed at /submit and the transfer stays prepared. cause is the decoded result and diagnostics.",
   "request": null,
   "response": {
     "preparedId": "prep_01HZX8Q4N0K2W7M3T5B9R6V1YC",

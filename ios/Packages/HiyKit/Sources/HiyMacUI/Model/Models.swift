@@ -57,14 +57,14 @@ public enum PaymentRoute: Equatable, Hashable, Sendable {
     }
 }
 
-public struct Channel: Identifiable, Hashable, Sendable {
-    public enum Kind: Hashable, Sendable { case person, group }
+public struct Conversation: Identifiable, Hashable, Sendable {
+    public enum Kind: Hashable, Sendable { case face, hiyve }
     public let id: String
     public let title: String
     public let subtitle: String
     public let kind: Kind
     public let tintKey: String
-    /// The person a one-to-one channel pays. Nil for a group.
+    /// The person a one-to-one conversation pays. Nil for a hiyve.
     public let person: Person?
 
     public init(id: String, title: String, subtitle: String, kind: Kind, tintKey: String, person: Person?) {
@@ -105,8 +105,8 @@ public struct PaymentCard: Identifiable, Equatable, Sendable {
     }
 
     public let id: String
-    /// The escrow drop behind this card, when there is one.
-    public let dropID: DropID?
+    /// The escrow claim behind this card, when there is one.
+    public let claimID: ClaimID?
     public let direction: Direction
     public let counterpart: String
     public let amount: USDCAmount
@@ -118,14 +118,14 @@ public struct PaymentCard: Identifiable, Equatable, Sendable {
     public let heldForNonUser: Bool
 
     /// The card id of an escrow payment: the same in the sender's thread, the recipient's thread and the relay's list.
-    public static func id(for dropID: DropID) -> String { "drop-\(dropID.hex)" }
+    public static func id(for claimID: ClaimID) -> String { "claim-\(claimID.hex)" }
 
     public init(
         id: String, direction: Direction, counterpart: String, amount: USDCAmount, reason: String, status: Status, isSample: Bool,
-        dropID: DropID? = nil, heldForNonUser: Bool = false
+        claimID: ClaimID? = nil, heldForNonUser: Bool = false
     ) {
         self.id = id
-        self.dropID = dropID
+        self.claimID = claimID
         self.direction = direction
         self.counterpart = counterpart
         self.amount = amount

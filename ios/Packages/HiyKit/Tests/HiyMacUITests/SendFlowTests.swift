@@ -156,7 +156,7 @@ final class SendFlowTests: XCTestCase {
         XCTAssertEqual(calls.map(\.key), [firstKey, firstKey])
     }
 
-    func testAClosedTransferGetsANewKey() async {
+    func testAClosedHiyGetsANewKey() async {
         let closed = SendFailure(reason: .closedByRelay, message: "closed")
         let service = FakeSend(.fail(closed))
         let f = flow(service)

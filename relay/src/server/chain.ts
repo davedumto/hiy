@@ -14,7 +14,7 @@ import { buildTx, describeError, type Network } from "../stellar.js";
 import { ApiError } from "./errors.js";
 import { KeyedMutex } from "./mutex.js";
 import { DEPLOY_FUNCTION, PREDICT_FUNCTION, type Policy } from "./policy.js";
-import { ESCROW_ERROR, callOp, getDropCall, type CallSpec } from "./escrow.js";
+import { ESCROW_ERROR, callOp, getClaimCall, type CallSpec } from "./escrow.js";
 import { TRANSFER_FUNCTION, callOperation, transferArgs, type TransferParams } from "./transfer.js";
 
 /** One account per passkey: the factory salt is fixed (docs/relay-v1.md). */
@@ -30,8 +30,8 @@ export interface SentTransfer {
   outcome: TxOutcome;
 }
 
-/** A drop as the escrow contract holds it. The contract's state is the truth; the relay's records only follow it. */
-export interface ChainDrop {
+/** A claim as the escrow contract holds it. The contract's state is the truth; the relay's records only follow it. */
+export interface ChainClaim {
   sender: string;
   recipient: string | null;
   /** Base units. */
@@ -66,8 +66,8 @@ export interface ChainGateway {
    * send and poll. Throws `simulation_failed` before anything is sent, with the contract's error named in `cause`.
    */
   executeCall(call: CallSpec, onSent?: (txHash: string) => void): Promise<SentTransfer>;
-  /** Reads a drop from the contract. Undefined when the contract has no such drop. */
-  readDrop(escrow: string, dropId: string): Promise<ChainDrop | undefined>;
+  /** Reads a claim from the contract. Undefined when the contract has no such claim. */
+  readClaim(escrow: string, claimId: string): Promise<ChainClaim | undefined>;
 }
 
 export interface StellarGatewayOptions {
@@ -185,14 +185,14 @@ export class StellarGateway implements ChainGateway {
     return { txHash, outcome };
   }
 
-  async readDrop(escrow: string, dropId: string): Promise<ChainDrop | undefined> {
-    const sim = await this.simulate(this.allowed(getDropCall(escrow, dropId)));
+  async readClaim(escrow: string, claimId: string): Promise<ChainClaim | undefined> {
+    const sim = await this.simulate(this.allowed(getClaimCall(escrow, claimId)));
     if (!rpc.Api.isSimulationSuccess(sim) || !sim.result) {
-      const failure = this.simulationFailure(sim, "get_drop failed");
-      if (failure.causeText && ESCROW_NO_SUCH_DROP.test(failure.causeText)) return undefined;
+      const failure = this.simulationFailure(sim, "get_claim failed");
+      if (failure.causeText && ESCROW_NO_SUCH_CLAIM.test(failure.causeText)) return undefined;
       throw failure;
     }
-    return decodeDrop(scValToNative(sim.result.retval));
+    return decodeClaim(scValToNative(sim.result.retval));
   }
 
   async getTransaction(txHash: string): Promise<TxOutcome> {
@@ -280,18 +280,18 @@ export class StellarGateway implements ChainGateway {
   }
 }
 
-/** The contract error `NoSuchDrop` as it appears in a decoded simulation failure (number from contracts/escrow). */
-const ESCROW_NO_SUCH_DROP = new RegExp(`Error\\(Contract, #${ESCROW_ERROR.NoSuchDrop}\\)`);
+/** The contract error `NoSuchClaim` as it appears in a decoded simulation failure (number from contracts/escrow). */
+const ESCROW_NO_SUCH_CLAIM = new RegExp(`Error\\(Contract, #${ESCROW_ERROR.NoSuchClaim}\\)`);
 
-const DROP_STATES = ["open", "claimed", "declined", "refunded"] as const;
+const CLAIM_STATES = ["open", "claimed", "declined", "refunded"] as const;
 
-/** Turns the native value of a `Drop` struct into a `ChainDrop`. Throws on a shape it does not know, so a changed contract is loud. */
-export function decodeDrop(native: unknown): ChainDrop {
+/** Turns the native value of a `Claim` struct into a `ChainClaim`. Throws on a shape it does not know, so a changed contract is loud. */
+export function decodeClaim(native: unknown): ChainClaim {
   const d = native as Record<string, unknown> | null;
-  if (!d || typeof d !== "object") throw new ApiError("internal", "the escrow returned something that is not a drop");
+  if (!d || typeof d !== "object") throw new ApiError("internal", "the escrow returned something that is not a claim");
   const rawState = Array.isArray(d["state"]) ? d["state"][0] : d["state"];
   const state = String(rawState).toLowerCase();
-  if (!(DROP_STATES as readonly string[]).includes(state)) throw new ApiError("internal", `unknown drop state ${String(rawState)}`);
+  if (!(CLAIM_STATES as readonly string[]).includes(state)) throw new ApiError("internal", `unknown claim state ${String(rawState)}`);
   const recipient = d["recipient"];
   return {
     sender: String(d["sender"]),
@@ -299,6 +299,6 @@ export function decodeDrop(native: unknown): ChainDrop {
     amount: BigInt(d["amount"] as bigint | number | string),
     createdAt: Number(d["created_at"]),
     expiresAt: Number(d["expires_at"]),
-    state: state as ChainDrop["state"],
+    state: state as ChainClaim["state"],
   };
 }

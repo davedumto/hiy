@@ -28,7 +28,7 @@ struct OnboardingFlowView: View {
         case .openSettings: model.openSystemSettings()
         case .submitName: model.machine.submitName(name)
         case .skipName: model.machine.skipName()
-        case .contactSupport: break  // No support channel exists yet; reported as unwired.
+        case .contactSupport: break  // No support conversation exists yet; reported as unwired.
         }
     }
 }

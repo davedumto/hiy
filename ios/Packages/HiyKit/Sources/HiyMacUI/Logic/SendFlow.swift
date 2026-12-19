@@ -30,8 +30,8 @@ public final class SendFlow {
     public var reason = ""
     /// Stable for the life of the flow: it names the payment's card in the thread. The idempotency key may change on a retry; this never does.
     public let paymentID = UUID().uuidString
-    /// The escrow drop this payment becomes, when it goes through the escrow. Chosen once, so a retry cannot lock the money twice.
-    public let dropID = DropID.random()
+    /// The escrow claim this payment becomes, when it goes through the escrow. Chosen once, so a retry cannot lock the money twice.
+    public let claimID = ClaimID.random()
     public private(set) var idempotencyKey = RelayClient.newIdempotencyKey()
     /// What the wallet holds, when known. `nil` (unknown, offline) never blocks a send: the network decides.
     public var knownBalance: USDCAmount?
@@ -96,16 +96,16 @@ public final class SendFlow {
         let escrow = recipient.route?.usesEscrow ?? false
         return PaymentCard(
             id: cardID, direction: .sent, counterpart: recipient.name, amount: amount, reason: trimmedReason,
-            status: status, isSample: false, dropID: escrow ? dropID : nil)
+            status: status, isSample: false, claimID: escrow ? claimID : nil)
     }
 
-    /// The thread's id for this payment. For an escrow payment it is the drop's, so the card the relay reports later is this same card.
-    public var cardID: String { (recipient.route?.usesEscrow ?? false) ? PaymentCard.id(for: dropID) : "send-\(paymentID)" }
+    /// The thread's id for this payment. For an escrow payment it is the claim's, so the card the relay reports later is this same card.
+    public var cardID: String { (recipient.route?.usesEscrow ?? false) ? PaymentCard.id(for: claimID) : "send-\(paymentID)" }
 
     /// Sends the reviewed payment. Does nothing unless the flow is on review (or a failed attempt being retried).
     public func confirm() {
         guard step == .review || isFailed, task == nil, problemBeforeReview == nil, let amount = entry.amount, let route = recipient.route else { return }
-        let payment = OutgoingPayment(from: from, route: route, amount: amount, reason: trimmedReason, dropID: dropID)
+        let payment = OutgoingPayment(from: from, route: route, amount: amount, reason: trimmedReason, claimID: claimID)
         step = .sending
         onProgress(.sending)
         let key = idempotencyKey

@@ -1,5 +1,5 @@
 {
-  "description": "POST /v1/transfers/prepare. amount is a base-unit integer string (7 decimals). authEntryXdr is the entry recorded by simulation, unsigned.",
+  "description": "POST /v1/hiys/prepare. amount is a base-unit integer string (7 decimals). authEntryXdr is the entry recorded by simulation, unsigned.",
   "request": {
     "from": "CAKDVUISBCYKNL3RWEQYZTTUORGFEIPCL4UGWALO53OT4YHG4LWMHVZR",
     "to": "GBSRQIQ7UVUVWR7PGU5MRROQJBI3HPGJZZE5QFDNRASRWTLCCMJFZZHH",

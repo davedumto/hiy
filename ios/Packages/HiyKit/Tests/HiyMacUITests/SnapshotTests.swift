@@ -68,10 +68,10 @@ final class SnapshotTests: XCTestCase {
     func testEscrowPaymentStates() async throws {
         let m = try await model()
         let now = Date()
-        func payment(_ direction: Payment.Direction, _ state: DropState, hoursAgo: Double, amount: String, reason: String) -> Payment {
+        func payment(_ direction: Payment.Direction, _ state: ClaimState, hoursAgo: Double, amount: String, reason: String) -> Payment {
             let created = now.addingTimeInterval(-hoursAgo * 3600)
             return Payment(
-                dropID: .random(), direction: direction, counterpart: direction == .received ? SampleData.address(for: "snap-other") : nil,
+                claimID: .random(), direction: direction, counterpart: direction == .received ? SampleData.address(for: "snap-other") : nil,
                 amount: try! USDCAmount(parsing: amount), reason: reason, createdAt: created, expiresAt: created.addingTimeInterval(86_400), state: state)
         }
         m.applyPayments([
@@ -79,10 +79,10 @@ final class SnapshotTests: XCTestCase {
             payment(.sent, .refunded, hoursAgo: 30, amount: "7.5", reason: "Concert ticket"),
             payment(.received, .open, hoursAgo: 2, amount: "40", reason: "Rent share"),
         ], now: now)
-        let incoming = try XCTUnwrap(m.paymentChannels.first(where: { $0.title != "Someone" }))
+        let incoming = try XCTUnwrap(m.paymentConversations.first(where: { $0.title != "Someone" }))
         m.select(incoming)
         try render(PopoverRootView(model: m), size: PopoverRootView.size, name: "popover-escrow-incoming")
-        let someone = try XCTUnwrap(m.paymentChannels.first(where: { $0.title == "Someone" }))
+        let someone = try XCTUnwrap(m.paymentConversations.first(where: { $0.title == "Someone" }))
         m.select(someone)
         try render(PopoverRootView(model: m), size: PopoverRootView.size, name: "popover-escrow-waiting-and-refunded")
     }
@@ -95,18 +95,18 @@ final class SnapshotTests: XCTestCase {
         m.sampleDataOn = true
         try render(PopoverRootView(model: m), size: size, name: "popover-me-incoming")
         XCTAssertGreaterThan(m.popoverHeight, 500, "a busy conversation takes more")
-        m.select(SampleData.tobiChannel)
+        m.select(SampleData.tobiConversation)
         try render(PopoverRootView(model: m), size: size, name: "popover-tobi-thread")
         XCTAssertLessThan(m.popoverHeight, 500, "a short conversation is shorter than the full panel")
         m.select(SampleData.sundayLunch)
-        try render(PopoverRootView(model: m), size: size, name: "popover-sunday-split")
+        try render(PopoverRootView(model: m), size: size, name: "popover-sunday-hiyve")
         XCTAssertTrue((PopoverMetrics.minHeight...PopoverMetrics.maxHeight).contains(m.popoverHeight))
-        m.select(SampleData.tobiChannel)
+        m.select(SampleData.tobiConversation)
         m.setOnline(false)
         try render(PopoverRootView(model: m), size: size, name: "popover-offline")
         XCTAssertTrue((PopoverMetrics.minHeight...PopoverMetrics.maxHeight).contains(m.popoverHeight))
         m.setOnline(true)
-        m.push(.channels); try render(PopoverRootView(model: m), size: size, name: "popover-channels")
+        m.push(.conversations); try render(PopoverRootView(model: m), size: size, name: "popover-conversations")
         XCTAssertEqual(m.popoverHeight, PopoverMetrics.maxHeight, "a screen that does not measure itself is full height")
         m.popToRoot()
         m.push(.wallet); try render(PopoverRootView(model: m), size: size, name: "popover-wallet")
@@ -133,7 +133,7 @@ final class SnapshotTests: XCTestCase {
     func testExpandedWindow() async throws {
         let m = try await model()
         m.sampleDataOn = true
-        m.select(SampleData.tobiChannel)
+        m.select(SampleData.tobiConversation)
         try render(ExpandedRootView(model: m), size: ExpandedRootView.size, name: "window-tobi")
     }
 
@@ -146,7 +146,7 @@ final class SnapshotTests: XCTestCase {
 
     private func realChrome(_ m: AppModel) throws {
         m.sampleDataOn = true
-        m.select(SampleData.tobiChannel)
+        m.select(SampleData.tobiConversation)
         let controller = MenuBarController(model: m)
         m.setExpanded(true)
         let window = try XCTUnwrap(controller.windowForTesting)

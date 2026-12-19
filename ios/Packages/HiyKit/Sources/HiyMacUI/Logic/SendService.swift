@@ -90,9 +90,9 @@ public struct RelaySendService: SendService {
             _ = try await relay.deployAccount(
                 credentialID: account.credentialID, publicKey65: account.publicKey65, idempotencyKey: "deploy-\(account.credentialID.hexString)")
             switch payment.route {
-            case .address(let to): return try await sendTransfer(payment, to: to, idempotencyKey: idempotencyKey)
-            case .hiyAccount(let to): return try await sendDrop(payment, recipient: to, phone: nil, idempotencyKey: idempotencyKey)
-            case .phone(let phone): return try await sendDrop(payment, recipient: nil, phone: phone, idempotencyKey: idempotencyKey)
+            case .address(let to): return try await sendPlainHiy(payment, to: to, idempotencyKey: idempotencyKey)
+            case .hiyAccount(let to): return try await sendClaim(payment, recipient: to, phone: nil, idempotencyKey: idempotencyKey)
+            case .phone(let phone): return try await sendClaim(payment, recipient: nil, phone: phone, idempotencyKey: idempotencyKey)
             }
         } catch let failure as SendFailure {
             throw failure
@@ -101,42 +101,42 @@ public struct RelaySendService: SendService {
         }
     }
 
-    private func sendTransfer(_ payment: OutgoingPayment, to: StellarAddress, idempotencyKey: String) async throws -> SendReceipt {
+    private func sendPlainHiy(_ payment: OutgoingPayment, to: StellarAddress, idempotencyKey: String) async throws -> SendReceipt {
         let intent = try TransferIntent(from: payment.from, to: to, amount: payment.amount)
-        let prepared = try await relay.prepareTransfer(intent: intent, idempotencyKey: idempotencyKey)
+        let prepared = try await relay.prepareHiy(intent: intent, idempotencyKey: idempotencyKey)
         let expiry = try AuthEntrySigner.expirationLedger(latestLedger: prepared.latestLedger)
         let signed = try await signer.sign(authEntryXDR: prepared.authEntryXDR, intent: intent, signatureExpirationLedger: expiry)
-        let submitted = try await relay.submitTransfer(preparedID: prepared.preparedID, signed: signed)
+        let submitted = try await relay.submitHiy(preparedID: prepared.preparedID, signed: signed)
         let status = try await Self.settle(submitted: submitted, preparedID: prepared.preparedID, attempts: pollAttempts, delay: pollDelay) {
-            try await relay.transferStatus(preparedID: $0)
+            try await relay.hiyStatus(preparedID: $0)
         }
         return SendReceipt(txHash: submitted.txHash, confirmed: status == .success)
     }
 
-    private func sendDrop(_ payment: OutgoingPayment, recipient: StellarAddress?, phone: String?, idempotencyKey: String) async throws -> SendReceipt {
-        let intent = EscrowIntent.create(from: payment.from, dropID: payment.dropID, recipient: recipient, amount: payment.amount)
+    private func sendClaim(_ payment: OutgoingPayment, recipient: StellarAddress?, phone: String?, idempotencyKey: String) async throws -> SendReceipt {
+        let intent = EscrowIntent.create(from: payment.from, claimID: payment.claimID, recipient: recipient, amount: payment.amount)
         let caller = EscrowCaller(relay: relay, relayer: relayer, signer: signer, pollAttempts: pollAttempts, pollDelay: pollDelay)
-        let submitted: SubmittedTransfer
+        let submitted: SubmittedHiy
         let confirmed: Bool
         do {
             (submitted, confirmed) = try await caller.run(intent, recipientPhone: phone, reason: payment.reason, idempotencyKey: idempotencyKey)
         } catch RelayError.server(_, "conflict", _, _) {
-            // "A drop with this id already exists": an earlier attempt of this same payment landed and its answer was lost.
+            // "A claim with this id already exists": an earlier attempt of this same payment landed and its answer was lost.
             // The contract holds the money, so this is a success, not a second payment.
-            guard let existing = try? await relay.getDrop(dropID: payment.dropID), existing.sender == payment.from,
+            guard let existing = try? await relay.getClaim(claimID: payment.claimID), existing.sender == payment.from,
                   existing.amount == payment.amount else { throw RelayError.server(status: 409, code: "conflict", message: "", cause: nil) }
             return SendReceipt(txHash: existing.createTxHash ?? "", confirmed: true, expiresAt: Date(timeIntervalSince1970: TimeInterval(existing.expiresAt)))
         }
         // The relay stored the contract's own expiry; fall back to 24 hours from now if it cannot be read right now.
-        let expiry = (try? await relay.getDrop(dropID: payment.dropID)).map { Date(timeIntervalSince1970: TimeInterval($0.expiresAt)) }
+        let expiry = (try? await relay.getClaim(claimID: payment.claimID)).map { Date(timeIntervalSince1970: TimeInterval($0.expiresAt)) }
         return SendReceipt(txHash: submitted.txHash, confirmed: confirmed, expiresAt: expiry ?? Date().addingTimeInterval(24 * 3600))
     }
 
     /// Polls a submitted transaction until it is final or the attempts run out. Throws a `SendFailure` for a failed or closed one.
     static func settle(
-        submitted: SubmittedTransfer, preparedID: String, attempts: Int, delay: Duration,
-        status poll: (String) async throws -> TransferStatus
-    ) async throws -> TransferState {
+        submitted: SubmittedHiy, preparedID: String, attempts: Int, delay: Duration,
+        status poll: (String) async throws -> HiyStatus
+    ) async throws -> HiyState {
         var status = submitted.status
         var tries = 0
         while status == .pending, tries < attempts {

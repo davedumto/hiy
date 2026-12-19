@@ -1,5 +1,5 @@
 /**
- * The prepare / submit / status state machine shared by `/v1/transfers/*` and `/v1/drops/*`: the relay builds a call, the
+ * The prepare / submit / status state machine shared by `/v1/hiys/*` and `/v1/claims/*`: the relay builds a call, the
  * user's account signs one authorization entry, the relay checks that entry is the one it prepared and sends it. What
  * differs between the two (which call, which preconditions, what happens when it lands) is a `CallStrategy`.
  */
@@ -10,8 +10,8 @@ import { ApiError, type ErrorCode } from "./errors.js";
 import type { KeyedMutex } from "./mutex.js";
 import type { ExpectedInvocation, Policy } from "./policy.js";
 import { requestHash } from "./requestHash.js";
-import type { SubmitRequest, TransferState } from "./schemas.js";
-import { MAX_STRIKES, type Store, type StoredFailure, type TransferRecord } from "./store.js";
+import type { SubmitRequest, HiyState } from "./schemas.js";
+import { MAX_STRIKES, type Store, type StoredFailure, type HiyRecord } from "./store.js";
 
 export interface PreparedServiceDeps {
   store: Store;
@@ -42,11 +42,11 @@ export interface CallStrategy<Req extends { idempotencyKey: string }> {
   /** The invocation tree the recorded entry must be. */
   expected(req: Req): ExpectedInvocation;
   /** Rebuilds the request from a stored record, for submit. */
-  fromRecord(t: TransferRecord): Req;
+  fromRecord(t: HiyRecord): Req;
   /** Sends the signed call. `onSent` runs as soon as the network accepted the transaction. */
   send(req: Req, signedEntryXdr: string, onSent: (txHash: string) => void): Promise<SentTransfer>;
   /** The transaction reached a final state (success or failed) for this record. */
-  finished?(t: TransferRecord, outcome: "success" | "failed", txHash: string): Promise<void> | void;
+  finished?(t: HiyRecord, outcome: "success" | "failed", txHash: string): Promise<void> | void;
 }
 
 export interface PrepareView {
@@ -58,7 +58,7 @@ export interface PrepareView {
 
 export interface StatusView {
   preparedId: string;
-  status: TransferState;
+  status: HiyState;
   txHash: string | null;
   error?: StoredFailure;
 }
@@ -82,8 +82,8 @@ export class PreparedCallService<Req extends { idempotencyKey: string }> {
     const hash = requestHash([this.strategy.kindOf(req), ...this.strategy.hashParts(req)]);
 
     return this.d.mutex.run(`prepare:${req.idempotencyKey}`, async () => {
-      const existing = this.d.store.getTransferByKey(req.idempotencyKey);
-      if (existing && !this.strategy.kinds.includes(existing.kind ?? "transfer")) {
+      const existing = this.d.store.getHiyByKey(req.idempotencyKey);
+      if (existing && !this.strategy.kinds.includes(existing.kind ?? "hiy")) {
         throw new ApiError("conflict", "idempotencyKey was already used for a different kind of request");
       }
       if (existing) {
@@ -98,7 +98,7 @@ export class PreparedCallService<Req extends { idempotencyKey: string }> {
       const columns = this.strategy.describe(req);
 
       const now = this.d.now();
-      const record: TransferRecord = {
+      const record: HiyRecord = {
         preparedId: (this.d.newPreparedId ?? defaultPreparedId)(),
         idempotencyKey: req.idempotencyKey,
         requestHash: hash,
@@ -117,7 +117,7 @@ export class PreparedCallService<Req extends { idempotencyKey: string }> {
         createdAt: now,
         updatedAt: now,
       };
-      this.d.store.insertTransfer(record);
+      this.d.store.insertHiy(record);
       return this.prepareView(record);
     });
   }
@@ -143,7 +143,7 @@ export class PreparedCallService<Req extends { idempotencyKey: string }> {
     });
   }
 
-  private async submitOnce(t: TransferRecord, req: SubmitRequest): Promise<{ txHash: string; status: "success" | "pending" }> {
+  private async submitOnce(t: HiyRecord, req: SubmitRequest): Promise<{ txHash: string; status: "success" | "pending" }> {
     let signed;
     try {
       signed = entryFromBase64(req.signedAuthEntryXdr);
@@ -180,7 +180,7 @@ export class PreparedCallService<Req extends { idempotencyKey: string }> {
    * `prepared` and the error unchanged. The third closes it; the same error is returned with a note, and
    * the reason is kept so `GET` can show it. Nothing is counted if the transfer is no longer `prepared`.
    */
-  private strike(t: TransferRecord, e: ApiError): ApiError {
+  private strike(t: HiyRecord, e: ApiError): ApiError {
     const closing: StoredFailure = { code: e.code, message: e.message, ...(e.causeText ? { cause: e.causeText } : {}) };
     const after = this.d.store.recordStrike(t.preparedId, closing, this.d.now());
     if (after?.state !== "rejected") return e;
@@ -208,22 +208,22 @@ export class PreparedCallService<Req extends { idempotencyKey: string }> {
 
   // --- internals -----------------------------------------------------------
 
-  private mustGet(preparedId: string): TransferRecord {
-    const t = this.d.store.getTransfer(preparedId);
-    if (!t || !this.strategy.kinds.includes(t.kind ?? "transfer")) throw new ApiError("not_found", "unknown preparedId");
+  private mustGet(preparedId: string): HiyRecord {
+    const t = this.d.store.getHiy(preparedId);
+    if (!t || !this.strategy.kinds.includes(t.kind ?? "hiy")) throw new ApiError("not_found", "unknown preparedId");
     return t;
   }
 
-  private expired(t: TransferRecord): boolean {
+  private expired(t: HiyRecord): boolean {
     return this.d.now() - t.createdAt > this.d.preparedTtlMs;
   }
 
-  private prepareView(t: TransferRecord): PrepareView {
+  private prepareView(t: HiyRecord): PrepareView {
     return { preparedId: t.preparedId, authEntryXdr: t.entryXdr, latestLedger: t.latestLedger, networkPassphrase: this.d.chain.networkPassphrase };
   }
 
   /** Same signed entry again: the stored answer. Another entry: conflict. Never a second transaction. */
-  private async replay(t: TransferRecord, signedXdr: string): Promise<{ txHash: string; status: "success" | "pending" }> {
+  private async replay(t: HiyRecord, signedXdr: string): Promise<{ txHash: string; status: "success" | "pending" }> {
     if (t.signedEntryXdr !== signedXdr) {
       throw new ApiError("conflict", "this prepared transfer was already submitted with a different signed entry");
     }
@@ -234,7 +234,7 @@ export class PreparedCallService<Req extends { idempotencyKey: string }> {
   }
 
   /** Asks the network about a pending transaction and stores a final answer. */
-  private async refresh(t: TransferRecord): Promise<void> {
+  private async refresh(t: HiyRecord): Promise<void> {
     if (!t.txHash) return;
     const outcome = await this.d.chain.getTransaction(t.txHash);
     if (outcome.status === "pending") return;
@@ -242,7 +242,7 @@ export class PreparedCallService<Req extends { idempotencyKey: string }> {
     if (won) await this.strategy.finished?.(t, outcome.status, t.txHash);
   }
 
-  private async settle(t: TransferRecord, txHash: string, outcome: TxOutcome): Promise<{ txHash: string; status: "success" | "pending" }> {
+  private async settle(t: HiyRecord, txHash: string, outcome: TxOutcome): Promise<{ txHash: string; status: "success" | "pending" }> {
     if (outcome.status === "pending") return { txHash, status: "pending" };
     if (outcome.status === "success") {
       if (this.d.store.markFinished(t.preparedId, "success", null, this.d.now())) await this.strategy.finished?.(t, "success", txHash);

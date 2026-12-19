@@ -17,37 +17,37 @@ const REJECTIONS: Record<string, { code: string; status: number; submit: (p: Pre
     code: "entry_mismatch",
     status: 422,
     // An entry signed for another prepared transfer: a different nonce.
-    submit: (p, other) => h.post("/v1/transfers/submit", { preparedId: p.preparedId, signedAuthEntryXdr: h.sign(other.reply.body.authEntryXdr), signatureExpirationLedger: h.chain.ledger + 100 }),
+    submit: (p, other) => h.post("/v1/hiys/submit", { preparedId: p.preparedId, signedAuthEntryXdr: h.sign(other.reply.body.authEntryXdr), signatureExpirationLedger: h.chain.ledger + 100 }),
   },
   expired_signature: {
     code: "expired_signature",
     status: 422,
-    submit: (p) => h.post("/v1/transfers/submit", { preparedId: p.preparedId, signedAuthEntryXdr: h.sign(p.reply.body.authEntryXdr, h.chain.ledger), signatureExpirationLedger: h.chain.ledger }),
+    submit: (p) => h.post("/v1/hiys/submit", { preparedId: p.preparedId, signedAuthEntryXdr: h.sign(p.reply.body.authEntryXdr, h.chain.ledger), signatureExpirationLedger: h.chain.ledger }),
   },
   simulation_failed: {
     code: "simulation_failed",
     status: 422,
     submit: (p) => {
       h.chain.submitError = new ApiError("simulation_failed", "simulation failed", { cause: "Error(Contract, #3114) [ChallengeInvalid]" });
-      return h.post("/v1/transfers/submit", { preparedId: p.preparedId, signedAuthEntryXdr: h.sign(p.reply.body.authEntryXdr), signatureExpirationLedger: h.chain.ledger + 100 });
+      return h.post("/v1/hiys/submit", { preparedId: p.preparedId, signedAuthEntryXdr: h.sign(p.reply.body.authEntryXdr), signatureExpirationLedger: h.chain.ledger + 100 });
     },
   },
   "invalid_request (undecodable entry)": {
     code: "invalid_request",
     status: 400,
-    submit: (p) => h.post("/v1/transfers/submit", { preparedId: p.preparedId, signedAuthEntryXdr: "AAAAAAAAAAAA", signatureExpirationLedger: 5 }),
+    submit: (p) => h.post("/v1/hiys/submit", { preparedId: p.preparedId, signedAuthEntryXdr: "AAAAAAAAAAAA", signatureExpirationLedger: 5 }),
   },
   "invalid_request (expiration mismatch)": {
     code: "invalid_request",
     status: 400,
-    submit: (p) => h.post("/v1/transfers/submit", { preparedId: p.preparedId, signedAuthEntryXdr: h.sign(p.reply.body.authEntryXdr, h.chain.ledger + 100), signatureExpirationLedger: h.chain.ledger + 101 }),
+    submit: (p) => h.post("/v1/hiys/submit", { preparedId: p.preparedId, signedAuthEntryXdr: h.sign(p.reply.body.authEntryXdr, h.chain.ledger + 100), signatureExpirationLedger: h.chain.ledger + 101 }),
   },
 };
 
 const validSubmit = (p: Prepared): Promise<Reply> =>
-  h.post("/v1/transfers/submit", { preparedId: p.preparedId, signedAuthEntryXdr: h.sign(p.reply.body.authEntryXdr), signatureExpirationLedger: h.chain.ledger + 100 });
+  h.post("/v1/hiys/submit", { preparedId: p.preparedId, signedAuthEntryXdr: h.sign(p.reply.body.authEntryXdr), signatureExpirationLedger: h.chain.ledger + 100 });
 
-const statusOf = async (p: Prepared): Promise<Reply> => h.get(`/v1/transfers/${p.preparedId}`);
+const statusOf = async (p: Prepared): Promise<Reply> => h.get(`/v1/hiys/${p.preparedId}`);
 
 describe("three-strike rule (D-028)", () => {
   for (const [name, rejection] of Object.entries(REJECTIONS)) {
@@ -62,14 +62,14 @@ describe("three-strike rule (D-028)", () => {
         assert.equal(r.body.error.code, rejection.code);
         assert.doesNotMatch(r.body.error.message, /closed/, `strike ${strike} must not claim the transfer is closed`);
         assert.deepEqual((await statusOf(p)).body, { preparedId: p.preparedId, status: "prepared", txHash: null }, `after strike ${strike}`);
-        assert.equal(h.store.getTransfer(p.preparedId)?.strikes, strike);
+        assert.equal(h.store.getHiy(p.preparedId)?.strikes, strike);
       }
 
       const third = await rejection.submit(p, other);
       assert.equal(third.status, rejection.status, "the third rejection keeps its own code and status");
       assert.equal(third.body.error.code, rejection.code);
       assert.match(third.body.error.message, /closed, prepare a new one/);
-      assert.equal(h.store.getTransfer(p.preparedId)?.strikes, MAX_STRIKES);
+      assert.equal(h.store.getHiy(p.preparedId)?.strikes, MAX_STRIKES);
 
       const status = await statusOf(p);
       assert.equal(status.status, 200);
@@ -77,7 +77,7 @@ describe("three-strike rule (D-028)", () => {
       assert.equal(status.body.txHash, null);
       assert.equal(status.body.error.code, rejection.code, "the status says why it was closed");
       assert.doesNotThrow(() => schemas.statusResponse.parse(status.body));
-      const record = h.store.getTransfer(p.preparedId)!;
+      const record = h.store.getHiy(p.preparedId)!;
       assert.equal(record.txHash, null, "nothing was sent");
       assert.equal(record.signedEntryXdr, null);
     });
@@ -102,7 +102,7 @@ describe("three-strike rule (D-028)", () => {
     const status = await statusOf(p);
     assert.equal(status.body.status, "rejected");
     assert.equal(status.body.txHash, null);
-    assert.equal(h.store.getTransfer(p.preparedId)?.strikes, MAX_STRIKES, "a refused submit is not another strike");
+    assert.equal(h.store.getHiy(p.preparedId)?.strikes, MAX_STRIKES, "a refused submit is not another strike");
   });
 
   it("every later submit is 409 whatever it carries: garbage, a mismatching entry, a stale expiration", async () => {
@@ -117,7 +117,7 @@ describe("three-strike rule (D-028)", () => {
       { preparedId: p.preparedId, signedAuthEntryXdr: h.sign(p.reply.body.authEntryXdr, 1), signatureExpirationLedger: 1 },
     ];
     for (const body of bodies) {
-      const r = await h.post("/v1/transfers/submit", body);
+      const r = await h.post("/v1/hiys/submit", body);
       assert.equal(r.status, 409);
       assert.equal(r.body.error.code, "conflict");
     }
@@ -176,7 +176,7 @@ describe("three-strike rule (D-028)", () => {
       const p = await h.prepare();
       h.chain.submitError = new ApiError("network_error", "the network is busy; try again shortly", { cause: "TRY_AGAIN_LATER" });
       for (let i = 0; i < MAX_STRIKES + 3; i++) assert.equal((await validSubmit(p)).status, 502);
-      assert.equal(h.store.getTransfer(p.preparedId)?.strikes, 0);
+      assert.equal(h.store.getHiy(p.preparedId)?.strikes, 0);
       h.chain.submitError = undefined;
       assert.equal((await validSubmit(p)).status, 200);
     });
@@ -188,7 +188,7 @@ describe("three-strike rule (D-028)", () => {
       assert.equal((await validSubmit(p)).status, 422);
       const status = await statusOf(p);
       assert.equal(status.body.status, "failed");
-      assert.equal(h.store.getTransfer(p.preparedId)?.strikes, 0);
+      assert.equal(h.store.getHiy(p.preparedId)?.strikes, 0);
     });
 
     it("expired (410) and unknown ids (404) are not strikes", async () => {
@@ -196,8 +196,8 @@ describe("three-strike rule (D-028)", () => {
       const p = await h.prepare();
       h.clock.now += 900_000 + 1;
       for (let i = 0; i < MAX_STRIKES + 1; i++) assert.equal((await validSubmit(p)).status, 410);
-      assert.equal(h.store.getTransfer(p.preparedId)?.strikes, 0);
-      assert.equal((await h.post("/v1/transfers/submit", { preparedId: "prep_nope", signedAuthEntryXdr: "AAAAAgAAAAE=", signatureExpirationLedger: 1 })).status, 404);
+      assert.equal(h.store.getHiy(p.preparedId)?.strikes, 0);
+      assert.equal((await h.post("/v1/hiys/submit", { preparedId: "prep_nope", signedAuthEntryXdr: "AAAAAgAAAAE=", signatureExpirationLedger: 1 })).status, 404);
     });
 
     it("rate_limited is not a strike", async () => {
@@ -208,7 +208,7 @@ describe("three-strike rule (D-028)", () => {
       const limited = await REJECTIONS.expired_signature!.submit(p, p); // over the limit
       assert.equal(limited.status, 429);
       assert.equal(limited.body.error.code, "rate_limited");
-      const record = h.store.getTransfer(p.preparedId)!;
+      const record = h.store.getHiy(p.preparedId)!;
       assert.equal(record.strikes, 2, "the limited request added no strike");
       assert.equal(record.state, "prepared");
     });
@@ -217,10 +217,10 @@ describe("three-strike rule (D-028)", () => {
       h = new Harness();
       const p = await h.prepare();
       for (let i = 0; i < MAX_STRIKES + 1; i++) {
-        const r = await h.post("/v1/transfers/submit", { preparedId: p.preparedId, signedAuthEntryXdr: 7, signatureExpirationLedger: "x" });
+        const r = await h.post("/v1/hiys/submit", { preparedId: p.preparedId, signedAuthEntryXdr: 7, signatureExpirationLedger: "x" });
         assert.equal(r.status, 400);
       }
-      assert.equal(h.store.getTransfer(p.preparedId)?.strikes, 0);
+      assert.equal(h.store.getHiy(p.preparedId)?.strikes, 0);
       assert.equal((await validSubmit(p)).status, 200);
     });
   });
@@ -240,7 +240,7 @@ describe("three-strike rule (D-028)", () => {
         assert.equal(garbage.status, 400, "still a 400, never the closed-transfer 409");
         assert.doesNotMatch(garbage.body.error.message, /closed/);
       }
-      const record = h.store.getTransfer(p.preparedId)!;
+      const record = h.store.getHiy(p.preparedId)!;
       assert.equal(record.state, "success");
       assert.equal(record.strikes, 2);
       assert.equal(h.chain.count("submitTransfer"), 1);
@@ -256,8 +256,8 @@ describe("three-strike rule (D-028)", () => {
       const replies = await Promise.all(Array.from({ length: 5 }, () => REJECTIONS.expired_signature!.submit(p, p)));
       const statuses = replies.map((r) => r.status).sort();
       assert.deepEqual(statuses, [409, 409, 422, 422, 422]);
-      assert.equal(h.store.getTransfer(p.preparedId)?.state, "rejected");
-      assert.equal(h.store.getTransfer(p.preparedId)?.strikes, MAX_STRIKES);
+      assert.equal(h.store.getHiy(p.preparedId)?.state, "rejected");
+      assert.equal(h.store.getHiy(p.preparedId)?.strikes, MAX_STRIKES);
     });
 
     it("a valid submit racing two earlier bad ones still wins; the third bad one cannot reopen or close a sent transfer", async () => {
@@ -269,7 +269,7 @@ describe("three-strike rule (D-028)", () => {
       // The mutex runs them in arrival order: the valid one first, so the bad one is a replay with a different entry.
       assert.equal(good.status, 200);
       assert.equal(bad.status, 409);
-      assert.equal(h.store.getTransfer(p.preparedId)?.state, "success");
+      assert.equal(h.store.getHiy(p.preparedId)?.state, "success");
       assert.equal(h.chain.count("submitTransfer"), 1);
     });
   });

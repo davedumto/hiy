@@ -16,11 +16,11 @@ public enum EscrowIntentError: Error, Equatable, Sendable {
 public enum EscrowIntent: Sendable, Equatable {
     /// `from` locks `amount` for 24 hours. `recipient` is `nil` for someone not yet on Hiy: they claim
     /// with a phone attestation instead of a signature.
-    case create(from: StellarAddress, dropID: DropID, recipient: StellarAddress?, amount: USDCAmount)
-    /// The recipient `account` accepts the drop.
-    case claim(account: StellarAddress, dropID: DropID)
-    /// The recipient `account` declines the drop; the funds go back to the sender.
-    case decline(account: StellarAddress, dropID: DropID)
+    case create(from: StellarAddress, claimID: ClaimID, recipient: StellarAddress?, amount: USDCAmount)
+    /// The recipient `account` accepts the claim.
+    case claim(account: StellarAddress, claimID: ClaimID)
+    /// The recipient `account` declines the claim; the funds go back to the sender.
+    case decline(account: StellarAddress, claimID: ClaimID)
 
     /// The smart account that signs: the sender for `create`, the recipient for `claim` and `decline`.
     public var account: StellarAddress {
@@ -30,9 +30,9 @@ public enum EscrowIntent: Sendable, Equatable {
         }
     }
 
-    public var dropID: DropID {
+    public var claimID: ClaimID {
         switch self {
-        case .create(_, let dropID, _, _), .claim(_, let dropID), .decline(_, let dropID): dropID
+        case .create(_, let claimID, _, _), .claim(_, let claimID), .decline(_, let claimID): claimID
         }
     }
 

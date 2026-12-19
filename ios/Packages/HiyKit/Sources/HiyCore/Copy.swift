@@ -63,8 +63,8 @@ public enum Copy {
     private static let lines: [String: String] = {
         guard let url = Bundle.module.url(forResource: "copy-en", withExtension: "json"),
               let data = try? Data(contentsOf: url),
-              let table = try? JSONDecoder().decode([String: String].self, from: data)
+              let entries = try? JSONDecoder().decode([String: String].self, from: data)
         else { preconditionFailure("Hiy copy: copy-en.json is missing or is not a flat object of strings") }
-        return table
+        return entries
     }()
 }

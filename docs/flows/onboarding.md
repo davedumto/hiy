@@ -109,19 +109,21 @@ stateDiagram-v2
 
 ## Error states: what the user sees and how they recover
 
+The words live in `shared/copy/en.json` (D-051); this table names the keys.
+
 | State | Trigger | Copy shown | Recovery |
 |---|---|---|---|
-| `offerCreate` with a message | T18, any registration error not listed below | "Couldn't create your wallet. Please try again." | Tap "Create my wallet" again. The error is logged. |
-| `offerCreate` after a cancel | T15 | none (the Welcome screen as before) | Tap "Create my wallet" when ready. |
+| `offerCreate` with a message | T18, any registration error not listed below | `onboarding.welcome.error` | Tap the Welcome button (`onboarding.welcome.cta`) again. The error is logged. |
+| `offerCreate` after a cancel | T15 | none (the Welcome screen as before) | Tap the Welcome button (`onboarding.welcome.cta`) when ready. |
 | `offerCreate` after a failed probe | T8 | none | Same. The failure is logged only. |
-| `iCloudKeychainOff` | T16 | Title "Turn on iCloud Keychain". Body "Hiy keeps your wallet's passkey in iCloud Keychain, so it's backed up and follows you to a new iPhone. Turn it on in Settings, then come back." | "Open Settings" (the app's page in Settings; iOS has no public link to the iCloud Keychain switch). "Try again" runs T19. |
-| `passcodeRequired` | T17 | Title "Set a passcode first". Body "Face ID and passkeys need a passcode on this iPhone. Set one in Settings, then come back." | "Open Settings". "Try again" runs T20. |
-| `waitingForICloud` (first 30 s) | T4 | Title "Finding your wallet". Body "We found your Hiy passkey and are bringing your wallet over from iCloud." | Automatic, per T10. |
-| `waitingForICloud` stalled | T10 after 30 s | Title "Still syncing from iCloud". Body "Your wallet hasn't arrived yet. Check that you're online and signed in to iCloud. Hiy won't create a new wallet while yours may still be on its way." | "Retry" (T30). Never a way to create a wallet from here. |
-| `descriptorConflict` | T5, T11 | Title "This looks like a different wallet". Body "The passkey on this iPhone doesn't match the wallet saved in your iCloud. Hiy won't change either. Try again, and contact support if this stays." | "Try again" (T29). **Provisional**, see the question in the session report. |
-| `fatalAddressMismatch` | T6, T12, T28 | Title "Sending is turned off". Body "Hiy couldn't confirm your wallet address, so it won't send money. Update Hiy and reopen it. Contact support if this stays." | None in the app. Every send is refused. Reopening runs the check again. |
-| `derivationFailed` | T22 | Title "Couldn't set up your wallet". Body "Hiy couldn't work out your wallet address. Keep Hiy open and try again." | "Try again" (T23). |
-| `saveFailed` | T25 | Title "Couldn't save your wallet". Body "Your passkey was created, but Hiy couldn't save your wallet details. Keep Hiy open and try again." | "Try again" (T26). If Hiy is closed first the public key is lost from the device; the relay index (D-014) is what would close this gap. |
+| `iCloudKeychainOff` | T16 | `onboarding.keychain.title`, `onboarding.keychain.body` (`ios.onboarding.keychain.body` on iPhone) | "Open Settings" (the app's page in Settings; iOS has no public link to the iCloud Keychain switch). "Try again" runs T19. |
+| `passcodeRequired` | T17 | `ios.onboarding.passcode.title`, `ios.onboarding.passcode.body` | "Open Settings". "Try again" runs T20. |
+| `waitingForICloud` (first 30 s) | T4 | `onboarding.finding.title`, `ios.onboarding.finding.body` | Automatic, per T10. |
+| `waitingForICloud` stalled | T10 after 30 s | `error.syncing` / `onboarding.syncing.body`, `ios.onboarding.syncing.body` | "Retry" (T30). Never a way to create a wallet from here. |
+| `descriptorConflict` | T5, T11 | `onboarding.conflict.title`, `onboarding.conflict.body` (`ios.onboarding.conflict.body` on iPhone) | "Try again" (T29). **Provisional**, see the question in the session report. |
+| `fatalAddressMismatch` | T6, T12, T28 | `error.safetyStop`, `onboarding.paused.body` (`ios.onboarding.paused.body` on iPhone) | None in the app. Every send is refused. Reopening runs the check again. |
+| `derivationFailed` | T22 | `onboarding.setup.title`, `onboarding.setup.body` | "Try again" (T23). |
+| `saveFailed` | T25 | `onboarding.save.title`, `onboarding.save.body` | "Try again" (T26). If Hiy is closed first the public key is lost from the device; the relay index (D-014) is what would close this gap. |
 
 **Not an error state.** The relay cross-check returning `.unavailable` (no network, a 5xx, a timeout): the machine keeps its state, records `crossCheck = unavailable`, and checks again on the next launch and before a send. It is never treated as a mismatch.
 

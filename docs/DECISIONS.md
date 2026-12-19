@@ -65,6 +65,7 @@
 | D-055 | B8: "Hiylife" appears only in onboarding, celebrations and footers, never in code | Accepted | none |
 | D-056 | B9: a tag is reserved, never claimed, in code and the API; the button says "Get @{tag}" | Accepted, not built | none |
 | D-057 | B10: Mac copy says Touch ID; the future web app says Face ID or fingerprint | Accepted | none |
+| D-058 | The glossary rename: drop to claim, app-level transfer to hiy, Channel to Conversation, Split to Hiyve; escrow redeployed; relay schema v4 | Accepted | D-039, D-040, D-041, D-049, D-050 |
 
 ---
 
@@ -502,3 +503,15 @@
 
 - **Date:** 2026-12-19
 - **Decision:** CTO (B10). Mac copy says Touch ID. The web app, when it exists, says Face ID or fingerprint. One canonical line carries `{biometric}`; each platform fills it in, so no key is duplicated per platform.
+
+## D-058: The glossary rename, the escrow redeploy and relay schema v4
+
+- **Date:** 2026-12-19
+- **Decision:** CTO (Phase 3 of the copy and naming brief); the choices below were made by the engineer and are listed as QUESTIONS in the session report.
+- **What changed.** Every retired product word was renamed in code, API, database, contract, tests and the live docs (names in `docs/GLOSSARY.md`, "Names that changed"). VISION, SPEC, this file and `docs/copy/discovery.md` keep their old words as the record.
+- **Escrow vocabulary.** `drop` became `claim`: `create_claim`, `claim`, `decline`, `refund`, `get_claim`, type `Claim`, events `claim_created`, `claim_claimed`, `claim_declined`, `claim_refunded`. The function `claim` (the recipient takes the money) already existed, so "claim a claim" reads oddly; the alternative (`accept`) would have renamed a function the brief did not ask to rename. Open point.
+- **Redeploy.** A contract's function names are part of its code, so the rename needed a new contract: `CABFWHCIIV63PQEMV6VZECYITIPNIEGC4LD4DZ4AE2L4PA7NNKW44L5D`, wasm hash `4c14bc6d0a1ffc1731951aa065e2494746f01213cb87e46fff391e9330ae5f21` (10175 bytes), same USDC and attester key. The attestation domain `hiy-escrow-v1` and the message layout did not change, so the attester key and the signed bytes are the same.
+- **Retired contract.** `CB3ZG6XBUGLED4CFVEQAHE7I4CT7CNSI2VKZRADMBJXQHSKIEUQTULFO` (wasm `02492fb6...de88f`) is not used any more. Testnet money still locked in it from earlier testing can be refunded by anyone after its 24 hours.
+- **Relay.** `/v1/drops/*` is `/v1/claims/*` and `/v1/transfers/*` is `/v1/hiys/*`, with no alias (nothing outside this repo calls them). Schema v3 to v4 renames the tables, columns and indexes and rewrites the stored `kind` and `params_json` values, keeping every row (`store.test.ts`, "migrates a v3 file to v4"). Idempotency replays of a call prepared before the migration answer as a conflict, because the request hash includes the kind; prepared calls live minutes, so this was accepted.
+- **Kept on purpose.** The Stellar `transfer` call and the types that build it (`TransferIntent`, `TransferParams`, `fundingTransfer`), `payment` in app type names (`PaymentCard` and others), and SwiftUI `Group` and `GroupedList`.
+

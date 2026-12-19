@@ -21,7 +21,7 @@ struct ChoosePayeeView: View {
                                 if index > 0 { RowDivider() }
                                 Button { model.select(group); model.sampleDataOn = true } label: {
                                     HStack(spacing: 12) {
-                                        AvatarView(initial: String(group.title.prefix(1)), tintKey: group.tintKey, size: 34, isGroup: true)
+                                        AvatarView(initial: String(group.title.prefix(1)), tintKey: group.tintKey, size: 34, isHiyve: true)
                                         VStack(alignment: .leading) {
                                             Text(group.title).font(Theme.font(Theme.Size.body + 3)).foregroundStyle(Theme.Text.primary)
                                             Text(group.subtitle.components(separatedBy: " · ").first ?? "").font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
@@ -59,7 +59,7 @@ struct ChoosePayeeView: View {
         }
     }
 
-    private var groups: [Channel] { filtered(SampleData.channels.filter { $0.kind == .group }) { $0.title } }
+    private var groups: [Conversation] { filtered(SampleData.conversations.filter { $0.kind == .hiyve }) { $0.title } }
     private var people: [Person] { filtered(SampleData.people) { $0.name } }
 
     private func filtered<T>(_ items: [T], name: (T) -> String) -> [T] {

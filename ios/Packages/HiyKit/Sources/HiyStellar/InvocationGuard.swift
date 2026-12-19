@@ -16,7 +16,7 @@ public enum GuardedField: String, Sendable, Equatable {
     case subInvocations
     // Added for the escrow guard (`EscrowInvocationGuard`).
     case escrowContract
-    case dropID
+    case claimID
     case recipient
     case attestation
     case validUntil

@@ -65,7 +65,7 @@ final class CopyTests: XCTestCase {
         XCTAssertEqual(bundled, canonical, "copy shared/copy/en.json to HiyCore/Resources/copy-en.json again")
     }
 
-    func testTheLoadedTableIsTheCanonicalFile() throws {
+    func testTheLoadedEntriesAreTheCanonicalFile() throws {
         XCTAssertEqual(Copy.allKeys, try canonical().keys.sorted())
     }
 

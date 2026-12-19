@@ -1,7 +1,7 @@
 {
-  "description": "POST /v1/drops/refund. Anyone may ask; the contract pays only the stored sender and only after expiry.",
+  "description": "POST /v1/claims/refund. Anyone may ask; the contract pays only the stored sender and only after expiry.",
   "request": {
-    "dropId": "793d3dbd2fa448ba3195e59d822c0602246014822d9f55d1249faa6ca4779d53",
+    "claimId": "793d3dbd2fa448ba3195e59d822c0602246014822d9f55d1249faa6ca4779d53",
     "idempotencyKey": "refund-793d3dbd2fa448ba"
   },
   "response": {

@@ -11,9 +11,9 @@ enum Sample {
     static let escrow = "CCM3EVGB5DITF7JNCCWOPG3IWUDAI3EMQAFHGCKQVWPVTVPYS74AITZE"
     static let otherAccount = "GAGH76ET5PAOX7S4TPUFEIVHGWCEXFWEVXEEKHO7VRQPWVBKD2FIDFLE"
     static let otherContract = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4"
-    static let drop1 = "2efc47f9c920a82bb3b9c3e2d8594aa35ebd6bcf9316a30b623e9ae8648b8ab5"
-    static let drop2 = "cdd8f6f0d801f189e00041f614eae08768a095d4053a3325c797483672194716"
-    static let drop3 = "793d3dbd2fa448ba3195e59d822c0602246014822d9f55d1249faa6ca4779d53"
+    static let claim1 = "2efc47f9c920a82bb3b9c3e2d8594aa35ebd6bcf9316a30b623e9ae8648b8ab5"
+    static let claim2 = "cdd8f6f0d801f189e00041f614eae08768a095d4053a3325c797483672194716"
+    static let claim3 = "793d3dbd2fa448ba3195e59d822c0602246014822d9f55d1249faa6ca4779d53"
     static let tx1 = "d66df5963fe3008e3940d89b8e6f0dd3ef55faa8b68cdfbf49c8d6f6b6afad12"
     static let tx2 = "cdc2e01cc6580ab60e130053c28ec3e8d35e1b201ac01cac5b80f9b32e138d06"
     static let tx3 = "bcefebdeb763b1ecff0bd00e1613e4204e11f9789269818f3cf353135fc41ca3"
@@ -32,7 +32,7 @@ struct EscrowWorld {
     let recipient: StellarAddress
     let escrow: StellarAddress
     let usdc: StellarAddress
-    let drop: DropID
+    let claimID: ClaimID
     let amount: USDCAmount
 
     init(escrowConfigured: Bool = true) throws {
@@ -45,7 +45,7 @@ struct EscrowWorld {
         usdc = bundled.usdcContract
         sender = try StellarAddress(Sample.sender)
         recipient = try StellarAddress(Sample.recipient)
-        drop = try DropID(hex: Sample.drop1)
+        claimID = try ClaimID(hex: Sample.claim1)
         amount = try USDCAmount(baseUnits: Sample.amount)
     }
 
@@ -53,12 +53,12 @@ struct EscrowWorld {
 
     // MARK: Intents
 
-    /// A created drop for a recipient already on Hiy.
-    func createKnown() -> EscrowIntent { .create(from: sender, dropID: drop, recipient: recipient, amount: amount) }
-    /// A created drop for someone not yet on Hiy.
-    func createPhone() -> EscrowIntent { .create(from: sender, dropID: drop, recipient: nil, amount: amount) }
-    func claim() -> EscrowIntent { .claim(account: recipient, dropID: drop) }
-    func decline() -> EscrowIntent { .decline(account: recipient, dropID: drop) }
+    /// A created claim for a recipient already on Hiy.
+    func createKnown() -> EscrowIntent { .create(from: sender, claimID: claimID, recipient: recipient, amount: amount) }
+    /// A created claim for someone not yet on Hiy.
+    func createPhone() -> EscrowIntent { .create(from: sender, claimID: claimID, recipient: nil, amount: amount) }
+    func claim() -> EscrowIntent { .claim(account: recipient, claimID: claimID) }
+    func decline() -> EscrowIntent { .decline(account: recipient, claimID: claimID) }
 
     // MARK: Entries
 
@@ -83,8 +83,8 @@ struct EscrowWorld {
     /// The unsigned entry the relay would return for a `create` intent.
     func createEntry(recipient: StellarAddress?) throws -> SorobanAuthorizationEntryXDR {
         let root = SorobanAuthorizedInvocationXDR(
-            function: try call(escrow, "create_drop", [
-                try address(sender), .bytes(drop.data), try recipient.map(address) ?? .void, i128(amount),
+            function: try call(escrow, "create_claim", [
+                try address(sender), .bytes(claimID.data), try recipient.map(address) ?? .void, i128(amount),
             ]),
             subInvocations: [try fundingTransfer()])
         return SorobanAuthorizationEntryXDR(credentials: try credentials(sender), rootInvocation: root)
@@ -93,7 +93,7 @@ struct EscrowWorld {
     /// The unsigned entry for `claim` or `decline` by the recipient.
     func settleEntry(_ function: String) throws -> SorobanAuthorizationEntryXDR {
         let root = SorobanAuthorizedInvocationXDR(
-            function: try call(escrow, function, [.bytes(drop.data), try address(recipient), .void, .u64(0)]), subInvocations: [])
+            function: try call(escrow, function, [.bytes(claimID.data), try address(recipient), .void, .u64(0)]), subInvocations: [])
         return SorobanAuthorizationEntryXDR(credentials: try credentials(recipient), rootInvocation: root)
     }
 }

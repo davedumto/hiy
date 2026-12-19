@@ -91,10 +91,10 @@ struct EscrowRig {
     static let escrow = try! StellarAddress("CCM3EVGB5DITF7JNCCWOPG3IWUDAI3EMQAFHGCKQVWPVTVPYS74AITZE")
     static let sender = try! StellarAddress("CC5RGSN3ZEOGTXAPUIS45NXQ6O3XNMF6YPVPZ4VR7526KOZ4VH7RXOXJ")
     static let recipient = try! StellarAddress("CCBOBNWU3GUWNTBTXLU4EASK4DBBA4PNFIJLUBKVVFP2NZJZL3SEHZW6")
-    /// The drop of `prepare-claim.json` and `prepare-create.json`.
-    static let dropID = try! DropID(hex: "2efc47f9c920a82bb3b9c3e2d8594aa35ebd6bcf9316a30b623e9ae8648b8ab5")
-    /// The drop of `claim-attested.json` and `phone-verify.json`.
-    static let phoneDropID = try! DropID(hex: "cdd8f6f0d801f189e00041f614eae08768a095d4053a3325c797483672194716")
+    /// The claim of `prepare-claim.json` and `prepare-create.json`.
+    static let claimID = try! ClaimID(hex: "2efc47f9c920a82bb3b9c3e2d8594aa35ebd6bcf9316a30b623e9ae8648b8ab5")
+    /// The claim of `claim-attested.json` and `phone-verify.json`.
+    static let phoneClaimID = try! ClaimID(hex: "cdd8f6f0d801f189e00041f614eae08768a095d4053a3325c797483672194716")
 
     let network: NetworkConfig
     let signer: AuthEntrySigner

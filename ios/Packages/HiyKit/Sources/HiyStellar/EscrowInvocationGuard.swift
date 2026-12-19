@@ -7,18 +7,18 @@ import stellarsdk
 ///
 ///     credentials      v2 address credentials, for the intent's own account
 ///
-///     create           escrow.create_drop(from, dropId, recipient | void, amount i128)
+///     create           escrow.create_claim(from, claimId, recipient | void, amount i128)
 ///                        exactly one sub-invocation: USDC.transfer(from, escrow, amount), with no
 ///                        sub-invocations of its own
-///     claim / decline  escrow.claim | escrow.decline(dropId, account, void, 0 u64)
+///     claim / decline  escrow.claim | escrow.decline(claimId, account, void, 0 u64)
 ///                        no sub-invocations. The attestation is void and `valid_until` is 0: a
-///                        drop with a known recipient needs the recipient's own authorization, and
+///                        claim with a known recipient needs the recipient's own authorization, and
 ///                        the attested variant is submitted by the relay without a user signature.
 ///
 /// Anything else throws an `InvocationGuardError` naming the field. The guard checks the entry
 /// itself, not the transaction around it: the entry is the only thing the signature authorizes.
 public struct EscrowInvocationGuard: Sendable {
-    public static let createFunction = "create_drop"
+    public static let createFunction = "create_claim"
     public static let claimFunction = "claim"
     public static let declineFunction = "decline"
 
@@ -49,24 +49,24 @@ public struct EscrowInvocationGuard: Sendable {
         try GuardChecks.require(.escrowContract, call.contractAddress, equals: escrowContract, label: "the escrow contract")
 
         switch intent {
-        case .create(let from, let dropID, let recipient, let amount):
+        case .create(let from, let claimID, let recipient, let amount):
             try GuardChecks.requireFunctionName(call, Self.createFunction)
             try GuardChecks.requireArgumentCount(call, 4, of: Self.createFunction)
             try GuardChecks.requireAddressArgument(.from, call.args[0], equals: from)
-            try requireDropID(call.args[1], equals: dropID)
+            try requireClaimID(call.args[1], equals: claimID)
             try requireRecipient(call.args[2], equals: recipient)
             try GuardChecks.requireAmountArgument(call.args[3], equals: amount)
             try requireFundingTransfer(entry.rootInvocation.subInvocations, from: from, amount: amount)
-        case .claim(let account, let dropID):
-            try requireSettlement(call, name: Self.claimFunction, account: account, dropID: dropID, entry: entry)
-        case .decline(let account, let dropID):
-            try requireSettlement(call, name: Self.declineFunction, account: account, dropID: dropID, entry: entry)
+        case .claim(let account, let claimID):
+            try requireSettlement(call, name: Self.claimFunction, account: account, claimID: claimID, entry: entry)
+        case .decline(let account, let claimID):
+            try requireSettlement(call, name: Self.declineFunction, account: account, claimID: claimID, entry: entry)
         }
     }
 
     // MARK: Create
 
-    /// The one sub-invocation of `create_drop`: the account moves exactly `amount` into the escrow.
+    /// The one sub-invocation of `create_claim`: the account moves exactly `amount` into the escrow.
     private func requireFundingTransfer(_ subInvocations: [SorobanAuthorizedInvocationXDR], from: StellarAddress, amount: USDCAmount) throws {
         guard subInvocations.count == 1, let funding = subInvocations.first else {
             throw GuardChecks.reject(.subInvocations, "expected exactly 1 (the USDC transfer into the escrow), found \(subInvocations.count)")
@@ -83,11 +83,11 @@ public struct EscrowInvocationGuard: Sendable {
     // MARK: Claim and decline
 
     private func requireSettlement(
-        _ call: InvokeContractArgsXDR, name: String, account: StellarAddress, dropID: DropID, entry: SorobanAuthorizationEntryXDR
+        _ call: InvokeContractArgsXDR, name: String, account: StellarAddress, claimID: ClaimID, entry: SorobanAuthorizationEntryXDR
     ) throws {
         try GuardChecks.requireFunctionName(call, name)
         try GuardChecks.requireArgumentCount(call, 4, of: name)
-        try requireDropID(call.args[0], equals: dropID)
+        try requireClaimID(call.args[0], equals: claimID)
         try GuardChecks.requireAddressArgument(.recipient, call.args[1], equals: account)
         guard case .void = call.args[2] else {
             throw GuardChecks.reject(.attestation, "expected void (no attestation in a user-signed call), found \(GuardChecks.typeName(of: call.args[2]))")
@@ -105,13 +105,13 @@ public struct EscrowInvocationGuard: Sendable {
 
     // MARK: Arguments
 
-    /// `BytesN<32>` is an ScVal bytes of exactly the drop id.
-    private func requireDropID(_ argument: SCValXDR, equals expected: DropID) throws {
+    /// `BytesN<32>` is an ScVal bytes of exactly the claim id.
+    private func requireClaimID(_ argument: SCValXDR, equals expected: ClaimID) throws {
         guard case .bytes(let bytes) = argument else {
-            throw GuardChecks.reject(.dropID, "expected a bytes argument, found \(GuardChecks.typeName(of: argument))")
+            throw GuardChecks.reject(.claimID, "expected a bytes argument, found \(GuardChecks.typeName(of: argument))")
         }
         guard bytes == expected.data else {
-            throw GuardChecks.reject(.dropID, "expected drop id \(expected.hex), found \(bytes.hexString)")
+            throw GuardChecks.reject(.claimID, "expected claim id \(expected.hex), found \(bytes.hexString)")
         }
     }
 

@@ -1,9 +1,9 @@
 {
-  "description": "POST /v1/drops/prepare, kind claim, by a recipient already on Hiy. No amount, recipient, phone or reason. authEntryXdr is root escrow.claim(dropId, account, void, 0) with no sub-invocations.",
+  "description": "POST /v1/claims/prepare, kind claim, by a recipient already on Hiy. No amount, recipient, phone or reason. authEntryXdr is root escrow.claim(claimId, account, void, 0) with no sub-invocations.",
   "request": {
     "kind": "claim",
     "account": "CCBOBNWU3GUWNTBTXLU4EASK4DBBA4PNFIJLUBKVVFP2NZJZL3SEHZW6",
-    "dropId": "2efc47f9c920a82bb3b9c3e2d8594aa35ebd6bcf9316a30b623e9ae8648b8ab5",
+    "claimId": "2efc47f9c920a82bb3b9c3e2d8594aa35ebd6bcf9316a30b623e9ae8648b8ab5",
     "idempotencyKey": "b0a4e8d2-51c7-4f19-8e36-6c2d9f7a3b05"
   },
   "response": {

@@ -31,14 +31,14 @@ public enum SponsoredKind: String, Sendable, Equatable, Codable {
 }
 
 /// One transaction somebody else paid the fees for. Public data only, by construction: the fields are
-/// typed (an address, a drop id, a validated transaction hash, a date), so a key, a code, a phone number
+/// typed (an address, a claim id, a validated transaction hash, a date), so a key, a code, a phone number
 /// or a reason has nowhere to go.
 public struct SponsoredTransaction: Sendable, Equatable, Codable {
     public let kind: SponsoredKind
     /// The account that signed or received. `nil` for a refund: anyone may ask for it and the app
     /// does not know who did.
     public let account: StellarAddress?
-    public let dropID: DropID?
+    public let claimID: ClaimID?
     /// 64 lowercase hex characters.
     public let txHash: String
     public let date: Date
@@ -62,9 +62,9 @@ public actor SponsorshipLog {
     /// Appends an entry. Returns `false` and records nothing when `txHash` is not 64 lowercase hex
     /// characters, so the log can only ever hold transaction hashes in that field.
     @discardableResult
-    public func record(kind: SponsoredKind, account: StellarAddress?, dropID: DropID?, txHash: String) -> Bool {
+    public func record(kind: SponsoredKind, account: StellarAddress?, claimID: ClaimID?, txHash: String) -> Bool {
         guard RelayClient.isTransactionHash(txHash) else { return false }
-        stored.append(SponsoredTransaction(kind: kind, account: account, dropID: dropID, txHash: txHash, date: now()))
+        stored.append(SponsoredTransaction(kind: kind, account: account, claimID: claimID, txHash: txHash, date: now()))
         if stored.count > capacity { stored.removeFirst(stored.count - capacity) }
         return true
     }
@@ -75,10 +75,10 @@ public actor SponsorshipLog {
 /// A prepared authorization entry together with what the user approved, so submitting it can be logged
 /// and checked against the same intent.
 public struct PreparedInvocation: Sendable, Equatable {
-    public let prepared: PreparedDrop
+    public let prepared: PreparedClaim
     public let intent: EscrowIntent
 
-    public init(prepared: PreparedDrop, intent: EscrowIntent) {
+    public init(prepared: PreparedClaim, intent: EscrowIntent) {
         self.prepared = prepared
         self.intent = intent
     }
@@ -89,7 +89,7 @@ public struct PreparedInvocation: Sendable, Equatable {
     public var latestLedger: UInt32 { prepared.latestLedger }
 }
 
-public typealias SubmitResult = SubmittedTransfer
+public typealias SubmitResult = SubmittedHiy
 
 /// Who pays the fees. Every method here is a call the relayer sponsors; none of them holds a user key.
 public protocol RelayerClient: Sendable {
@@ -100,10 +100,10 @@ public protocol RelayerClient: Sendable {
     func submit(_ prepared: PreparedInvocation, signed: SignedAuthEntry) async throws -> SubmitResult
 
     /// Submits a claim or decline backed by the relay's phone attestation (no user signature).
-    func submitAttested(dropID: DropID, recipient: StellarAddress, attestation: DropAttestation, idempotencyKey: String) async throws -> SubmitResult
+    func submitAttested(claimID: ClaimID, recipient: StellarAddress, attestation: ClaimAttestation, idempotencyKey: String) async throws -> SubmitResult
 
-    /// Submits `refund` for a drop. The contract pays only the stored sender, and only after expiry.
-    func refund(dropID: DropID, idempotencyKey: String) async throws -> SubmitResult
+    /// Submits `refund` for a claim. The contract pays only the stored sender, and only after expiry.
+    func refund(claimID: ClaimID, idempotencyKey: String) async throws -> SubmitResult
 
     /// Every transaction this client got sponsored, oldest first.
     func sponsoredLog() async -> [SponsoredTransaction]
@@ -111,7 +111,7 @@ public protocol RelayerClient: Sendable {
 
 // MARK: - The Hiy relay
 
-/// `RelayerClient` over the Hiy relay (docs/relay-v2-drops.md). It is the implementation that can be
+/// `RelayerClient` over the Hiy relay (docs/relay-v2-claims.md). It is the implementation that can be
 /// tested end to end today (D-042).
 public struct HiyRelayerClient: RelayerClient {
     public let relay: RelayClient
@@ -123,25 +123,25 @@ public struct HiyRelayerClient: RelayerClient {
     }
 
     public func prepare(_ intent: EscrowIntent, recipientPhone: String?, reason: String?, idempotencyKey: String) async throws -> PreparedInvocation {
-        let prepared = try await relay.prepareDrop(intent: intent, recipientPhone: recipientPhone, reason: reason, idempotencyKey: idempotencyKey)
+        let prepared = try await relay.prepareClaim(intent: intent, recipientPhone: recipientPhone, reason: reason, idempotencyKey: idempotencyKey)
         return PreparedInvocation(prepared: prepared, intent: intent)
     }
 
     public func submit(_ prepared: PreparedInvocation, signed: SignedAuthEntry) async throws -> SubmitResult {
-        let result = try await relay.submitDrop(preparedID: prepared.preparedID, signed: signed)
-        await record(result, kind: Self.kind(of: prepared.intent), account: prepared.intent.account, dropID: prepared.intent.dropID)
+        let result = try await relay.submitClaim(preparedID: prepared.preparedID, signed: signed)
+        await record(result, kind: Self.kind(of: prepared.intent), account: prepared.intent.account, claimID: prepared.intent.claimID)
         return result
     }
 
-    public func submitAttested(dropID: DropID, recipient: StellarAddress, attestation: DropAttestation, idempotencyKey: String) async throws -> SubmitResult {
-        let result = try await relay.attestedClaim(dropID: dropID, recipient: recipient, attestation: attestation, idempotencyKey: idempotencyKey)
-        await record(result, kind: attestation.op == .claim ? .claim : .decline, account: recipient, dropID: dropID)
+    public func submitAttested(claimID: ClaimID, recipient: StellarAddress, attestation: ClaimAttestation, idempotencyKey: String) async throws -> SubmitResult {
+        let result = try await relay.attestedClaim(claimID: claimID, recipient: recipient, attestation: attestation, idempotencyKey: idempotencyKey)
+        await record(result, kind: attestation.op == .claim ? .claim : .decline, account: recipient, claimID: claimID)
         return result
     }
 
-    public func refund(dropID: DropID, idempotencyKey: String) async throws -> SubmitResult {
-        let result = try await relay.refundDrop(dropID: dropID, idempotencyKey: idempotencyKey)
-        await record(result, kind: .refund, account: nil, dropID: dropID)
+    public func refund(claimID: ClaimID, idempotencyKey: String) async throws -> SubmitResult {
+        let result = try await relay.refundClaim(claimID: claimID, idempotencyKey: idempotencyKey)
+        await record(result, kind: .refund, account: nil, claimID: claimID)
         return result
     }
 
@@ -156,9 +156,9 @@ public struct HiyRelayerClient: RelayerClient {
     }
 
     /// Only a transaction that succeeded or is on its way was paid for. A failure throws before this.
-    private func record(_ result: SubmitResult, kind: SponsoredKind, account: StellarAddress?, dropID: DropID?) async {
+    private func record(_ result: SubmitResult, kind: SponsoredKind, account: StellarAddress?, claimID: ClaimID?) async {
         guard result.status == .success || result.status == .pending else { return }
-        await log.record(kind: kind, account: account, dropID: dropID, txHash: result.txHash)
+        await log.record(kind: kind, account: account, claimID: claimID, txHash: result.txHash)
     }
 }
 
@@ -196,11 +196,11 @@ public struct ManagedRelayerClient: RelayerClient {
         throw notConfigured
     }
 
-    public func submitAttested(dropID: DropID, recipient: StellarAddress, attestation: DropAttestation, idempotencyKey: String) async throws -> SubmitResult {
+    public func submitAttested(claimID: ClaimID, recipient: StellarAddress, attestation: ClaimAttestation, idempotencyKey: String) async throws -> SubmitResult {
         throw notConfigured
     }
 
-    public func refund(dropID: DropID, idempotencyKey: String) async throws -> SubmitResult {
+    public func refund(claimID: ClaimID, idempotencyKey: String) async throws -> SubmitResult {
         throw notConfigured
     }
 

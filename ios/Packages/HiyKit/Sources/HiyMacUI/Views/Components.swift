@@ -97,7 +97,8 @@ struct NavBar: View {
     var body: some View {
         VStack(spacing: 8) {
             bar
-            if let balanceModel, balanceModel.routeShowsBalanceCard { BalanceHeader(model: balanceModel, style: .compact) }
+            // Inset to line up with the screens' own cards, and clear of whatever comes next.
+            if let balanceModel, balanceModel.routeShowsBalanceCard { BalanceHeader(model: balanceModel, style: .compact).padding(.horizontal, 16).padding(.bottom, 14) }
         }
     }
 

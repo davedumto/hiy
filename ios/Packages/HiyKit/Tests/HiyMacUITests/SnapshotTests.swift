@@ -146,6 +146,11 @@ final class SnapshotTests: XCTestCase {
         m.sampleDataOn = true
         try render(PopoverRootView(model: m), size: PopoverRootView.size, name: "popover-home-light", light: true)
         try render(ExpandedRootView(model: m), size: ExpandedRootView.size, name: "window-home-wallet-card")
+        m.push(.conversations)
+        try render(PopoverRootView(model: m), size: PopoverRootView.size, name: "popover-hiys-card-under-back")
+        m.push(.wallet)
+        try render(PopoverRootView(model: m), size: PopoverRootView.size, name: "popover-balance-no-second-card")
+        m.pop(); m.pop()
         m.select(SampleData.tobiConversation)
         try render(PopoverRootView(model: m), size: PopoverRootView.size, name: "popover-thread-light", light: true)
         try render(ExpandedRootView(model: m), size: ExpandedRootView.size, name: "window-thread-light", light: true)

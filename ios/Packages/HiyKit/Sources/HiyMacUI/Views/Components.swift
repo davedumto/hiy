@@ -77,13 +77,31 @@ struct AvatarView: View {
 }
 
 /// A back / cancel bar with a centred title.
+private struct BalanceCardModelKey: EnvironmentKey { static let defaultValue: AppModel? = nil }
+
+extension EnvironmentValues {
+    /// Set by the dropdown so a pushed screen's back bar can carry the balance card under it.
+    var balanceCardModel: AppModel? {
+        get { self[BalanceCardModelKey.self] }
+        set { self[BalanceCardModelKey.self] = newValue }
+    }
+}
+
 struct NavBar: View {
+    @Environment(\.balanceCardModel) private var balanceModel
     let title: String
     var leading = Copy.text("common.back")
     var showsChevron = true
     let onLeading: () -> Void
 
     var body: some View {
+        VStack(spacing: 8) {
+            bar
+            if let balanceModel, balanceModel.routeShowsBalanceCard { BalanceHeader(model: balanceModel, style: .compact) }
+        }
+    }
+
+    private var bar: some View {
         ZStack {
             Text(title).font(Theme.font(Theme.Size.body + 2, Theme.Weight.headline)).foregroundStyle(Theme.Text.primary)
             HStack {

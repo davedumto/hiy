@@ -48,8 +48,14 @@ public enum BalanceMovement: Equatable, Sendable {
 }
 
 extension AppModel {
-    /// The compact pill shows above every screen of the dropdown except a new wallet's home, which shows the balance large.
-    public var popoverShowsBalancePill: Bool { path.last != nil || showsConversations }
+    /// The balance card sits above the conversation. A new wallet's home shows the balance large instead.
+    public var popoverShowsBalanceCard: Bool { path.isEmpty && showsConversations }
+
+    /// Every pushed screen shows the card under its back bar, except the balance screen, which is the balance.
+    public var routeShowsBalanceCard: Bool {
+        guard let route = path.last else { return false }
+        return route != .wallet
+    }
 }
 
 public enum BalanceFormat {

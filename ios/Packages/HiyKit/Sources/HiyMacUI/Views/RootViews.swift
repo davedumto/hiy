@@ -207,6 +207,9 @@ struct ConversationRow: View {
             case .text(_, _, let text): return text
             case .voice(_, _, let seconds): return Copy.text("home.list.preview.voice", ["duration": String(format: "0:%02d", seconds)])
             case .hiy(let card): return hiyPreview(card)
+            case .ask(let card):
+                let amount = card.ask.amount.dollarsDisplay
+                return card.ask.role == .asker ? Copy.text("ask.preview.mine", ["amount": amount]) : Copy.text("ask.preview.theirs", ["name": card.counterpart, "amount": amount])
             case .day: continue
             }
         }

@@ -162,31 +162,39 @@ private struct AmountSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            NavBar(title: Copy.text("home.actions.hiy"), leading: Copy.text("common.cancel"), showsChevron: false) { cancel() }
+            NavBar(title: Copy.text(flow.mode == .ask ? "amount.sheet.modeAsk" : "home.actions.hiy"), leading: Copy.text("common.cancel"), showsChevron: false) { cancel() }
                 .keyboardShortcut(.cancelAction)
-            Pill { Text(Copy.text("hiy.send.amount.title", ["name": flow.recipient.name])).font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.primary) }.padding(.top, 4)
-            AmountText(text: flow.entry.display).padding(.top, 6)
-            Text(problemText ?? Copy.text("hiy.send.fee"))
+            if flow.payingAsk == nil, model.asksEnabled { ModePicker(mode: $flow.mode).padding(.top, 2) }
+            Pill { Text(Copy.text(flow.mode == .ask ? "ask.sheet.title" : "hiy.send.amount.title", ["name": flow.recipient.name])).font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.primary) }.padding(.top, 4)
+            AmountText(text: flow.amountDisplay).padding(.top, 6)
+            Text(problemText ?? (flow.mode == .ask ? "" : Copy.text("hiy.send.fee")))
                 .font(Theme.font(Theme.Size.body)).foregroundStyle(problemText == nil ? Theme.Text.tertiary : Theme.Action.destructiveText)
             Field(placeholder: Copy.text("amount.sheet.reason"), text: $flow.reason) { confirm() }
                 .padding(.horizontal, 16).padding(.top, 8)
-            Keypad { flow.entry.press($0) }.padding(.horizontal, 16).padding(.top, 10)
+            if flow.payingAsk == nil { Keypad { flow.entry.press($0) }.padding(.horizontal, 16).padding(.top, 10) }
             if !model.isOnline {
                 Text(Copy.text("error.offline")).font(Theme.font(Theme.Size.small)).foregroundStyle(Theme.Text.tertiary).padding(.top, 8)
             }
             Spacer(minLength: 0)
-            PrimaryButton(title: Copy.text("amount.sheet.confirmHiy"), isEnabled: flow.problemBeforeReview == nil) { confirm() }
+            PrimaryButton(title: flow.mode == .ask ? Copy.text("amount.sheet.confirmAsk", ["name": flow.recipient.name]) : Copy.text("amount.sheet.confirmHiy"), isEnabled: flow.problemBeforeReview == nil) { confirm() }
                 .keyboardShortcut(.defaultAction).padding(16)
         }
         // Typing works as well as the keypad.
         .focusable().focused($focused).focusEffectDisabled()
         .onAppear { focused = true }
         .onKeyPress(characters: .decimalDigits) { press in
+            guard flow.payingAsk == nil else { return .ignored }
             guard let digit = press.characters.first?.wholeNumberValue else { return .ignored }
             flow.entry.press(.digit(digit)); return .handled
         }
-        .onKeyPress(characters: CharacterSet(charactersIn: ".,")) { _ in flow.entry.press(.point); return .handled }
-        .onKeyPress(.delete) { flow.entry.press(.delete); return .handled }
+        .onKeyPress(characters: CharacterSet(charactersIn: ".,")) { _ in
+            guard flow.payingAsk == nil else { return .ignored }
+            flow.entry.press(.point); return .handled
+        }
+        .onKeyPress(.delete) {
+            guard flow.payingAsk == nil else { return .ignored }
+            flow.entry.press(.delete); return .handled
+        }
     }
 
     private func confirm() { flow.submit() }
@@ -200,9 +208,32 @@ private struct AmountSheet: View {
         switch flow.problemBeforeReview {
         case .notEnoughMoney: return Copy.text("hiy.send.amount.insufficient")
         case .sendingToYourself: return Copy.text("hiy.send.amount.self")
-        case .noAddress: return Copy.text("hiy.send.amount.cannotReceive")
+        case .noAddress, .cannotAsk: return Copy.text("hiy.send.amount.cannotReceive")
         default: return nil
         }
+    }
+}
+
+/// Hiy or Ask on the amount sheet.
+private struct ModePicker: View {
+    @Binding var mode: SendFlow.Mode
+
+    var body: some View {
+        HStack(spacing: 4) {
+            segment(Copy.text("amount.sheet.modeHiy"), .hiy)
+            segment(Copy.text("amount.sheet.modeAsk"), .ask)
+        }
+        .padding(3).background(Theme.Surface.fill3, in: Capsule())
+    }
+
+    private func segment(_ title: String, _ value: SendFlow.Mode) -> some View {
+        Button { mode = value } label: {
+            Text(title).font(Theme.font(Theme.Size.body, Theme.Weight.button))
+                .foregroundStyle(mode == value ? Theme.Action.primaryButtonText : Theme.Text.secondary)
+                .padding(.horizontal, 18).padding(.vertical, 6)
+                .background(mode == value ? Theme.Action.primaryButtonBackground : Color.clear, in: Capsule())
+        }
+        .buttonStyle(.plain).accessibilityAddTraits(mode == value ? .isSelected : [])
     }
 }
 
@@ -223,13 +254,29 @@ struct SentScreen: View {
     @Environment(\.hiyChime) private var chime
 
     var body: some View {
+        if flow.mode == .ask { askSent } else { hiySent }
+    }
+
+    /// An ask is quiet: no wave, no chime, because no money moved.
+    private var askSent: some View {
+        VStack(spacing: 14) {
+            Spacer()
+            Text(Copy.text("ask.sent.title", ["name": flow.recipient.name, "amount": flow.amountDisplay]))
+                .font(Theme.font(Theme.Size.onboardingHeadline, Theme.Weight.headline)).foregroundStyle(Theme.Text.primary).multilineTextAlignment(.center)
+            Text(Copy.text("ask.sent.body")).font(Theme.font(Theme.Size.body + 3)).foregroundStyle(Theme.Text.secondary)
+            PrimaryButton(title: Copy.text("common.done")) { model.finishSend() }.padding(.horizontal, 28).padding(.top, 6)
+            Spacer()
+        }
+    }
+
+    private var hiySent: some View {
         VStack(spacing: 14) {
             Spacer()
             ZStack {
                 SuccessWave()
                 PlaceholderTile(word: Copy.text("hiy.card.sent"))
             }
-            Text(Copy.text("hiy.send.success.title", ["name": flow.recipient.name, "amount": flow.entry.display])).font(Theme.font(Theme.Size.onboardingHeadline, Theme.Weight.headline)).foregroundStyle(Theme.Text.primary)
+            Text(Copy.text("hiy.send.success.title", ["name": flow.recipient.name, "amount": flow.amountDisplay])).font(Theme.font(Theme.Size.onboardingHeadline, Theme.Weight.headline)).foregroundStyle(Theme.Text.primary)
             Text(flow.trimmedReason).font(Theme.font(Theme.Size.body + 3)).foregroundStyle(Theme.Text.secondary)
             PrimaryButton(title: Copy.text("common.done")) { model.finishSend() }.padding(.horizontal, 28).padding(.top, 6)
             Spacer()

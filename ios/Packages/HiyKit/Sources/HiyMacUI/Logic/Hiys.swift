@@ -10,8 +10,11 @@ public struct OutgoingHiy: Equatable, Sendable {
     public let amount: USDCAmount
     public let reason: String
     public let claimID: ClaimID
+    /// The ask this hiy pays, when it does (D-077).
+    public let askID: String?
 
-    public init(from: StellarAddress, route: HiyRoute, amount: USDCAmount, reason: String, claimID: ClaimID) {
+    public init(from: StellarAddress, route: HiyRoute, amount: USDCAmount, reason: String, claimID: ClaimID, askID: String? = nil) {
+        self.askID = askID
         self.from = from
         self.route = route
         self.amount = amount

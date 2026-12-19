@@ -91,6 +91,32 @@ final class SnapshotTests: XCTestCase {
         m.toggleBalanceHidden()
     }
 
+    /// The ask screens (Part D): the thread with an ask each way, the amount sheet in ask mode, and the quiet "asked" screen.
+    func testAskScreens() async throws {
+        let m = try await ModelFixture.model(balance: ScriptedBalance([.value("1234.5678")]))
+        m.sampleDataOn = true
+        m.select(SampleData.tobiConversation)
+        let person = try XCTUnwrap(SampleData.tobiConversation.person)
+        let tobi = try XCTUnwrap(person.address)
+        let when = Date(timeIntervalSince1970: 1_766_000_000)
+        m.applyAsks([
+            Ask(id: String(repeating: "a", count: 32), role: .payer, counterpart: tobi, amount: try USDCAmount(parsing: "48"), reason: "Dinner on Friday", state: .open, createdAt: when, paidTxHash: nil),
+            Ask(id: String(repeating: "b", count: 32), role: .asker, counterpart: tobi, amount: try USDCAmount(parsing: "12.50"), reason: "Taxi share", state: .open, createdAt: when, paidTxHash: nil),
+            Ask(id: String(repeating: "c", count: 32), role: .asker, counterpart: tobi, amount: try USDCAmount(parsing: "5"), reason: "Coffee", state: .paid, createdAt: when, paidTxHash: String(repeating: "d", count: 64)),
+        ], now: when)
+        try render(PopoverRootView(model: m), size: PopoverRootView.size, name: "popover-thread-asks")
+        try render(ExpandedRootView(model: m), size: ExpandedRootView.size, name: "window-thread-asks")
+        let onHiy = Person(id: person.id, name: person.name, tintKey: person.tintKey, address: tobi, isOnHiy: true, tag: "tobi")
+        XCTAssertTrue(m.beginHiy(to: onHiy, mode: .ask))
+        let flow = try XCTUnwrap(m.send)
+        flow.entry.press(.digit(2)); flow.entry.press(.digit(5)); flow.reason = "Pizza"
+        try render(PopoverRootView(model: m), size: PopoverRootView.size, name: "popover-amount-sheet-ask")
+        m.finishSend()
+        m.payAsk(id: String(repeating: "a", count: 32))
+        try render(PopoverRootView(model: m), size: PopoverRootView.size, name: "popover-pay-ask")
+        m.finishSend()
+    }
+
     func testBalanceStatesAreDrawn() async throws {
         let first = try await ModelFixture.model(balance: ScriptedBalance([.hold]), readInitialBalance: false)
         first.sampleDataOn = true

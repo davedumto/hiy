@@ -1,33 +1,84 @@
 /** `/v1/hiys/prepare`, `/v1/hiys/submit` and `GET /v1/hiys/:preparedId`: the SAC `transfer` strategy over the shared service. */
 import type { SponsorshipLog } from "./claims.js";
 import type { ChainGateway } from "./chain.js";
+import { ApiError } from "./errors.js";
+import type { KeyedMutex } from "./mutex.js";
 import type { ExpectedInvocation, Policy } from "./policy.js";
 import { PreparedCallService, type CallStrategy, type PreparedServiceDeps } from "./prepared.js";
 import type { DirectHiyView, PrepareRequest } from "./schemas.js";
+import type { Store } from "./store.js";
 
 export type { PrepareView, StatusView } from "./prepared.js";
 export type HiyServiceDeps = PreparedServiceDeps & { sponsor?: SponsorshipLog };
 
+/** What the strategy needs to tie a hiy to the ask it pays (D-077). */
+interface AskLinks {
+  store: Store;
+  mutex: KeyedMutex;
+  now: () => number;
+}
+
 export class HiyStrategy implements CallStrategy<PrepareRequest> {
   readonly kinds = ["hiy"] as const;
 
-  constructor(private readonly chain: ChainGateway, private readonly policy: Policy, private readonly sponsor?: SponsorshipLog) {}
+  constructor(private readonly chain: ChainGateway, private readonly policy: Policy, private readonly sponsor?: SponsorshipLog, private readonly asks?: AskLinks) {}
 
   account = (req: PrepareRequest): string => req.from;
   kindOf = (): string => "hiy";
-  hashParts = (req: PrepareRequest): string[] => (req.reason === undefined ? [req.from, req.to, req.amount] : [req.from, req.to, req.amount, req.reason]);
-  precheck = async (): Promise<void> => undefined;
+  hashParts = (req: PrepareRequest): string[] => [
+    req.from, req.to, req.amount, ...(req.reason === undefined && req.askId === undefined ? [] : [req.reason ?? ""]), ...(req.askId === undefined ? [] : [req.askId]),
+  ];
+
+  /**
+   * A hiy that pays an ask must be exactly that ask: from its payer, to its asker, for its amount, while it is open and
+   * nothing else is paying it. Anything else is refused before a transaction exists.
+   */
+  precheck = async (req: PrepareRequest): Promise<void> => {
+    if (req.askId === undefined) return;
+    const ask = this.asks?.store.getAsk(req.askId);
+    if (!ask) throw new ApiError("not_found", "no such ask");
+    if (ask.state !== "open") throw new ApiError("conflict", `this ask is ${ask.state}`);
+    if (req.from !== ask.payer) throw new ApiError("policy_denied", "only the person who was asked can pay this ask");
+    if (req.to !== ask.asker) throw new ApiError("policy_denied", "an ask is paid to the person who asked");
+    if (BigInt(req.amount) !== ask.amount) throw new ApiError("policy_denied", "the amount is not the amount that was asked");
+  };
   describe = (req: PrepareRequest): { from: string; to: string; amount: bigint; params: string | null } => ({
-    from: req.from, to: req.to, amount: BigInt(req.amount), params: req.reason === undefined ? null : JSON.stringify({ reason: req.reason }),
+    from: req.from, to: req.to, amount: BigInt(req.amount),
+    params: req.reason === undefined && req.askId === undefined ? null : JSON.stringify({ ...(req.reason === undefined ? {} : { reason: req.reason }), ...(req.askId === undefined ? {} : { askId: req.askId }) }),
   });
   record = (req: PrepareRequest): Promise<{ entryXdr: string; latestLedger: number }> => this.chain.recordTransfer(this.transfer(req));
   expected = (req: PrepareRequest): ExpectedInvocation => ({ call: this.policy.transferCall(this.transfer(req)) });
-  fromRecord = (t: { from: string; to: string; amount: bigint; idempotencyKey: string }): PrepareRequest & { amount: string } => ({
-    from: t.from, to: t.to, amount: t.amount.toString(), idempotencyKey: t.idempotencyKey,
-  });
-  send: CallStrategy<PrepareRequest>["send"] = (req, signedEntryXdr, onSent) => this.chain.submitTransfer(this.transfer(req), signedEntryXdr, onSent);
+  fromRecord = (t: { from: string; to: string; amount: bigint; idempotencyKey: string; params?: string | null }): PrepareRequest & { amount: string } => {
+    const askId = askIdOf(t.params);
+    return { from: t.from, to: t.to, amount: t.amount.toString(), idempotencyKey: t.idempotencyKey, ...(askId === null ? {} : { askId }) };
+  };
+  /** A hiy that pays an ask is sent one at a time per ask, and only if no other hiy already pays it. */
+  send: CallStrategy<PrepareRequest>["send"] = (req, signedEntryXdr, onSent) => {
+    const askId = req.askId;
+    if (askId === undefined || !this.asks) return this.chain.submitTransfer(this.transfer(req), signedEntryXdr, onSent);
+    const { store, mutex } = this.asks;
+    return mutex.run(`ask:${askId}`, async () => {
+      const ask = store.getAsk(askId);
+      if (!ask || ask.state === "paid") throw new ApiError("conflict", "this ask is already paid");
+      const own = store.getHiyByKey(req.idempotencyKey);
+      if (store.askHasOtherHiy(askId, own?.preparedId ?? "")) throw new ApiError("conflict", "another hiy is already paying this ask");
+      return this.chain.submitTransfer(this.transfer(req), signedEntryXdr, onSent);
+    });
+  };
 
-  finished: NonNullable<CallStrategy<PrepareRequest>["finished"]> = (t, _outcome, txHash) => this.sponsor?.record("hiy", t.from, null, txHash);
+  /**
+   * The hiy reached a final state. An ask is marked paid only here, only for a hiy that succeeded on chain, and only if it
+   * is exactly the ask: the payer, the asker and the amount. The token is the canonical USDC by construction: `transfer`
+   * builds the call on the one configured contract.
+   */
+  finished: NonNullable<CallStrategy<PrepareRequest>["finished"]> = (t, outcome, txHash) => {
+    this.sponsor?.record("hiy", t.from, null, txHash);
+    const askId = askIdOf(t.params);
+    if (outcome !== "success" || askId === null || !this.asks) return;
+    const ask = this.asks.store.getAsk(askId);
+    if (!ask || t.from !== ask.payer || t.to !== ask.asker || t.amount !== ask.amount) return;
+    this.asks.store.markAskPaid(askId, t.preparedId, txHash, Math.floor(this.asks.now() / 1000));
+  };
 
   private transfer = (req: PrepareRequest): { from: string; to: string; amount: bigint } => ({ from: req.from, to: req.to, amount: BigInt(req.amount) });
 }
@@ -36,14 +87,14 @@ const LIST_LIMIT = 200;
 
 export class HiyService extends PreparedCallService<PrepareRequest> {
   constructor(d: HiyServiceDeps) {
-    super(d, new HiyStrategy(d.chain, d.policy, d.sponsor));
+    super(d, new HiyStrategy(d.chain, d.policy, d.sponsor, { store: d.store, mutex: d.mutex, now: d.now }));
   }
 
   /** The direct hiys this account sent or received, newest first. Only sent ones (pending or settled) are listed. */
   list(account: string): DirectHiyView[] {
     return this.d.store.listDirectHiys(account, LIST_LIMIT).map((t) => ({
       preparedId: t.preparedId, idempotencyKey: t.idempotencyKey, from: t.from, to: t.to, amount: t.amount.toString(), reason: reasonOf(t.params),
-      state: t.state === "success" ? "success" : "pending", txHash: t.txHash, createdAt: t.createdAt,
+      state: t.state === "success" ? "success" : "pending", txHash: t.txHash, createdAt: t.createdAt, askId: askIdOf(t.params),
     }));
   }
 }
@@ -55,5 +106,15 @@ function reasonOf(params: string | null | undefined): string {
     return typeof value === "string" ? value : "";
   } catch {
     return "";
+  }
+}
+
+function askIdOf(params: string | null | undefined): string | null {
+  if (!params) return null;
+  try {
+    const value = (JSON.parse(params) as { askId?: unknown }).askId;
+    return typeof value === "string" ? value : null;
+  } catch {
+    return null;
   }
 }

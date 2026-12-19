@@ -150,16 +150,38 @@ public struct HiyCard: Identifiable, Equatable, Sendable {
     }
 }
 
+/// An ask in a thread (D-077): "You asked Tobi", "Tobi asked you", and where it stands.
+public struct AskCard: Identifiable, Equatable, Sendable {
+    public let ask: Ask
+    /// The other side's name as the thread shows it.
+    public let counterpart: String
+    /// Cancelling or declining is in progress.
+    public var isWorking = false
+    /// What went wrong the last time the person tried to cancel or decline it.
+    public var failure: String?
+
+    public var id: String { "ask-\(ask.id)" }
+
+    public init(ask: Ask, counterpart: String, isWorking: Bool = false, failure: String? = nil) {
+        self.ask = ask
+        self.counterpart = counterpart
+        self.isWorking = isWorking
+        self.failure = failure
+    }
+}
+
 public enum ThreadItem: Identifiable, Equatable, Sendable {
     case day(id: String, label: String)
     case text(id: String, fromThem: Bool, text: String)
     case voice(id: String, fromThem: Bool, seconds: Int)
     case hiy(HiyCard)
+    case ask(AskCard)
 
     public var id: String {
         switch self {
         case .day(let id, _), .text(let id, _, _), .voice(let id, _, _): return id
         case .hiy(let card): return card.id
+        case .ask(let card): return card.id
         }
     }
 }

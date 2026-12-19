@@ -102,7 +102,7 @@ public struct RelaySendService: SendService {
 
     private func sendPlainHiy(_ hiy: OutgoingHiy, to: StellarAddress, idempotencyKey: String) async throws -> SendReceipt {
         let intent = try TransferIntent(from: hiy.from, to: to, amount: hiy.amount)
-        let prepared = try await relay.prepareHiy(intent: intent, reason: hiy.reason, idempotencyKey: idempotencyKey)
+        let prepared = try await relay.prepareHiy(intent: intent, reason: hiy.reason, askID: hiy.askID, idempotencyKey: idempotencyKey)
         let expiry = try AuthEntrySigner.expirationLedger(latestLedger: prepared.latestLedger)
         let signed = try await signer.sign(authEntryXDR: prepared.authEntryXDR, intent: intent, signatureExpirationLedger: expiry)
         let submitted = try await relay.submitHiy(preparedID: prepared.preparedID, signed: signed)

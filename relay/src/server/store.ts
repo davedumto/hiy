@@ -98,7 +98,7 @@ export interface SponsoredRecord {
 /** Rejected submits one prepared transfer survives (D-028). */
 export const MAX_STRIKES = 3;
 
-const SCHEMA_VERSION = 6;
+const SCHEMA_VERSION = 7;
 
 // legacy-names:begin (older relays' databases; these statements keep the retired names on purpose)
 /** The prepared-transfers table. A function of the name so the v1 -> v2 migration can build the new table beside the old one. */
@@ -270,6 +270,33 @@ UPDATE sponsored_txs SET kind = 'accept' WHERE kind = 'claim';
  * v5 -> v6 (D-064): tags, the nonces of signed requests, and testnet faucet grants. Only new tables, so every old row is
  * untouched. A tag is stored lower case; one address has at most one tag; a tag given up is locked for 30 days.
  */
+const MIGRATE_V6_TO_V7 = `
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash  TEXT PRIMARY KEY,
+  address     TEXT NOT NULL,
+  created_at  INTEGER NOT NULL,
+  expires_at  INTEGER NOT NULL,
+  revoked_at  INTEGER
+);
+CREATE INDEX IF NOT EXISTS sessions_address ON sessions (address);
+CREATE TABLE IF NOT EXISTS asks (
+  id               TEXT PRIMARY KEY,
+  idempotency_key  TEXT NOT NULL,
+  asker            TEXT NOT NULL,
+  payer            TEXT NOT NULL,
+  amount           TEXT NOT NULL,
+  reason           TEXT NOT NULL,
+  state            TEXT NOT NULL,
+  created_at       INTEGER NOT NULL,
+  updated_at       INTEGER NOT NULL,
+  paid_prepared_id TEXT,
+  paid_tx_hash     TEXT,
+  UNIQUE (asker, idempotency_key)
+);
+CREATE INDEX IF NOT EXISTS asks_asker ON asks (asker, updated_at);
+CREATE INDEX IF NOT EXISTS asks_payer ON asks (payer, updated_at);
+`;
+
 const MIGRATE_V5_TO_V6 = `
 CREATE TABLE IF NOT EXISTS tags (
   tag          TEXT PRIMARY KEY,
@@ -318,6 +345,44 @@ interface HiyRow {
   tx_hash: string | null; failure_json: string | null; strikes: number; kind: string; params_json: string | null; created_at: number; updated_at: number;
 }
 
+export type AskState = "open" | "paid" | "declined" | "cancelled";
+
+export interface AskRecord {
+  id: string;
+  idempotencyKey: string;
+  /** The wallet that asked, and is paid. */
+  asker: string;
+  /** The wallet that was asked, and pays. */
+  payer: string;
+  amount: bigint;
+  reason: string;
+  state: AskState;
+  createdAt: number;
+  updatedAt: number;
+  paidPreparedId: string | null;
+  paidTxHash: string | null;
+}
+
+interface AskRow {
+  id: string; idempotency_key: string; asker: string; payer: string; amount: string; reason: string; state: string;
+  created_at: number; updated_at: number; paid_prepared_id: string | null; paid_tx_hash: string | null;
+}
+
+const toAsk = (r: AskRow): AskRecord => ({
+  id: r.id, idempotencyKey: r.idempotency_key, asker: r.asker, payer: r.payer, amount: BigInt(r.amount), reason: r.reason, state: r.state as AskState,
+  createdAt: r.created_at, updatedAt: r.updated_at, paidPreparedId: r.paid_prepared_id, paidTxHash: r.paid_tx_hash,
+});
+
+export interface SessionRecord {
+  tokenHash: string;
+  address: string;
+  createdAt: number;
+  expiresAt: number;
+  revokedAt: number | null;
+}
+
+interface SessionRow { token_hash: string; address: string; created_at: number; expires_at: number; revoked_at: number | null }
+
 export class Store {
   private readonly db: Database.Database;
 
@@ -342,6 +407,7 @@ export class Store {
       if (from < 4) this.db.exec(MIGRATE_V3_TO_V4);
       if (from < 5) this.db.exec(MIGRATE_V4_TO_V5);
       if (from < 6) this.db.exec(MIGRATE_V5_TO_V6);
+      if (from < 7) this.db.exec(MIGRATE_V6_TO_V7);
       this.db.pragma(`user_version = ${SCHEMA_VERSION}`);
     })();
   }
@@ -632,6 +698,84 @@ export class Store {
 
   countFaucetGrantsSince(since: number): number {
     return (this.db.prepare("SELECT COUNT(*) AS n FROM faucet_grants WHERE created_at >= ?").get(since) as { n: number }).n;
+  }
+
+  // sessions ------------------------------------------------------------------------
+
+  insertSession(tokenHash: string, address: string, now: number, expiresAt: number): void {
+    this.db.prepare("INSERT INTO sessions (token_hash, address, created_at, expires_at, revoked_at) VALUES (?, ?, ?, ?, NULL)").run(tokenHash, address, now, expiresAt);
+  }
+
+  /** The session for a token hash, or undefined. Expiry and revocation are the caller's to check. */
+  getSession(tokenHash: string): SessionRecord | undefined {
+    const r = this.db.prepare("SELECT * FROM sessions WHERE token_hash = ?").get(tokenHash) as SessionRow | undefined;
+    return r && { tokenHash: r.token_hash, address: r.address, createdAt: r.created_at, expiresAt: r.expires_at, revokedAt: r.revoked_at };
+  }
+
+  revokeSession(tokenHash: string, now: number): boolean {
+    return this.db.prepare("UPDATE sessions SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL").run(now, tokenHash).changes === 1;
+  }
+
+  /** Every live session of a wallet, for "sign out everywhere". */
+  revokeSessionsOf(address: string, now: number): number {
+    return this.db.prepare("UPDATE sessions SET revoked_at = ? WHERE address = ? AND revoked_at IS NULL").run(now, address).changes;
+  }
+
+  countLiveSessions(address: string, now: number): number {
+    return (this.db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE address = ? AND revoked_at IS NULL AND expires_at > ?").get(address, now) as { n: number }).n;
+  }
+
+  // asks ----------------------------------------------------------------------------
+
+  insertAsk(a: AskRecord): void {
+    this.db.prepare(
+      `INSERT INTO asks (id, idempotency_key, asker, payer, amount, reason, state, created_at, updated_at, paid_prepared_id, paid_tx_hash)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL)`,
+    ).run(a.id, a.idempotencyKey, a.asker, a.payer, a.amount.toString(), a.reason, a.state, a.createdAt, a.updatedAt);
+  }
+
+  getAsk(id: string): AskRecord | undefined {
+    const r = this.db.prepare("SELECT * FROM asks WHERE id = ?").get(id) as AskRow | undefined;
+    return r && toAsk(r);
+  }
+
+  getAskByKey(asker: string, idempotencyKey: string): AskRecord | undefined {
+    const r = this.db.prepare("SELECT * FROM asks WHERE asker = ? AND idempotency_key = ?").get(asker, idempotencyKey) as AskRow | undefined;
+    return r && toAsk(r);
+  }
+
+  /** The asks `account` made or was asked, changed at or after `since` (seconds), oldest change first. */
+  listAsks(account: string, since: number, limit: number): AskRecord[] {
+    const rows = this.db
+      .prepare("SELECT * FROM asks WHERE (asker = ? OR payer = ?) AND updated_at >= ? ORDER BY updated_at ASC, id ASC LIMIT ?")
+      .all(account, account, since, limit) as AskRow[];
+    return rows.map(toAsk);
+  }
+
+  countOpenAsks(asker: string): number {
+    return (this.db.prepare("SELECT COUNT(*) AS n FROM asks WHERE asker = ? AND state = 'open'").get(asker) as { n: number }).n;
+  }
+
+  /** Moves an ask from one of `from` to `to`. Returns false when it was not in one of those states (so a repeat does nothing). */
+  setAskState(id: string, from: readonly AskState[], to: AskState, now: number): boolean {
+    const marks = from.map(() => "?").join(",");
+    return this.db.prepare(`UPDATE asks SET state = ?, updated_at = ? WHERE id = ? AND state IN (${marks})`).run(to, now, id, ...from).changes === 1;
+  }
+
+  /** The ask was paid by a verified hiy. A paid ask stays paid: a second call changes nothing. */
+  markAskPaid(id: string, preparedId: string, txHash: string, now: number): boolean {
+    return this.db.prepare("UPDATE asks SET state = 'paid', updated_at = ?, paid_prepared_id = ?, paid_tx_hash = ? WHERE id = ? AND state != 'paid'").run(now, preparedId, txHash, id).changes === 1;
+  }
+
+  /** True when a hiy other than `exceptPreparedId` that pays this ask is on its way or has landed. */
+  askHasOtherHiy(askId: string, exceptPreparedId: string): boolean {
+    const r = this.db
+      .prepare(
+        `SELECT 1 AS found FROM prepared_hiys
+         WHERE kind = 'hiy' AND state IN ('pending','success') AND prepared_id != ? AND json_extract(params_json, '$.askId') = ? LIMIT 1`,
+      )
+      .get(exceptPreparedId, askId);
+    return r !== undefined;
   }
 
   listSponsored(limit: number): SponsoredRecord[] {

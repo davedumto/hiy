@@ -96,6 +96,13 @@ enum MacEnvironment {
                     makeSigner: { try await authSigner(descriptor) })
             },
             hiyNotes: FileHiyNotes(url: directory.appendingPathComponent("hiy-notes.json")),
+            makeAsks: { descriptor in
+                RelayAsks(relay: relay, sessions: SessionKeeper(relay: relay, makeSigner: {
+                    RequestSigner(
+                        address: descriptor.cAddress, credentialID: descriptor.credentialID, publicKey65: descriptor.publicKey65,
+                        passkey: LoggingPasskeySigner(wrapped: try await passkey(descriptor)))
+                }))
+            },
             makeDirectory: { descriptor in
                 RelayDirectory(relay: relay, address: descriptor.cAddress, makeSigner: {
                     RequestSigner(

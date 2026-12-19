@@ -23,7 +23,6 @@ struct ConversationHeader: View {
                     .font(Theme.font(Theme.Size.screenTitle, Theme.Weight.headline)).foregroundStyle(Theme.Text.primary).lineLimit(1)
                 Text(subtitle).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary).lineLimit(1)
             }
-            .layoutPriority(1)
             Spacer(minLength: 4)
             ThreadActionButton(title: Copy.text("home.actions.hiy"), isPrimary: true) { startHiy() }
             if model.asksEnabled {
@@ -66,7 +65,7 @@ struct ThreadActionButton: View {
         Button(action: action) {
             Text(title).font(Theme.font(Theme.Size.body + 1, Theme.Weight.button))
                 .foregroundStyle(isPrimary ? Theme.Action.primaryButtonText : Theme.Text.primary)
-                .padding(.horizontal, 16).frame(height: 34)
+                .padding(.horizontal, 14).frame(height: 34).fixedSize()
                 .background(isPrimary ? Theme.Action.primaryButtonBackground : Theme.Surface.fill3, in: Capsule())
         }
         .buttonStyle(.plain)
@@ -154,6 +153,8 @@ struct ThreadItemView: View {
             }
         case .hiy(let card):
             HiyCardView(card: card, model: model)
+        case .ask(let card):
+            AskCardView(card: card, model: model)
         }
     }
 }
@@ -274,6 +275,69 @@ struct HiyCardView: View {
         HStack(spacing: 10) {
             PrimaryButton(title: Copy.text("common.accept")) { model.acceptIncoming(id: card.id) }
             SecondaryButton(title: Copy.text("common.decline")) { model.declineIncoming(id: card.id) }
+        }
+    }
+}
+
+/// "You asked Tobi" / "Tobi asked you", with the amount first like a hiy, and what can be done with it (D-077).
+/// An ask is softer than a hiy: it has no wave and no chime, and it is drawn with the plain card fill.
+struct AskCardView: View {
+    let card: AskCard
+    let model: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(card.ask.amount.dollarsDisplay)
+                .font(Theme.font(Theme.Size.amountCard, Theme.Weight.headline)).foregroundStyle(Theme.Text.primary)
+            Text(deck).font(Theme.font(Theme.Size.body + 3, Theme.Weight.headline)).foregroundStyle(Theme.Text.primary)
+            if !card.ask.reason.isEmpty {
+                Text(card.ask.reason).font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.primary)
+            }
+            HStack(alignment: .center, spacing: 8) {
+                footer
+                Spacer(minLength: 8)
+                Text(card.ask.createdAt, format: .dateTime.hour().minute()).font(Theme.font(Theme.Size.small)).foregroundStyle(Theme.Text.timeLabel)
+            }.padding(.top, 8)
+            if let failure = card.failure {
+                Text(failure).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Action.destructiveText)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).padding(20)
+        .background(Theme.Surface.fill2, in: RoundedRectangle(cornerRadius: Theme.Radius.hiyCard))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.hiyCard).stroke(Theme.Surface.divider, lineWidth: 1))
+        .accessibilityElement(children: .combine)
+    }
+
+    private var deck: String {
+        Copy.text(card.ask.role == .asker ? "ask.card.mine" : "ask.card.theirs", ["name": card.counterpart])
+    }
+
+    @ViewBuilder
+    private var footer: some View {
+        let mine = card.ask.role == .asker
+        switch card.ask.state {
+        case .open:
+            if card.isWorking {
+                ProgressView().controlSize(.small).colorScheme(.dark)
+            } else if mine {
+                HStack(spacing: 10) {
+                    StatusChip(text: Copy.text("ask.status.open", ["name": card.counterpart]))
+                    Button { model.cancelAsk(id: card.ask.id) } label: {
+                        Text(Copy.text("ask.action.cancel")).font(Theme.font(Theme.Size.body, Theme.Weight.button)).foregroundStyle(Theme.Text.secondary)
+                    }.buttonStyle(.plain)
+                }
+            } else {
+                HStack(spacing: 10) {
+                    PrimaryButton(title: Copy.text("ask.action.pay", ["amount": card.ask.amount.dollarsDisplay])) { model.payAsk(id: card.ask.id) }
+                    SecondaryButton(title: Copy.text("common.decline")) { model.declineAsk(id: card.ask.id) }
+                }
+            }
+        case .paid:
+            StatusChip(text: Copy.text("ask.status.paid"))
+        case .declined:
+            StatusChip(text: mine ? Copy.text("ask.status.declinedMine", ["name": card.counterpart]) : Copy.text("ask.status.declinedTheirs"))
+        case .cancelled:
+            StatusChip(text: mine ? Copy.text("ask.status.cancelledMine") : Copy.text("ask.status.cancelledTheirs", ["name": card.counterpart]))
         }
     }
 }

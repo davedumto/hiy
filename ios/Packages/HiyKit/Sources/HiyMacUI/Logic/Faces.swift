@@ -54,6 +54,6 @@ public struct FileFaces: FacesStore {
     public func save(_ faces: [Face]) {
         guard let data = try? JSONEncoder().encode(faces) else { return }
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? data.write(to: url, options: [.atomic, .completeFileProtection])
+        try? data.write(to: url, options: .atomic)
     }
 }

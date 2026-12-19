@@ -209,7 +209,8 @@ private struct AmountSheet: View {
         switch flow.problemBeforeReview {
         case .notEnoughMoney: return Copy.text("hiy.send.amount.insufficient")
         case .sendingToYourself: return Copy.text("hiy.send.amount.self")
-        case .noAddress, .cannotAsk: return Copy.text("hiy.send.amount.cannotReceive")
+        case .noAddress: return Copy.text("hiy.send.amount.cannotReceive")
+        case .cannotAsk: return Copy.text("hiy.send.amount.cannotAsk")
         default: return nil
         }
     }

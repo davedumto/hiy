@@ -92,6 +92,8 @@ struct NavBar: View {
     let title: String
     var leading = Copy.text("common.back")
     var showsChevron = true
+    /// Something on the right of the bar (a menu), if the screen has one.
+    var trailing: AnyView?
     let onLeading: () -> Void
 
     var body: some View {
@@ -116,6 +118,7 @@ struct NavBar: View {
                 }
                 .buttonStyle(.plain)
                 Spacer()
+                if let trailing { trailing }
             }
         }
         .padding(.horizontal, 16)

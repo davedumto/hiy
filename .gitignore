@@ -23,3 +23,6 @@ xcuserdata/
 .swiftpm/
 *.log
 .claude/
+
+# Soroban test snapshots (regenerated on every test run)
+test_snapshots/

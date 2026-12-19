@@ -1,9 +1,14 @@
 [workspace]
-members = ["escrow"]
+members = ["escrow", "smart-account", "webauthn-verifier", "account-factory"]
 resolver = "2"
 
 [workspace.dependencies]
-soroban-sdk = "30.1.0"
+# OpenZeppelin stellar-contracts v0.8.0 targets soroban-sdk 28 (see docs/DECISIONS.md D-008, D-009).
+soroban-sdk = "28.0.0"
+stellar-accounts = "0.8.0"
+stellar-contract-utils = "0.8.0"
+p256 = "0.13.2"
+hex-literal = "1.0.0"
 
 [profile.release]
 opt-level = "z"

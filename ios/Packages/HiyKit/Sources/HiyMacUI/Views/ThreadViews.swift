@@ -183,14 +183,38 @@ struct PaymentCardView: View {
                 }.buttonStyle(.plain)
             }
         case .incoming:
-            HStack(spacing: 10) {
-                PrimaryButton(title: "Accept") { model.acceptIncoming(id: card.id) }
-                SecondaryButton(title: "Decline") { model.declineIncoming(id: card.id) }
+            incomingButtons
+        case .incomingFailed(let message):
+            VStack(alignment: .leading, spacing: 8) {
+                Text(message).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Action.destructiveText)
+                incomingButtons
             }
+        case .working(let text):
+            HStack(spacing: 8) { ProgressView().controlSize(.small).colorScheme(.dark); Text(text).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary) }
         case .accepted:
-            Text("Accepted (sample)").font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
+            Text(card.isSample ? "Accepted (sample)" : "Accepted").font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
         case .declined:
-            Text("Declined").font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
+            Text(card.direction == .sent ? "Declined. \(card.amount.dollarsDisplay) is back with you" : "Declined")
+                .font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
+        case .waiting(let expiresAt):
+            // The countdown follows the clock without the model having to tick.
+            TimelineView(.periodic(from: .now, by: 30)) { context in
+                Text("Waiting for \(card.counterpart). Refunds in \(Countdown.refundsIn(expiresAt, now: context.date))")
+                    .font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
+            }
+        case .refunding:
+            Text("Not claimed. Refunding \(card.amount.dollarsDisplay)").font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
+        case .notClaimed:
+            Text("Not claimed. \(card.amount.dollarsDisplay) is back with you").font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
+        case .expired:
+            Text("Not accepted in time. \(card.counterpart) got it back").font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
+        }
+    }
+
+    private var incomingButtons: some View {
+        HStack(spacing: 10) {
+            PrimaryButton(title: "Accept") { model.acceptIncoming(id: card.id) }
+            SecondaryButton(title: "Decline") { model.declineIncoming(id: card.id) }
         }
     }
 }

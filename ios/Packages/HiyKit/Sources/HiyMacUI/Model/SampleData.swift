@@ -18,8 +18,11 @@ public enum SampleData {
         try! StellarAddress(kind: .contract, payload: Data(SHA256.hash(data: Data("hiy-sample-person:\(id)".utf8))))
     }
 
-    public static let tobi = Person(id: "tobi", name: "Tobi", tintKey: "Tobi", address: address(for: "tobi"))
-    public static let ama = Person(id: "ama", name: "Ama", tintKey: "Ama", address: address(for: "ama"))
+    /// Tobi and Ama stand for people who are not on Hiy yet: a payment to them is locked in the escrow for 24 hours and
+    /// refunded if nobody claims it (D-040), so sending to a sample person never loses money. The phone numbers are
+    /// invented. Rin keeps an address nobody holds a key for and is paid with a plain transfer.
+    public static let tobi = Person(id: "tobi", name: "Tobi", tintKey: "Tobi", address: address(for: "tobi"), phone: "+2348012340001")
+    public static let ama = Person(id: "ama", name: "Ama", tintKey: "Ama", address: address(for: "ama"), phone: "+2348012340002")
     public static let rin = Person(id: "rin", name: "Rin", tintKey: "Bank", address: address(for: "rin"))
 
     public static let people = [tobi, ama, rin]

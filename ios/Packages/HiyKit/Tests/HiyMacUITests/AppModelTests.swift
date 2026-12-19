@@ -15,7 +15,7 @@ private actor ScriptedSend: SendService {
     private var results: [Result<SendReceipt, SendFailure>]
     private(set) var keys: [String] = []
     init(_ results: [Result<SendReceipt, SendFailure>]) { self.results = results }
-    func send(intent: TransferIntent, idempotencyKey: String) async throws(SendFailure) -> SendReceipt {
+    func send(_ payment: OutgoingPayment, idempotencyKey: String) async throws(SendFailure) -> SendReceipt {
         keys.append(idempotencyKey)
         let next = results.isEmpty ? .success(SendReceipt(txHash: String(repeating: "c", count: 64), confirmed: true)) : results.removeFirst()
         return try next.get()

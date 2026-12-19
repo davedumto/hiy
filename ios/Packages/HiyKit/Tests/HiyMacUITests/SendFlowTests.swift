@@ -7,7 +7,7 @@ import XCTest
 private actor FakeSend: SendService {
     enum Mode { case succeed, fail(SendFailure), hang }
     private var mode: Mode
-    private(set) var calls: [(intent: TransferIntent, key: String)] = []
+    private(set) var calls: [(payment: OutgoingPayment, key: String)] = []
     private var gate: CheckedContinuation<Void, Never>?
     private var released = false
 
@@ -16,8 +16,8 @@ private actor FakeSend: SendService {
     func set(_ mode: Mode) { self.mode = mode }
     func release() { released = true; gate?.resume(); gate = nil }
 
-    func send(intent: TransferIntent, idempotencyKey: String) async throws(SendFailure) -> SendReceipt {
-        calls.append((intent, idempotencyKey))
+    func send(_ payment: OutgoingPayment, idempotencyKey: String) async throws(SendFailure) -> SendReceipt {
+        calls.append((payment, idempotencyKey))
         switch mode {
         case .succeed: return SendReceipt(txHash: String(repeating: "a", count: 64), confirmed: true)
         case .fail(let failure): throw failure
@@ -61,9 +61,9 @@ final class SendFlowTests: XCTestCase {
         XCTAssertEqual(statuses, [.sending, .sent])
         let calls = await service.calls
         XCTAssertEqual(calls.count, 1)
-        XCTAssertEqual(calls[0].intent.amount.baseUnits, 120_000_000)
-        XCTAssertEqual(calls[0].intent.to, address("tobi"))
-        XCTAssertEqual(calls[0].intent.from, address("me"))
+        XCTAssertEqual(calls[0].payment.amount.baseUnits, 120_000_000)
+        XCTAssertEqual(calls[0].payment.route, .address(address("tobi")))
+        XCTAssertEqual(calls[0].payment.from, address("me"))
     }
 
     func testNoAmountCannotAdvance() {

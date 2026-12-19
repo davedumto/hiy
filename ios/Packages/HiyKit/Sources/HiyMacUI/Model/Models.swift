@@ -1,5 +1,6 @@
 import Foundation
 import HiyCore
+import HiyStellar
 
 /// Someone the user can pay. In this build every person is local sample data (D-034): the name and the
 /// tint come from the design, and the address is a testnet-only contract address nobody holds a key for.
@@ -9,14 +10,50 @@ public struct Person: Identifiable, Hashable, Sendable {
     /// A key of `avatarTints` in the design tokens.
     public let tintKey: String
     public let address: StellarAddress?
+    /// E.164. How a person who is not on Hiy yet is reached: the money waits in the escrow for them (D-039).
+    public let phone: String?
+    /// True when `address` is a Hiy account that can accept or decline with its own passkey.
+    public let isOnHiy: Bool
 
     public var initial: String { name.first.map { String($0).uppercased() } ?? "?" }
 
-    public init(id: String, name: String, tintKey: String, address: StellarAddress?) {
+    public init(id: String, name: String, tintKey: String, address: StellarAddress?, phone: String? = nil, isOnHiy: Bool = false) {
         self.id = id
         self.name = name
         self.tintKey = tintKey
         self.address = address
+        self.phone = phone
+        self.isOnHiy = isOnHiy
+    }
+
+    /// Someone only known by an account address, such as the sender of an incoming payment.
+    public static func known(address: StellarAddress) -> Person {
+        let text = address.string
+        let short = text.count > 12 ? "\(text.prefix(5))…\(text.suffix(4))" : text
+        return Person(id: text, name: short, tintKey: "Cash", address: address, isOnHiy: address.kind == .contract)
+    }
+
+    /// How a payment to this person goes out, or nil when there is nothing to send to.
+    public var route: PaymentRoute? {
+        if isOnHiy, let address, address.kind == .contract { return .hiyAccount(address) }
+        if let phone { return .phone(phone) }
+        if let address { return .address(address) }
+        return nil
+    }
+}
+
+/// Where a payment goes and how (D-041).
+public enum PaymentRoute: Equatable, Hashable, Sendable {
+    /// A Hiy account: the money is locked in the escrow for 24 hours and the person accepts or declines with their passkey.
+    case hiyAccount(StellarAddress)
+    /// Not on Hiy yet: locked for 24 hours, claimed with a code sent to this phone number.
+    case phone(String)
+    /// A pasted address: a plain USDC transfer, no accept step (open point in D-041).
+    case address(StellarAddress)
+
+    public var usesEscrow: Bool {
+        if case .address = self { return false }
+        return true
     }
 }
 
@@ -50,11 +87,26 @@ public struct PaymentCard: Identifiable, Equatable, Sendable {
         case failed(String)
         /// An incoming request or payment waiting for the user to accept or decline.
         case incoming
+        /// An incoming payment whose accept or decline did not go through; both buttons are offered again.
+        case incomingFailed(String)
+        /// Accept or decline in progress. The text is "Accepting" or "Declining".
+        case working(String)
         case accepted
+        /// Declined, by this person or by the recipient. The money is back with the sender.
         case declined
+        /// A payment locked in the escrow, waiting for the other person. Refunded automatically at `expiresAt`.
+        case waiting(expiresAt: Date)
+        /// The 24 hours are over and the refund is on its way.
+        case refunding
+        /// The 24 hours passed and the money is back with the sender.
+        case notClaimed
+        /// An incoming payment that was not accepted in time; the sender got it back.
+        case expired
     }
 
     public let id: String
+    /// The escrow drop behind this card, when there is one.
+    public let dropID: DropID?
     public let direction: Direction
     public let counterpart: String
     public let amount: USDCAmount
@@ -63,8 +115,15 @@ public struct PaymentCard: Identifiable, Equatable, Sendable {
     /// True when the card is part of the labelled local sample data and not a transfer on the network.
     public let isSample: Bool
 
-    public init(id: String, direction: Direction, counterpart: String, amount: USDCAmount, reason: String, status: Status, isSample: Bool) {
+    /// The card id of an escrow payment: the same in the sender's thread, the recipient's thread and the relay's list.
+    public static func id(for dropID: DropID) -> String { "drop-\(dropID.hex)" }
+
+    public init(
+        id: String, direction: Direction, counterpart: String, amount: USDCAmount, reason: String, status: Status, isSample: Bool,
+        dropID: DropID? = nil
+    ) {
         self.id = id
+        self.dropID = dropID
         self.direction = direction
         self.counterpart = counterpart
         self.amount = amount

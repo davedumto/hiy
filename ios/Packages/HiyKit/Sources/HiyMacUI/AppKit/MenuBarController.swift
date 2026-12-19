@@ -193,7 +193,7 @@ public final class MenuBarController: NSObject, NSWindowDelegate {
         menu.addItem(item("Search…", #selector(search)))
         let more = NSMenuItem(title: "More channels", action: nil, keyEquivalent: "")
         let sub = NSMenu()
-        for channel in SampleData.channels {
+        for channel in SampleData.channels + model.paymentChannels {
             let entry = NSMenuItem(title: channel.title, action: #selector(openChannel(_:)), keyEquivalent: "")
             entry.representedObject = channel.id
             entry.target = self
@@ -229,8 +229,8 @@ public final class MenuBarController: NSObject, NSWindowDelegate {
     @objc private func quit() { NSApp.terminate(nil) }
 
     @objc private func openChannel(_ sender: NSMenuItem) {
-        guard let id = sender.representedObject as? String, let channel = SampleData.channels.first(where: { $0.id == id }) else { return }
-        model.sampleDataOn = true
+        guard let id = sender.representedObject as? String, let channel = (SampleData.channels + model.paymentChannels).first(where: { $0.id == id }) else { return }
+        if SampleData.channels.contains(where: { $0.id == id }) { model.sampleDataOn = true }
         model.select(channel)
         showPopover()
     }

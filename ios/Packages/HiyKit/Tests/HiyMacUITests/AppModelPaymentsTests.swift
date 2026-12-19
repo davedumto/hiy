@@ -11,7 +11,7 @@ private final class FakePayments: PaymentsRepository, @unchecked Sendable {
     private var list: [Payment] = []
     private var listFails = false
     private var settleResults: [SendFailure?] = []
-    private(set) var settleCalls: [(op: SettleOp, dropID: DropID)] = []
+    private(set) var settleCalls: [(op: SettleOp, claimID: ClaimID)] = []
     private(set) var listCalls = 0
     var settleDelay: Duration?
 
@@ -26,16 +26,16 @@ private final class FakePayments: PaymentsRepository, @unchecked Sendable {
         return payments
     }
 
-    func settle(_ op: SettleOp, dropID: DropID, as account: StellarAddress) async throws(SendFailure) {
+    func settle(_ op: SettleOp, claimID: ClaimID, as account: StellarAddress) async throws(SendFailure) {
         let next: SendFailure? = lock.withLock {
-            settleCalls.append((op, dropID))
+            settleCalls.append((op, claimID))
             return settleResults.isEmpty ? nil : settleResults.removeFirst()
         }
         if let settleDelay { try? await Task.sleep(for: settleDelay) }
         if let next { throw next }
     }
 
-    func settleWithPhone(_ op: SettleOp, dropID: DropID, phone: String, code: String, as account: StellarAddress) async throws(SendFailure) {}
+    func settleWithPhone(_ op: SettleOp, claimID: ClaimID, phone: String, code: String, as account: StellarAddress) async throws(SendFailure) {}
 }
 
 private actor FakeSender: SendService {
@@ -88,17 +88,17 @@ final class AppModelPaymentsTests: XCTestCase {
     }
 
     private func payment(
-        _ direction: Payment.Direction = .received, from counterpart: StellarAddress? = nil, state: DropState = .open, amount: String = "12",
-        id: DropID = .random(), reason: String = "Taxi from the airport", created: Date? = nil
+        _ direction: Payment.Direction = .received, from counterpart: StellarAddress? = nil, state: ClaimState = .open, amount: String = "12",
+        id: ClaimID = .random(), reason: String = "Taxi from the airport", created: Date? = nil
     ) -> Payment {
         let created = created ?? t0
         return Payment(
-            dropID: id, direction: direction, counterpart: counterpart ?? (direction == .received ? stranger : nil), amount: try! USDCAmount(parsing: amount),
+            claimID: id, direction: direction, counterpart: counterpart ?? (direction == .received ? stranger : nil), amount: try! USDCAmount(parsing: amount),
             reason: reason, createdAt: created, expiresAt: created.addingTimeInterval(86_400), state: state)
     }
 
-    private func cards(_ model: AppModel, in channel: String) -> [PaymentCard] {
-        (model.threads[channel] ?? []).compactMap { if case .payment(let c) = $0 { c } else { nil } }
+    private func cards(_ model: AppModel, in conversation: String) -> [PaymentCard] {
+        (model.threads[conversation] ?? []).compactMap { if case .payment(let c) = $0 { c } else { nil } }
     }
 
     private func pay(_ model: AppModel, to person: Person, amount: String = "12") async {
@@ -111,40 +111,40 @@ final class AppModelPaymentsTests: XCTestCase {
 
     // MARK: Incoming
 
-    func testAnIncomingPaymentFromSomeoneNewGetsItsOwnChannelAndAnAcceptDeclineCard() async throws {
+    func testAnIncomingPaymentFromSomeoneNewGetsItsOwnConversationAndAnAcceptDeclineCard() async throws {
         let r = try await rig()
-        XCTAssertFalse(r.model.showsChannels, "nothing to show yet")
+        XCTAssertFalse(r.model.showsConversations, "nothing to show yet")
         let incoming = payment()
         r.payments.set([incoming])
         r.model.refreshPayments(); await r.model.waitForPayments()
 
-        XCTAssertTrue(r.model.showsChannels, "a real payment replaces the empty home even with sample data off")
+        XCTAssertTrue(r.model.showsConversations, "a real payment replaces the empty home even with sample data off")
         XCTAssertFalse(r.model.sampleDataOn)
-        let channel = try XCTUnwrap(r.model.paymentChannels.first)
-        XCTAssertEqual(channel.id, stranger.string)
-        let card = try XCTUnwrap(cards(r.model, in: channel.id).first)
+        let conversation = try XCTUnwrap(r.model.paymentConversations.first)
+        XCTAssertEqual(conversation.id, stranger.string)
+        let card = try XCTUnwrap(cards(r.model, in: conversation.id).first)
         XCTAssertEqual(card.status, .incoming)
         XCTAssertEqual(card.direction, .received)
         XCTAssertEqual(card.amount.dollarsDisplay, "$12.00")
         XCTAssertEqual(card.reason, "Taxi from the airport")
-        XCTAssertEqual(card.dropID, incoming.dropID)
-        XCTAssertEqual(card.id, PaymentCard.id(for: incoming.dropID))
+        XCTAssertEqual(card.claimID, incoming.claimID)
+        XCTAssertEqual(card.id, PaymentCard.id(for: incoming.claimID))
         XCTAssertFalse(card.isSample)
     }
 
     func testListingTwiceUpdatesTheCardInsteadOfAddingAnother() async throws {
         let r = try await rig()
-        let id = DropID.random()
+        let id = ClaimID.random()
         r.payments.set([payment(id: id)])
         r.model.refreshPayments(); await r.model.waitForPayments()
         r.model.refreshPayments(); await r.model.waitForPayments()
         XCTAssertEqual(cards(r.model, in: stranger.string).count, 1)
-        XCTAssertEqual(r.model.paymentChannels.count, 1)
+        XCTAssertEqual(r.model.paymentConversations.count, 1)
     }
 
     func testAcceptReleasesThePaymentToTheRecipientAndRefreshesTheBalance() async throws {
         let r = try await rig(balance: "5")
-        let id = DropID.random()
+        let id = ClaimID.random()
         r.payments.set([payment(id: id)])
         r.model.refreshPayments(); await r.model.waitForPayments()
         r.balance.withLock { $0 = .success(try! USDCAmount(parsing: "17")) }
@@ -156,7 +156,7 @@ final class AppModelPaymentsTests: XCTestCase {
         r.model.refreshPayments(); await r.model.waitForPayments()
 
         XCTAssertEqual(r.payments.settleCalls.map(\.op), [.accept])
-        XCTAssertEqual(r.payments.settleCalls.first?.dropID, id)
+        XCTAssertEqual(r.payments.settleCalls.first?.claimID, id)
         XCTAssertEqual(cards(r.model, in: stranger.string).first?.status, .accepted)
         XCTAssertEqual(r.model.displayedBalance?.dollarsDisplay, "$17.00")
         XCTAssertEqual(r.model.walletHistory.first?.title, "From CCCCC…CCCC".replacingOccurrences(of: "CCCCC…CCCC", with: Person.known(address: stranger).name))
@@ -165,7 +165,7 @@ final class AppModelPaymentsTests: XCTestCase {
 
     func testDeclineReturnsThePaymentToTheSender() async throws {
         let r = try await rig()
-        let id = DropID.random()
+        let id = ClaimID.random()
         r.payments.set([payment(id: id)])
         r.model.refreshPayments(); await r.model.waitForPayments()
         r.model.declineIncoming(id: PaymentCard.id(for: id))
@@ -178,7 +178,7 @@ final class AppModelPaymentsTests: XCTestCase {
     func testASecondTapWhileSettlingDoesNothing() async throws {
         let r = try await rig()
         r.payments.settleDelay = .milliseconds(50)
-        let id = DropID.random()
+        let id = ClaimID.random()
         r.payments.set([payment(id: id)])
         r.model.refreshPayments(); await r.model.waitForPayments()
         r.model.acceptIncoming(id: PaymentCard.id(for: id))
@@ -190,7 +190,7 @@ final class AppModelPaymentsTests: XCTestCase {
 
     func testAFailedAcceptShowsTheReasonKeepsBothButtonsAndCanBeRetried() async throws {
         let r = try await rig()
-        let id = DropID.random()
+        let id = ClaimID.random()
         r.payments.set([payment(id: id)])
         r.payments.script([SendFailure(reason: .offline, message: "You're offline. Try to accept again when you're back."), nil])
         r.model.refreshPayments(); await r.model.waitForPayments()
@@ -207,7 +207,7 @@ final class AppModelPaymentsTests: XCTestCase {
     func testAListingWhileAnAcceptIsInFlightDoesNotFlipTheCardBack() async throws {
         let r = try await rig()
         r.payments.settleDelay = .milliseconds(80)
-        let id = DropID.random()
+        let id = ClaimID.random()
         r.payments.set([payment(id: id)])
         r.model.refreshPayments(); await r.model.waitForPayments()
         r.model.acceptIncoming(id: PaymentCard.id(for: id))
@@ -243,8 +243,8 @@ final class AppModelPaymentsTests: XCTestCase {
         XCTAssertEqual(sent[0].route, .phone("+2348012340001"), "Tobi is not on Hiy: the payment waits in the escrow for his phone")
         let card = try XCTUnwrap(cards(r.model, in: "tobi").first)
         XCTAssertEqual(card.status, .waiting(expiresAt: expires))
-        XCTAssertEqual(card.id, PaymentCard.id(for: sent[0].dropID), "the card is the drop's card")
-        XCTAssertEqual(card.dropID, sent[0].dropID)
+        XCTAssertEqual(card.id, PaymentCard.id(for: sent[0].claimID), "the card is the claim's card")
+        XCTAssertEqual(card.claimID, sent[0].claimID)
         XCTAssertGreaterThan(r.payments.listCalls, 0, "the relay's list is read after a send to follow the payment")
     }
 
@@ -252,14 +252,14 @@ final class AppModelPaymentsTests: XCTestCase {
         let r = try await rig(sends: [.success(SendReceipt(txHash: String(repeating: "e", count: 64), confirmed: true, expiresAt: t0.addingTimeInterval(86_400)))])
         await pay(r.model, to: SampleData.tobi)
         let sent = await r.sender.payments
-        // The relay lists a phone drop with no recipient address.
-        r.payments.set([payment(.sent, state: .open, amount: "12", id: sent[0].dropID, reason: "Dinner")])
+        // The relay lists a phone claim with no recipient address.
+        r.payments.set([payment(.sent, state: .open, amount: "12", id: sent[0].claimID, reason: "Dinner")])
         r.model.refreshPayments(); await r.model.waitForPayments()
         let thread = cards(r.model, in: "tobi")
         XCTAssertEqual(thread.count, 1)
         XCTAssertEqual(thread[0].counterpart, "Tobi")
         XCTAssertEqual(thread[0].status, .waiting(expiresAt: t0.addingTimeInterval(86_400)))
-        XCTAssertEqual(r.model.paymentChannels.count, 0, "Tobi's channel is the sample one")
+        XCTAssertEqual(r.model.paymentConversations.count, 0, "Tobi's conversation is the sample one")
     }
 
     func testTheNoteSurvivesARestart() async throws {
@@ -269,7 +269,7 @@ final class AppModelPaymentsTests: XCTestCase {
         let sent = await first.sender.payments
 
         let second = try await rig(notes: notes)
-        second.payments.set([payment(.sent, id: sent[0].dropID, reason: "Dinner")])
+        second.payments.set([payment(.sent, id: sent[0].claimID, reason: "Dinner")])
         second.model.refreshPayments(); await second.model.waitForPayments()
         XCTAssertEqual(cards(second.model, in: "ama").first?.counterpart, "Ama")
     }
@@ -277,48 +277,48 @@ final class AppModelPaymentsTests: XCTestCase {
     func testAPhonePaymentThisMacHasNoNoteForIsNamedSomeone() async throws {
         let r = try await rig()
         r.model.applyPayments([payment(.sent)], now: t0)
-        let channel = try XCTUnwrap(r.model.paymentChannels.first)
-        XCTAssertEqual(channel.title, "Someone")
-        XCTAssertEqual(cards(r.model, in: channel.id).first?.status, .waiting(expiresAt: t0.addingTimeInterval(86_400)))
+        let conversation = try XCTUnwrap(r.model.paymentConversations.first)
+        XCTAssertEqual(conversation.title, "Someone")
+        XCTAssertEqual(cards(r.model, in: conversation.id).first?.status, .waiting(expiresAt: t0.addingTimeInterval(86_400)))
     }
 
     /// The claim's words (D-050) are only for money held for someone who is not on Hiy: a sent payment with no account behind it.
     func testOnlyAPaymentHeldForAPhoneIsMarkedForANonUser() async throws {
         let r = try await rig()
         r.model.applyPayments([payment(.sent)], now: t0)
-        XCTAssertEqual(cards(r.model, in: r.model.paymentChannels[0].id).first?.heldForNonUser, true)
+        XCTAssertEqual(cards(r.model, in: r.model.paymentConversations[0].id).first?.heldForNonUser, true)
 
         let toAnAccount = try await rig()
         let account = SampleData.address(for: "someone-on-hiy")
         toAnAccount.model.applyPayments(
-            [Payment(dropID: .random(), direction: .sent, counterpart: account, amount: try USDCAmount(parsing: "12"), reason: "Taxi",
+            [Payment(claimID: .random(), direction: .sent, counterpart: account, amount: try USDCAmount(parsing: "12"), reason: "Taxi",
                      createdAt: t0, expiresAt: t0.addingTimeInterval(86_400), state: .open)], now: t0)
-        XCTAssertEqual(cards(toAnAccount.model, in: toAnAccount.model.paymentChannels[0].id).first?.heldForNonUser, false)
+        XCTAssertEqual(cards(toAnAccount.model, in: toAnAccount.model.paymentConversations[0].id).first?.heldForNonUser, false)
 
         let incoming = try await rig()
         incoming.model.applyPayments([payment(.received)], now: t0)
-        XCTAssertEqual(cards(incoming.model, in: incoming.model.paymentChannels[0].id).first?.heldForNonUser, false)
+        XCTAssertEqual(cards(incoming.model, in: incoming.model.paymentConversations[0].id).first?.heldForNonUser, false)
     }
 
     // MARK: Expiry and refund
 
     func testAnUnclaimedPaymentIsRefundedAndTheBalanceIsReadAgain() async throws {
         let r = try await rig(balance: "87.5")
-        let id = DropID.random()
+        let id = ClaimID.random()
         let open = payment(.sent, id: id)
         r.model.applyPayments([open], now: t0)
-        XCTAssertEqual(cards(r.model, in: r.model.paymentChannels[0].id).first?.status, .waiting(expiresAt: open.expiresAt))
+        XCTAssertEqual(cards(r.model, in: r.model.paymentConversations[0].id).first?.status, .waiting(expiresAt: open.expiresAt))
 
         // The 24 hours are over; the relay has not refunded yet.
         let late = t0.addingTimeInterval(86_400 + 5)
         r.model.applyPayments([open], now: late)
-        XCTAssertEqual(cards(r.model, in: r.model.paymentChannels[0].id).first?.status, .refunding)
+        XCTAssertEqual(cards(r.model, in: r.model.paymentConversations[0].id).first?.status, .refunding)
 
         // The refund landed: "Not claimed. $12.00 is back with you", and the balance is read again.
         r.balance.withLock { $0 = .success(try! USDCAmount(parsing: "99.5")) }
         r.model.applyPayments([payment(.sent, state: .refunded, id: id)], now: late)
         await r.model.waitForBalance()
-        let card = try XCTUnwrap(cards(r.model, in: r.model.paymentChannels[0].id).first)
+        let card = try XCTUnwrap(cards(r.model, in: r.model.paymentConversations[0].id).first)
         XCTAssertEqual(card.status, .notClaimed)
         XCTAssertEqual(r.model.displayedBalance?.dollarsDisplay, "$99.50")
         XCTAssertEqual(r.model.walletHistory.prefix(2).map(\.amountText), ["+$12.00", "−$12.00"], "out and back, so the history adds up")
@@ -326,10 +326,10 @@ final class AppModelPaymentsTests: XCTestCase {
 
     func testADeclineBySomeoneElseReturnsTheMoneyAndSaysSo() async throws {
         let r = try await rig()
-        let id = DropID.random()
+        let id = ClaimID.random()
         r.model.applyPayments([payment(.sent, id: id)], now: t0)
         r.model.applyPayments([payment(.sent, state: .declined, id: id)], now: t0)
-        XCTAssertEqual(cards(r.model, in: r.model.paymentChannels[0].id).first?.status, .declined)
+        XCTAssertEqual(cards(r.model, in: r.model.paymentConversations[0].id).first?.status, .declined)
     }
 
     func testTheBalanceIsNotReadAgainWhenNothingChangedHands() async throws {
@@ -342,7 +342,7 @@ final class AppModelPaymentsTests: XCTestCase {
 
     // MARK: Failure and offline
 
-    func testAFailedSendChangesNothingAndOffersARetryWithTheSameDrop() async throws {
+    func testAFailedSendChangesNothingAndOffersARetryWithTheSameClaim() async throws {
         let failure = SendFailure(reason: .other, message: "The payment didn't go through. Try again.")
         let r = try await rig(sends: [.failure(failure)])
         r.model.refreshBalance(); await r.model.waitForBalance()
@@ -356,7 +356,7 @@ final class AppModelPaymentsTests: XCTestCase {
         await r.model.send?.waitUntilSettled()
         let sent = await r.sender.payments
         XCTAssertEqual(sent.count, 2)
-        XCTAssertEqual(sent[0].dropID, sent[1].dropID, "the retry names the same drop, so the contract can refuse a double payment")
+        XCTAssertEqual(sent[0].claimID, sent[1].claimID, "the retry names the same claim, so the contract can refuse a double payment")
         XCTAssertEqual(r.model.failedPaymentCount(in: "tobi"), 0)
         XCTAssertEqual(cards(r.model, in: "tobi").count, 1)
     }

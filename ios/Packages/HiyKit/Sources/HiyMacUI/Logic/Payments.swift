@@ -2,21 +2,21 @@ import Foundation
 import HiyCore
 import HiyStellar
 
-/// A payment the user has confirmed, ready to send. `dropID` is chosen once per payment on the device, so a retry of
-/// the same payment names the same escrow drop and the contract refuses a second one.
+/// A payment the user has confirmed, ready to send. `claimID` is chosen once per payment on the device, so a retry of
+/// the same payment names the same escrow claim and the contract refuses a second one.
 public struct OutgoingPayment: Equatable, Sendable {
     public let from: StellarAddress
     public let route: PaymentRoute
     public let amount: USDCAmount
     public let reason: String
-    public let dropID: DropID
+    public let claimID: ClaimID
 
-    public init(from: StellarAddress, route: PaymentRoute, amount: USDCAmount, reason: String, dropID: DropID) {
+    public init(from: StellarAddress, route: PaymentRoute, amount: USDCAmount, reason: String, claimID: ClaimID) {
         self.from = from
         self.route = route
         self.amount = amount
         self.reason = reason
-        self.dropID = dropID
+        self.claimID = claimID
     }
 }
 
@@ -24,8 +24,8 @@ public struct OutgoingPayment: Equatable, Sendable {
 public struct Payment: Identifiable, Equatable, Sendable {
     public enum Direction: Equatable, Sendable { case sent, received }
 
-    public var id: DropID { dropID }
-    public let dropID: DropID
+    public var id: ClaimID { claimID }
+    public let claimID: ClaimID
     public let direction: Direction
     /// The other side. `nil` for a payment sent to a phone number that has no account yet.
     public let counterpart: StellarAddress?
@@ -33,13 +33,13 @@ public struct Payment: Identifiable, Equatable, Sendable {
     public let reason: String
     public let createdAt: Date
     public let expiresAt: Date
-    public let state: DropState
+    public let state: ClaimState
 
     public init(
-        dropID: DropID, direction: Direction, counterpart: StellarAddress?, amount: USDCAmount, reason: String,
-        createdAt: Date, expiresAt: Date, state: DropState
+        claimID: ClaimID, direction: Direction, counterpart: StellarAddress?, amount: USDCAmount, reason: String,
+        createdAt: Date, expiresAt: Date, state: ClaimState
     ) {
-        self.dropID = dropID
+        self.claimID = claimID
         self.direction = direction
         self.counterpart = counterpart
         self.amount = amount
@@ -49,8 +49,8 @@ public struct Payment: Identifiable, Equatable, Sendable {
         self.state = state
     }
 
-    /// The relay's record seen from `account`. A drop the account neither sent nor received is not its payment.
-    public init?(_ record: DropRecord, as account: StellarAddress) {
+    /// The relay's record seen from `account`. A claim the account neither sent nor received is not its payment.
+    public init?(_ record: ClaimRecord, as account: StellarAddress) {
         let direction: Direction
         let counterpart: StellarAddress?
         if record.sender == account {
@@ -63,7 +63,7 @@ public struct Payment: Identifiable, Equatable, Sendable {
             return nil
         }
         self.init(
-            dropID: record.dropID, direction: direction, counterpart: counterpart, amount: record.amount, reason: record.reason,
+            claimID: record.claimID, direction: direction, counterpart: counterpart, amount: record.amount, reason: record.reason,
             createdAt: Date(timeIntervalSince1970: TimeInterval(record.createdAt)), expiresAt: Date(timeIntervalSince1970: TimeInterval(record.expiresAt)),
             state: record.state)
     }
@@ -96,19 +96,19 @@ public protocol PaymentsRepository: Sendable {
     /// The wallet's payments, newest first. The relay follows the contract's state.
     func payments(for account: StellarAddress) async throws -> [Payment]
     /// Accepts (money to the wallet) or declines (money back to the sender) an incoming payment, signed by the wallet's passkey.
-    func settle(_ op: SettleOp, dropID: DropID, as account: StellarAddress) async throws(SendFailure)
+    func settle(_ op: SettleOp, claimID: ClaimID, as account: StellarAddress) async throws(SendFailure)
     /// Claims or declines a payment sent to this wallet's phone number, with the code the relay sent there.
-    func settleWithPhone(_ op: SettleOp, dropID: DropID, phone: String, code: String, as account: StellarAddress) async throws(SendFailure)
+    func settleWithPhone(_ op: SettleOp, claimID: ClaimID, phone: String, code: String, as account: StellarAddress) async throws(SendFailure)
 }
 
 /// What the app uses when there is no network service behind the payments (tests, previews): nothing is listed, nothing settles.
 public struct NoPayments: PaymentsRepository {
     public init() {}
     public func payments(for account: StellarAddress) async throws -> [Payment] { [] }
-    public func settle(_ op: SettleOp, dropID: DropID, as account: StellarAddress) async throws(SendFailure) {
+    public func settle(_ op: SettleOp, claimID: ClaimID, as account: StellarAddress) async throws(SendFailure) {
         throw SendFailure(reason: .other, message: Copy.text("error.hiy.unavailable"))
     }
-    public func settleWithPhone(_ op: SettleOp, dropID: DropID, phone: String, code: String, as account: StellarAddress) async throws(SendFailure) {
+    public func settleWithPhone(_ op: SettleOp, claimID: ClaimID, phone: String, code: String, as account: StellarAddress) async throws(SendFailure) {
         throw SendFailure(reason: .other, message: Copy.text("error.hiy.unavailable"))
     }
 }

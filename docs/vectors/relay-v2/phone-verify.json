@@ -1,7 +1,7 @@
 {
   "description": "POST /v1/phone/verify. A correct code yields the attestation for exactly this recipient and op. attestation is 64 bytes as lowercase hex; validUntil is unix seconds.",
   "request": {
-    "dropId": "cdd8f6f0d801f189e00041f614eae08768a095d4053a3325c797483672194716",
+    "claimId": "cdd8f6f0d801f189e00041f614eae08768a095d4053a3325c797483672194716",
     "phone": "+2348012345678",
     "code": "123456",
     "recipient": "CCBOBNWU3GUWNTBTXLU4EASK4DBBA4PNFIJLUBKVVFP2NZJZL3SEHZW6",

@@ -7,7 +7,7 @@ import type { z } from "zod";
 import { AccountService } from "./accounts.js";
 import { createAttestGuard } from "./attest.js";
 import type { ChainGateway } from "./chain.js";
-import { DropService, DropStrategy, SponsorshipLog } from "./drops.js";
+import { ClaimService, ClaimStrategy, SponsorshipLog } from "./claims.js";
 import type { Attester } from "./escrow.js";
 import type { OtpSender } from "./otp.js";
 import { PhoneService } from "./phone.js";
@@ -20,7 +20,7 @@ import type { Policy } from "./policy.js";
 import { RateLimiter, enforceLimit } from "./rateLimit.js";
 import * as schemas from "./schemas.js";
 import type { Store } from "./store.js";
-import { TransferService } from "./transfers.js";
+import { HiyService } from "./hiys.js";
 
 const MAX_BODY_BYTES = 64 * 1024;
 
@@ -30,9 +30,9 @@ export interface AppDeps {
   chain: ChainGateway;
   policy: Policy;
   now?: () => number;
-  /** The deployed escrow (D-041). Without it every /v1/drops and /v1/phone route answers 503. */
+  /** The deployed escrow (D-041). Without it every /v1/claims and /v1/phone route answers 503. */
   escrow?: string;
-  /** The attester that signs phone-verified claims (D-039). Without it phone drops cannot be created. */
+  /** The attester that signs phone-verified claims (D-039). Without it phone claims cannot be created. */
   attester?: Attester;
   /** How the phone code is delivered. Without it /v1/phone answers 503. */
   otp?: OtpSender;
@@ -75,13 +75,13 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const sponsor = new SponsorshipLog(store, now, (entry, message) => app.log.info(entry, message));
   const accounts = new AccountService({ store, chain, mutex, now, limitAccount });
   const prepared = { store, chain, policy, mutex, now, limitAccount, preparedTtlMs: config.preparedTtlSeconds * 1000 };
-  const transfers = new TransferService({ ...prepared, sponsor });
+  const hiys = new HiyService({ ...prepared, sponsor });
 
-  // Drops (D-041): present only when an escrow is deployed.
+  // Claims (D-041): present only when an escrow is deployed.
   const escrow = deps.escrow;
-  const dropService = escrow ? new DropService({ store, chain, escrow, mutex, now, sponsor, limitAccount }) : undefined;
-  const dropPrepare = escrow
-    ? new PreparedCallService(prepared, new DropStrategy({ store, chain, policy, escrow, now, sponsor, canAttest: deps.attester !== undefined }))
+  const claimService = escrow ? new ClaimService({ store, chain, escrow, mutex, now, sponsor, limitAccount }) : undefined;
+  const claimPrepare = escrow
+    ? new PreparedCallService(prepared, new ClaimStrategy({ store, chain, policy, escrow, now, sponsor, canAttest: deps.attester !== undefined }))
     : undefined;
   const phone = escrow && deps.attester && deps.otp
     ? new PhoneService({ store, chain, escrow, attester: deps.attester, otp: deps.otp, mutex, now, limitAccount })
@@ -90,8 +90,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     if (service === undefined) throw new ApiError("unavailable", `${what} is not configured on this relay`);
     return service;
   };
-  if (dropService) {
-    app.decorate("refundJob", new RefundJob(dropService, store, now, (entry, message) => app.log.info(entry, message)));
+  if (claimService) {
+    app.decorate("refundJob", new RefundJob(claimService, store, now, (entry, message) => app.log.info(entry, message)));
   }
 
   // Every /v1 request: per-IP limit, then the attestation gate.
@@ -110,32 +110,32 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 
   post("/v1/accounts/predict", schemas.predictRequest, schemas.predictResponse, (req) => accounts.predict(req));
   post("/v1/accounts/deploy", schemas.deployRequest, schemas.deployResponse, (req) => accounts.deploy(req));
-  post("/v1/transfers/prepare", schemas.prepareRequest, schemas.prepareResponse, (req) => transfers.prepare(req));
-  post("/v1/transfers/submit", schemas.submitRequest, schemas.submitResponse, (req) => transfers.submit(req));
+  post("/v1/hiys/prepare", schemas.prepareRequest, schemas.prepareResponse, (req) => hiys.prepare(req));
+  post("/v1/hiys/submit", schemas.submitRequest, schemas.submitResponse, (req) => hiys.submit(req));
 
-  app.get("/v1/transfers/:preparedId", async (request) => {
+  app.get("/v1/hiys/:preparedId", async (request) => {
     const { preparedId } = parseWith(schemas.statusParams, request.params);
-    return schemas.statusResponse.parse(await transfers.status(preparedId));
+    return schemas.statusResponse.parse(await hiys.status(preparedId));
   });
 
-  post("/v1/drops/prepare", schemas.dropPrepareRequest, schemas.prepareResponse, (req) => need(dropPrepare, "drops").prepare(req));
-  post("/v1/drops/submit", schemas.submitRequest, schemas.submitResponse, (req) => need(dropPrepare, "drops").submit(req));
-  post("/v1/drops/claim", schemas.attestedClaimRequest, schemas.dropCallResponse, (req) => need(dropService, "drops").attested(req));
-  post("/v1/drops/refund", schemas.refundRequest, schemas.dropCallResponse, (req) => need(dropService, "drops").refund(req));
+  post("/v1/claims/prepare", schemas.claimPrepareRequest, schemas.prepareResponse, (req) => need(claimPrepare, "claims").prepare(req));
+  post("/v1/claims/submit", schemas.submitRequest, schemas.submitResponse, (req) => need(claimPrepare, "claims").submit(req));
+  post("/v1/claims/claim", schemas.attestedClaimRequest, schemas.claimCallResponse, (req) => need(claimService, "claims").attested(req));
+  post("/v1/claims/refund", schemas.refundRequest, schemas.claimCallResponse, (req) => need(claimService, "claims").refund(req));
   post("/v1/phone/start", schemas.phoneStartRequest, schemas.phoneStartResponse, (req) => need(phone, "phone verification").start(req));
   post("/v1/phone/verify", schemas.phoneVerifyRequest, schemas.phoneVerifyResponse, (req) => need(phone, "phone verification").verify(req));
 
-  app.get("/v1/drops/prepared/:preparedId", async (request) => {
+  app.get("/v1/claims/prepared/:preparedId", async (request) => {
     const { preparedId } = parseWith(schemas.statusParams, request.params);
-    return schemas.statusResponse.parse(await need(dropPrepare, "drops").status(preparedId));
+    return schemas.statusResponse.parse(await need(claimPrepare, "claims").status(preparedId));
   });
-  app.get("/v1/drops/:dropId", async (request) => {
-    const { dropId } = parseWith(schemas.dropParams, request.params);
-    return schemas.dropView.parse(await need(dropService, "drops").get(dropId));
+  app.get("/v1/claims/:claimId", async (request) => {
+    const { claimId } = parseWith(schemas.claimParams, request.params);
+    return schemas.claimView.parse(await need(claimService, "claims").get(claimId));
   });
-  app.get("/v1/drops", async (request) => {
-    const { account } = parseWith(schemas.dropsQuery, request.query);
-    return schemas.dropsResponse.parse({ drops: await need(dropService, "drops").list(account) });
+  app.get("/v1/claims", async (request) => {
+    const { account } = parseWith(schemas.claimsQuery, request.query);
+    return schemas.claimsResponse.parse({ claims: await need(claimService, "claims").list(account) });
   });
 
   app.setNotFoundHandler(async (_request, reply) => {

@@ -68,8 +68,8 @@ public enum Route: Hashable, Sendable {
     case wallet
     case receive
     case settings
-    /// The list of channels, for leaving a chat in the popover.
-    case channels
+    /// The list of conversations, for leaving a chat in the popover.
+    case conversations
     /// A screen of the design that has no backend yet (add money, cash out, recovery...). Local sample text only.
     case info(String)
 }
@@ -91,7 +91,7 @@ public final class AppModel {
 
     // Navigation
     public var path: [Route] = []
-    public var selectedChannelID = SampleData.me.id
+    public var selectedConversationID = SampleData.me.id
     public private(set) var isExpanded = false
     /// Told when the user asks to expand or collapse; the app glue moves the popover and the window.
     public var onExpandedChanged: (@MainActor (Bool) -> Void)?
@@ -115,9 +115,9 @@ public final class AppModel {
     private var localWalletHistory = SampleData.initialWalletHistory()
     /// Entries for the escrowed payments, rebuilt from the relay's list each time it changes.
     private var paymentWalletHistory: [WalletEntry] = []
-    /// Channels that exist because of real payments (a phone number, an account address) and are not in the sample set.
-    public private(set) var paymentChannels: [Channel] = []
-    public var split = SampleData.sundayLunchSplit()
+    /// Conversations that exist because of real payments (a phone number, an account address) and are not in the sample set.
+    public private(set) var paymentConversations: [Conversation] = []
+    public var hiyve = SampleData.sundayLunchHiyve()
     public private(set) var balance: BalanceState = .unknown
     public private(set) var lastBalance: USDCAmount?
     public private(set) var isOnline = true
@@ -135,7 +135,7 @@ public final class AppModel {
     private var repository: (any PaymentsRepository)?
     private var notes: [String: RecipientNote]
     /// The state each payment was last seen in, to notice when the balance must be read again.
-    private var seenStates: [DropID: DropState] = [:]
+    private var seenStates: [ClaimID: ClaimState] = [:]
 
     /// The user's own avatar: their Mac account picture when there is one, else the initial.
     public let accountPicture: NSImage?
@@ -155,16 +155,16 @@ public final class AppModel {
     public var displayName: String { machine.displayName ?? Copy.text("common.me") }
     public var avatarInitial: String { machine.displayName?.first.map { String($0).uppercased() } ?? "M" }
 
-    /// The sample channels while "Sample data" is on, then the channels real payments created.
-    public var channels: [Channel] { (sampleDataOn ? SampleData.channels : []) + paymentChannels }
-    /// True when the sidebar and the channel view have something to show.
-    public var showsChannels: Bool { sampleDataOn || !paymentChannels.isEmpty }
-    public var selectedChannel: Channel {
-        let all = SampleData.channels + paymentChannels
-        return all.first { $0.id == selectedChannelID } ?? paymentChannels.first ?? SampleData.me
+    /// The sample conversations while "Sample data" is on, then the conversations real payments created.
+    public var conversations: [Conversation] { (sampleDataOn ? SampleData.conversations : []) + paymentConversations }
+    /// True when the sidebar and the conversation view have something to show.
+    public var showsConversations: Bool { sampleDataOn || !paymentConversations.isEmpty }
+    public var selectedConversation: Conversation {
+        let all = SampleData.conversations + paymentConversations
+        return all.first { $0.id == selectedConversationID } ?? paymentConversations.first ?? SampleData.me
     }
     public var walletHistory: [WalletEntry] { paymentWalletHistory + localWalletHistory }
-    public var selectedThread: [ThreadItem] { threads[selectedChannelID] ?? [] }
+    public var selectedThread: [ThreadItem] { threads[selectedConversationID] ?? [] }
 
     /// Balance for display: the value just read, or the last one while a new read runs or fails.
     public var displayedBalance: USDCAmount? {
@@ -220,8 +220,8 @@ public final class AppModel {
 
     // MARK: Navigation
 
-    public func select(_ channel: Channel) {
-        selectedChannelID = channel.id
+    public func select(_ conversation: Conversation) {
+        selectedConversationID = conversation.id
         path.removeAll()
     }
 
@@ -261,30 +261,30 @@ public final class AppModel {
             return false
         }
         sendUnavailableReason = nil
-        let channelID = channelID(for: person)
+        let conversationID = conversationID(for: person)
         let flow = SendFlow(recipient: person, from: from, service: LazySendService(services: services, descriptor: descriptor), knownBalance: displayedBalance) {
-            [weak self] status in self?.paymentProgressed(person: person, channelID: channelID, status: status)
+            [weak self] status in self?.paymentProgressed(person: person, conversationID: conversationID, status: status)
         }
         send = flow
-        pendingChannelID = channelID
+        pendingConversationID = conversationID
         if path.last != .send { path.append(.send) }
         return true
     }
 
-    private var pendingChannelID = SampleData.me.id
+    private var pendingConversationID = SampleData.me.id
 
-    private func paymentProgressed(person: Person, channelID: String, status: PaymentCard.Status) {
+    private func paymentProgressed(person: Person, conversationID: String, status: PaymentCard.Status) {
         guard let flow = send, let card = flow.card(status: status) else { return }
-        ensureChannel(channelID, for: person)
-        if status == .sending, flow.recipient.route?.usesEscrow == true { remember(person, for: flow.dropID) }
-        var items = threads[channelID] ?? []
+        ensureConversation(conversationID, for: person)
+        if status == .sending, flow.recipient.route?.usesEscrow == true { remember(person, for: flow.claimID) }
+        var items = threads[conversationID] ?? []
         if let index = items.firstIndex(where: { $0.id == card.id }) {
             items[index] = .payment(card)
         } else {
             items.append(.day(id: "day-\(card.id)", label: Copy.text("common.today")))
             items.append(.payment(card))
         }
-        threads[channelID] = items
+        threads[conversationID] = items
         switch status {
         case .waiting:
             // The money is locked in the escrow: the balance dropped now, and the list from the relay adds the history line.
@@ -303,14 +303,14 @@ public final class AppModel {
 
     /// Leaves the send screens ("Done" or closing a failed payment).
     public func finishSend() {
-        let channelID = pendingChannelID
+        let conversationID = pendingConversationID
         path.removeAll()
-        if threads[channelID] != nil, SampleData.channels.contains(where: { $0.id == channelID }) {
-            selectedChannelID = channelID
-            sampleDataOn = sampleDataOn || channelID != SampleData.me.id
+        if threads[conversationID] != nil, SampleData.conversations.contains(where: { $0.id == conversationID }) {
+            selectedConversationID = conversationID
+            sampleDataOn = sampleDataOn || conversationID != SampleData.me.id
         }
-        else if paymentChannels.contains(where: { $0.id == channelID }) {
-            selectedChannelID = channelID
+        else if paymentConversations.contains(where: { $0.id == conversationID }) {
+            selectedConversationID = conversationID
         }
         send = nil
     }
@@ -322,8 +322,8 @@ public final class AppModel {
     }
 
     /// A payment sent on this Mac that failed, for the thread's "1 hiy didn't send" footer.
-    public func failedPaymentCount(in channelID: String) -> Int {
-        (threads[channelID] ?? []).filter { if case .payment(let card) = $0, case .failed = card.status { return true } else { return false } }.count
+    public func failedPaymentCount(in conversationID: String) -> Int {
+        (threads[conversationID] ?? []).filter { if case .payment(let card) = $0, case .failed = card.status { return true } else { return false } }.count
     }
 
     // MARK: Sample interactions (local only)
@@ -331,7 +331,7 @@ public final class AppModel {
     public func sendNote(_ text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        threads[selectedChannelID, default: []].append(.text(id: "note-\(UUID().uuidString)", fromThem: false, text: trimmed))
+        threads[selectedConversationID, default: []].append(.text(id: "note-\(UUID().uuidString)", fromThem: false, text: trimmed))
     }
 
     public func acceptIncoming(id: String) { settleIncoming(id: id, op: .accept) }
@@ -343,49 +343,49 @@ public final class AppModel {
     }
 
     private func settleIncoming(id: String, op: SettleOp) {
-        guard let (channelID, index, card) = findCard(id), settlementTasks[id] == nil else { return }
+        guard let (conversationID, index, card) = findCard(id), settlementTasks[id] == nil else { return }
         switch card.status {
         case .incoming, .incomingFailed: break
         default: return
         }
-        guard !card.isSample, let dropID = card.dropID else {
+        guard !card.isSample, let claimID = card.claimID else {
             setIncoming(id: id, to: op == .accept ? .accepted : .declined)
             return
         }
         guard let account = address else { return }
-        setCard(channelID, index, status: .working(Copy.text(op == .accept ? "hiy.card.accepting" : "hiy.card.declining")))
+        setCard(conversationID, index, status: .working(Copy.text(op == .accept ? "hiy.card.accepting" : "hiy.card.declining")))
         let repository = paymentsRepository()
         settlementTasks[id] = Task {
             var failure: SendFailure?
-            do throws(SendFailure) { try await repository?.settle(op, dropID: dropID, as: account) } catch { failure = error }
+            do throws(SendFailure) { try await repository?.settle(op, claimID: claimID, as: account) } catch { failure = error }
             settlementTasks[id] = nil
             if let failure {
-                if let (channelID, index, _) = findCard(id) { setCard(channelID, index, status: .incomingFailed(failure.message)) }
+                if let (conversationID, index, _) = findCard(id) { setCard(conversationID, index, status: .incomingFailed(failure.message)) }
                 return
             }
-            if let (channelID, index, _) = findCard(id) { setCard(channelID, index, status: op == .accept ? .accepted : .declined) }
+            if let (conversationID, index, _) = findCard(id) { setCard(conversationID, index, status: op == .accept ? .accepted : .declined) }
             refreshBalance()
             refreshPayments()
         }
     }
 
-    private func findCard(_ id: String) -> (channel: String, index: Int, card: PaymentCard)? {
-        for (channelID, items) in threads {
-            if let index = items.firstIndex(where: { $0.id == id }), case .payment(let card) = items[index] { return (channelID, index, card) }
+    private func findCard(_ id: String) -> (conversation: String, index: Int, card: PaymentCard)? {
+        for (conversationID, items) in threads {
+            if let index = items.firstIndex(where: { $0.id == id }), case .payment(let card) = items[index] { return (conversationID, index, card) }
         }
         return nil
     }
 
-    private func setCard(_ channelID: String, _ index: Int, status: PaymentCard.Status) {
-        guard var items = threads[channelID], index < items.count, case .payment(var card) = items[index] else { return }
+    private func setCard(_ conversationID: String, _ index: Int, status: PaymentCard.Status) {
+        guard var items = threads[conversationID], index < items.count, case .payment(var card) = items[index] else { return }
         card.status = status
         items[index] = .payment(card)
-        threads[channelID] = items
+        threads[conversationID] = items
     }
 
     private func setIncoming(id: String, to status: PaymentCard.Status) {
-        guard let (channelID, index, card) = findCard(id), card.status == .incoming else { return }
-        setCard(channelID, index, status: status)
+        guard let (conversationID, index, card) = findCard(id), card.status == .incoming else { return }
+        setCard(conversationID, index, status: status)
         if status == .accepted {
             localWalletHistory.insert(
                 WalletEntry(id: "wallet-\(id)", day: Copy.text("common.today"), title: Copy.text("balance.history.from", ["name": card.counterpart]), detail: card.reason + Copy.text("common.sample.suffix"),
@@ -429,21 +429,21 @@ public final class AppModel {
         pollTask = nil
     }
 
-    /// Shows `payments` in the threads: one card per payment, in the channel of the person on the other side. Cards the
+    /// Shows `payments` in the threads: one card per payment, in the conversation of the person on the other side. Cards the
     /// user is acting on (accepting, declining) are left alone until that finishes.
     public func applyPayments(_ payments: [Payment], now: Date) {
         var balanceChanged = false
         for payment in payments.reversed() {
             let person = person(for: payment)
-            let channelID = channelID(for: person)
-            ensureChannel(channelID, for: person)
-            let cardID = PaymentCard.id(for: payment.dropID)
+            let conversationID = conversationID(for: person)
+            ensureConversation(conversationID, for: person)
+            let cardID = PaymentCard.id(for: payment.claimID)
             let status = payment.cardStatus(now: now)
             let card = PaymentCard(
                 id: cardID, direction: payment.direction == .sent ? .sent : .received, counterpart: person.name, amount: payment.amount,
-                reason: payment.reason, status: status, isSample: false, dropID: payment.dropID,
+                reason: payment.reason, status: status, isSample: false, claimID: payment.claimID,
                 heldForNonUser: payment.direction == .sent && payment.counterpart == nil)
-            var items = threads[channelID] ?? []
+            var items = threads[conversationID] ?? []
             if let index = items.firstIndex(where: { $0.id == cardID }) {
                 if case .payment(let existing) = items[index], case .working = existing.status { continue }
                 items[index] = .payment(card)
@@ -451,9 +451,9 @@ public final class AppModel {
                 items.append(.day(id: "day-\(cardID)", label: DayLabel.text(for: payment.createdAt, now: now)))
                 items.append(.payment(card))
             }
-            threads[channelID] = items
-            if let seen = seenStates[payment.dropID], seen != payment.state { balanceChanged = true }
-            seenStates[payment.dropID] = payment.state
+            threads[conversationID] = items
+            if let seen = seenStates[payment.claimID], seen != payment.state { balanceChanged = true }
+            seenStates[payment.claimID] = payment.state
         }
         paymentWalletHistory = payments.flatMap { walletEntries(for: $0, now: now) }
         if balanceChanged { refreshBalance() }
@@ -462,7 +462,7 @@ public final class AppModel {
     private func walletEntries(for payment: Payment, now: Date) -> [WalletEntry] {
         let person = person(for: payment)
         let day = DayLabel.text(for: payment.createdAt, now: now)
-        let id = "wallet-\(payment.dropID.hex)"
+        let id = "wallet-\(payment.claimID.hex)"
         let amount = payment.amount.dollarsDisplay
         switch (payment.direction, payment.state) {
         case (.sent, .open):
@@ -483,18 +483,18 @@ public final class AppModel {
         }
     }
 
-    // MARK: People and channels behind payments
+    // MARK: People and conversations behind payments
 
-    private func channelID(for person: Person) -> String { SampleData.channel(for: person)?.id ?? person.id }
+    private func conversationID(for person: Person) -> String { SampleData.conversation(for: person)?.id ?? person.id }
 
-    /// Adds the channel of a person who is not in the sample set, once.
-    private func ensureChannel(_ channelID: String, for person: Person) {
-        guard !SampleData.channels.contains(where: { $0.id == channelID }), !paymentChannels.contains(where: { $0.id == channelID }) else { return }
-        paymentChannels.append(Channel(id: channelID, title: person.name, subtitle: Copy.text("home.thread.subtitle.person"), kind: .person, tintKey: person.tintKey, person: person))
+    /// Adds the conversation of a person who is not in the sample set, once.
+    private func ensureConversation(_ conversationID: String, for person: Person) {
+        guard !SampleData.conversations.contains(where: { $0.id == conversationID }), !paymentConversations.contains(where: { $0.id == conversationID }) else { return }
+        paymentConversations.append(Conversation(id: conversationID, title: person.name, subtitle: Copy.text("home.thread.subtitle.person"), kind: .face, tintKey: person.tintKey, person: person))
     }
 
-    private func remember(_ person: Person, for dropID: DropID) {
-        notes[dropID.hex] = RecipientNote(personID: person.id, name: person.name, tintKey: person.tintKey, phone: person.phone)
+    private func remember(_ person: Person, for claimID: ClaimID) {
+        notes[claimID.hex] = RecipientNote(personID: person.id, name: person.name, tintKey: person.tintKey, phone: person.phone)
         services.paymentNotes.save(notes)
     }
 
@@ -502,22 +502,22 @@ public final class AppModel {
     /// or just the address.
     private func person(for payment: Payment) -> Person {
         if let counterpart = payment.counterpart, let sample = SampleData.people.first(where: { $0.address == counterpart }) { return sample }
-        if let note = notes[payment.dropID.hex] {
+        if let note = notes[payment.claimID.hex] {
             if let sample = SampleData.people.first(where: { $0.id == note.personID }) { return sample }
             return Person(id: note.personID, name: note.name, tintKey: note.tintKey, address: payment.counterpart, phone: note.phone, isOnHiy: payment.counterpart != nil)
         }
         if let counterpart = payment.counterpart { return .known(address: counterpart) }
-        // One channel for every phone payment this Mac has no note for (sent from another device).
+        // One conversation for every phone payment this Mac has no note for (sent from another device).
         return Person(id: "phone-unknown", name: Copy.text("balance.history.someone"), tintKey: "Cash", address: nil)
     }
 
-    /// "Pay my $48.00" on the sample split: settles the sample bill only. No money moves.
+    /// "Pay my $48.00" on the sample hiyve: settles the sample bill only. No money moves.
     public func paySampleShare() {
-        guard let index = split.shares.firstIndex(where: { $0.id == "you" && $0.state == .yourShare }) else { return }
-        split.shares[index].state = .paid
+        guard let index = hiyve.shares.firstIndex(where: { $0.id == "you" && $0.state == .yourShare }) else { return }
+        hiyve.shares[index].state = .paid
         localWalletHistory.insert(
-            WalletEntry(id: "wallet-split", day: Copy.text("common.today"), title: Copy.text("balance.history.to", ["name": split.title]), detail: Copy.text("hiyve.card.share") + Copy.text("common.sample.suffix"),
-                        amountText: "−\(split.shares[index].amount.dollarsDisplay)", tintKey: "Sunday lunch"), at: 0)
+            WalletEntry(id: "wallet-hiyve", day: Copy.text("common.today"), title: Copy.text("balance.history.to", ["name": hiyve.title]), detail: Copy.text("hiyve.card.share") + Copy.text("common.sample.suffix"),
+                        amountText: "−\(hiyve.shares[index].amount.dollarsDisplay)", tintKey: "Sunday lunch"), at: 0)
     }
 }
 

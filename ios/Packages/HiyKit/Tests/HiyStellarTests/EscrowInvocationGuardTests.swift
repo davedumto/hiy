@@ -4,7 +4,7 @@ import stellarsdk
 @testable import HiyStellar
 
 /// A mutation suite: start from a correct entry, change one thing, and the guard must refuse it and name
-/// the field. The correct entries are built the way `docs/relay-v2-drops.md` describes them.
+/// the field. The correct entries are built the way `docs/relay-v2-claims.md` describes them.
 final class EscrowInvocationGuardTests: XCTestCase {
     private var world: EscrowWorld!
     private var guardian: EscrowInvocationGuard!
@@ -79,7 +79,7 @@ final class EscrowInvocationGuardTests: XCTestCase {
         for text in [Sample.otherAccount, Sample.otherContract] {
             let recipient = try StellarAddress(text)
             let entry = try world.createEntry(recipient: recipient)
-            accepts(entry, .create(from: world.sender, dropID: world.drop, recipient: recipient, amount: world.amount), text)
+            accepts(entry, .create(from: world.sender, claimID: world.claimID, recipient: recipient, amount: world.amount), text)
         }
     }
 
@@ -98,14 +98,14 @@ final class EscrowInvocationGuardTests: XCTestCase {
             let entry = try world.createEntry(recipient: nil)
                 .editingRoot { $0.args[3] = .i128(Int128PartsXDR(hi: 0, lo: UInt64(baseUnits))) }
                 .editingSub { $0.args[2] = .i128(Int128PartsXDR(hi: 0, lo: UInt64(baseUnits))) }
-            accepts(entry, .create(from: world.sender, dropID: world.drop, recipient: nil, amount: amount), "\(baseUnits)")
+            accepts(entry, .create(from: world.sender, claimID: world.claimID, recipient: nil, amount: amount), "\(baseUnits)")
         }
     }
 
-    func testAcceptsOtherDropIDs() throws {
-        let other = try DropID(hex: Sample.drop2)
+    func testAcceptsOtherClaimIDs() throws {
+        let other = try ClaimID(hex: Sample.claim2)
         let entry = createPhoneEntry.editingRoot { $0.args[1] = .bytes(other.data) }
-        accepts(entry, .create(from: world.sender, dropID: other, recipient: nil, amount: world.amount))
+        accepts(entry, .create(from: world.sender, claimID: other, recipient: nil, amount: world.amount))
     }
 
     // MARK: Configuration
@@ -137,16 +137,16 @@ final class EscrowInvocationGuardTests: XCTestCase {
 
     func testRejectsAnInvalidIntent() throws {
         let account = try StellarAddress(Sample.otherAccount)
-        XCTAssertThrowsError(try guardian.verify(createPhoneEntry, intent: .create(from: account, dropID: world.drop, recipient: nil, amount: world.amount))) {
+        XCTAssertThrowsError(try guardian.verify(createPhoneEntry, intent: .create(from: account, claimID: world.claimID, recipient: nil, amount: world.amount))) {
             XCTAssertEqual($0 as? EscrowIntentError, .accountNotContract)
         }
-        XCTAssertThrowsError(try guardian.verify(createPhoneEntry, intent: .create(from: world.sender, dropID: world.drop, recipient: nil, amount: .zero))) {
+        XCTAssertThrowsError(try guardian.verify(createPhoneEntry, intent: .create(from: world.sender, claimID: world.claimID, recipient: nil, amount: .zero))) {
             XCTAssertEqual($0 as? EscrowIntentError, .amountNotPositive)
         }
-        XCTAssertThrowsError(try guardian.verify(claimEntry, intent: .claim(account: account, dropID: world.drop))) {
+        XCTAssertThrowsError(try guardian.verify(claimEntry, intent: .claim(account: account, claimID: world.claimID))) {
             XCTAssertEqual($0 as? EscrowIntentError, .accountNotContract)
         }
-        XCTAssertThrowsError(try guardian.verify(declineEntry, intent: .decline(account: account, dropID: world.drop))) {
+        XCTAssertThrowsError(try guardian.verify(declineEntry, intent: .decline(account: account, claimID: world.claimID))) {
             XCTAssertEqual($0 as? EscrowIntentError, .accountNotContract)
         }
     }
@@ -176,9 +176,9 @@ final class EscrowInvocationGuardTests: XCTestCase {
     }
 
     func testRejectsAnIntentForAnotherAccount() throws {
-        rejects(createPhoneEntry, .create(from: world.recipient, dropID: world.drop, recipient: nil, amount: world.amount), .credentialsAddress)
-        rejects(claimEntry, .claim(account: world.sender, dropID: world.drop), .credentialsAddress)
-        rejects(declineEntry, .decline(account: world.sender, dropID: world.drop), .credentialsAddress)
+        rejects(createPhoneEntry, .create(from: world.recipient, claimID: world.claimID, recipient: nil, amount: world.amount), .credentialsAddress)
+        rejects(claimEntry, .claim(account: world.sender, claimID: world.claimID), .credentialsAddress)
+        rejects(declineEntry, .decline(account: world.sender, claimID: world.claimID), .credentialsAddress)
     }
 
     // MARK: Root invocation (every intent)
@@ -208,14 +208,14 @@ final class EscrowInvocationGuardTests: XCTestCase {
     func testRejectsAWrongRootFunction() throws {
         for (entry, intent) in cases() {
             let own = intent.functionName
-            for name in ["create_drop", "claim", "decline", "refund", "get_drop", "transfer", "Claim", "claim ", " claim", "create_drop ", "claim\0", ""] where name != own {
+            for name in ["create_claim", "claim", "decline", "refund", "get_claim", "transfer", "Claim", "claim ", " claim", "create_claim ", "claim\0", ""] where name != own {
                 rejects(entry.editingRoot { $0.functionName = Data(name.utf8) }, intent, .function, name)
             }
             rejects(entry.editingRoot { $0.functionName = Data([0xff, 0xfe]) }, intent, .function, "non-UTF-8")
         }
     }
 
-    func testRejectsAnEntryForAnotherOperationOfTheSameDrop() throws {
+    func testRejectsAnEntryForAnotherOperationOfTheSameClaim() throws {
         rejects(claimEntry, world.decline(), .function)
         rejects(declineEntry, world.claim(), .function)
         rejects(createPhoneEntry, world.claim(), .credentialsAddress, "a create entry is signed by the sender, a claim by the recipient")
@@ -231,38 +231,38 @@ final class EscrowInvocationGuardTests: XCTestCase {
         }
     }
 
-    // MARK: Drop id (every intent)
+    // MARK: Claim id (every intent)
 
-    func testRejectsAWrongDropID() throws {
+    func testRejectsAWrongClaimID() throws {
         for (entry, intent) in cases() {
-            let slot = intent.dropIDSlot
+            let slot = intent.claimIDSlot
             let wrongIDs: [(String, SCValXDR)] = [
-                ("another id", .bytes(try DropID(hex: Sample.drop2).data)),
-                ("one bit flipped", .bytes(Data(world.drop.data.enumerated().map { $0.offset == 31 ? $0.element ^ 1 : $0.element }))),
+                ("another id", .bytes(try ClaimID(hex: Sample.claim2).data)),
+                ("one bit flipped", .bytes(Data(world.claimID.data.enumerated().map { $0.offset == 31 ? $0.element ^ 1 : $0.element }))),
                 ("all zero", .bytes(Data(count: 32))),
-                ("31 bytes", .bytes(world.drop.data.dropLast())),
-                ("33 bytes", .bytes(world.drop.data + [0])),
+                ("31 bytes", .bytes(world.claimID.data.dropLast())),
+                ("33 bytes", .bytes(world.claimID.data + [0])),
                 ("empty bytes", .bytes(Data())),
-                ("a string", .string(Data(world.drop.hex.utf8))),
-                ("a symbol", .symbol("drop")),
+                ("a string", .string(Data(world.claimID.hex.utf8))),
+                ("a symbol", .symbol("claim")),
                 ("a u32", .u32(1)),
                 ("void", .void),
                 ("an address", try address(Sample.sender)),
             ]
             for (label, value) in wrongIDs {
-                rejects(entry.editingRoot { $0.args[slot] = value }, intent, .dropID, label)
+                rejects(entry.editingRoot { $0.args[slot] = value }, intent, .claimID, label)
             }
         }
     }
 
-    func testRejectsAnIntentForAnotherDrop() throws {
-        let other = try DropID(hex: Sample.drop3)
-        rejects(createPhoneEntry, .create(from: world.sender, dropID: other, recipient: nil, amount: world.amount), .dropID)
-        rejects(claimEntry, .claim(account: world.recipient, dropID: other), .dropID)
-        rejects(declineEntry, .decline(account: world.recipient, dropID: other), .dropID)
+    func testRejectsAnIntentForAnotherClaim() throws {
+        let other = try ClaimID(hex: Sample.claim3)
+        rejects(createPhoneEntry, .create(from: world.sender, claimID: other, recipient: nil, amount: world.amount), .claimID)
+        rejects(claimEntry, .claim(account: world.recipient, claimID: other), .claimID)
+        rejects(declineEntry, .decline(account: world.recipient, claimID: other), .claimID)
     }
 
-    // MARK: create_drop arguments
+    // MARK: create_claim arguments
 
     func testRejectsAWrongSenderArgument() throws {
         for (entry, intent) in [(createPhoneEntry!, world.createPhone()), (createKnownEntry!, world.createKnown())] {
@@ -285,7 +285,7 @@ final class EscrowInvocationGuardTests: XCTestCase {
     func testRejectsAnIntentForAnotherAmount() throws {
         for baseUnits: Int64 in [1, 24_999_999, 25_000_001, Int64.max] {
             let other = try USDCAmount(baseUnits: baseUnits)
-            rejects(createPhoneEntry, .create(from: world.sender, dropID: world.drop, recipient: nil, amount: other), .amount, "\(baseUnits)")
+            rejects(createPhoneEntry, .create(from: world.sender, claimID: world.claimID, recipient: nil, amount: other), .amount, "\(baseUnits)")
         }
     }
 
@@ -323,11 +323,11 @@ final class EscrowInvocationGuardTests: XCTestCase {
         // The entry is the one the relay returned; the user chose differently.
         rejects(createPhoneEntry, world.createKnown(), .recipient, "the user chose a recipient, the entry has none")
         rejects(createKnownEntry, world.createPhone(), .recipient, "the user chose none, the entry has a recipient")
-        let other = EscrowIntent.create(from: world.sender, dropID: world.drop, recipient: try StellarAddress(Sample.otherAccount), amount: world.amount)
+        let other = EscrowIntent.create(from: world.sender, claimID: world.claimID, recipient: try StellarAddress(Sample.otherAccount), amount: world.amount)
         rejects(createKnownEntry, other, .recipient, "the user chose somebody else")
     }
 
-    // MARK: create_drop sub-invocations
+    // MARK: create_claim sub-invocations
 
     private func withSubs(_ subs: [SorobanAuthorizedInvocationXDR]) -> SorobanAuthorizationEntryXDR {
         var entry = createPhoneEntry!
@@ -383,7 +383,7 @@ final class EscrowInvocationGuardTests: XCTestCase {
     }
 
     func testRejectsAFundingCallToAnotherFunction() throws {
-        for name in ["transfer_from", "approve", "mint", "burn", "Transfer", "transfer ", "claim", "create_drop", ""] {
+        for name in ["transfer_from", "approve", "mint", "burn", "Transfer", "transfer ", "claim", "create_claim", ""] {
             rejects(createPhoneEntry.editingSub { $0.functionName = Data(name.utf8) }, world.createPhone(), .function, name)
         }
         rejects(createPhoneEntry.editingSub { $0.functionName = Data([0xff]) }, world.createPhone(), .function, "non-UTF-8")
@@ -485,11 +485,11 @@ final class EscrowInvocationGuardTests: XCTestCase {
             XCTAssertTrue(text.contains("25000000"), text)
             XCTAssertTrue(text.contains("99"), text)
         }
-        let wrongDrop = claimEntry.editingRoot { $0.args[0] = .bytes(Data(count: 32)) }
-        XCTAssertThrowsError(try guardian.verify(wrongDrop, intent: world.claim())) { error in
+        let wrongClaim = claimEntry.editingRoot { $0.args[0] = .bytes(Data(count: 32)) }
+        XCTAssertThrowsError(try guardian.verify(wrongClaim, intent: world.claim())) { error in
             let text = String(describing: error)
-            XCTAssertTrue(text.contains("dropID"), text)
-            XCTAssertTrue(text.contains(Sample.drop1), text)
+            XCTAssertTrue(text.contains("claimID"), text)
+            XCTAssertTrue(text.contains(Sample.claim1), text)
         }
     }
 
@@ -506,7 +506,7 @@ final class EscrowInvocationGuardTests: XCTestCase {
         for (entry, intent) in probes {
             do { try guardian.verify(entry, intent: intent) } catch let error as InvocationGuardError { seen.insert(error.field) }
         }
-        XCTAssertEqual(seen, [.escrowContract, .dropID, .recipient, .attestation, .validUntil])
+        XCTAssertEqual(seen, [.escrowContract, .claimID, .recipient, .attestation, .validUntil])
     }
 
     // MARK: Cases
@@ -527,8 +527,8 @@ private extension EscrowIntent {
         }
     }
 
-    /// Where the drop id sits in the argument list.
-    var dropIDSlot: Int {
+    /// Where the claim id sits in the argument list.
+    var claimIDSlot: Int {
         switch self {
         case .create: 1
         case .claim, .decline: 0

@@ -67,7 +67,7 @@ final class LiveTestnetTests: XCTestCase {
         let recipient = try XCTUnwrap(SampleData.tobi.address)
         let recipientBefore = try await reader.balance(of: recipient)
         let payment = OutgoingPayment(
-            from: descriptor.cAddress, route: .address(recipient), amount: try USDCAmount(parsing: "1.5"), reason: "live test", dropID: .random())
+            from: descriptor.cAddress, route: .address(recipient), amount: try USDCAmount(parsing: "1.5"), reason: "live test", claimID: .random())
         let receipt = try await service.send(payment, idempotencyKey: RelayClient.newIdempotencyKey())
         print("LIVE sent tx=\(receipt.txHash) confirmed=\(receipt.confirmed)")
         XCTAssertTrue(receipt.confirmed)
@@ -80,7 +80,7 @@ final class LiveTestnetTests: XCTestCase {
 
         // 5. Sending more than is held fails in words, and moves nothing.
         let tooMuch = OutgoingPayment(
-            from: descriptor.cAddress, route: .address(recipient), amount: try USDCAmount(parsing: "100"), reason: "live test", dropID: .random())
+            from: descriptor.cAddress, route: .address(recipient), amount: try USDCAmount(parsing: "100"), reason: "live test", claimID: .random())
         do {
             _ = try await service.send(tooMuch, idempotencyKey: RelayClient.newIdempotencyKey())
             XCTFail("an overdraft was sent")
@@ -140,11 +140,11 @@ final class LiveTestnetTests: XCTestCase {
         let relayer = HiyRelayerClient(relay: relay, log: log)
         let reader = USDCBalanceReader(network: network)
 
-        // The Mac user (me) and a peer standing in for another Hiy user.
+        // The Mac user (me) and a face standing in for another Hiy user.
         let me = try await liveWallet(network, relay, relayer: relayer)
-        let peer = try await liveWallet(network, relay, relayer: relayer)
+        let face = try await liveWallet(network, relay, relayer: relayer)
         try fund(me.descriptor.cAddress, usdc: "5")
-        try fund(peer.descriptor.cAddress, usdc: "5")
+        try fund(face.descriptor.cAddress, usdc: "5")
 
         let machine = OnboardingMachine(
             probe: FakeCredentialProbe([], then: .found(credentialID: me.descriptor.credentialID)), registrar: FakePasskeyRegistrar([]),
@@ -157,58 +157,58 @@ final class LiveTestnetTests: XCTestCase {
         func balance() async throws -> Int64 { try await reader.balance(of: me.descriptor.cAddress).baseUnits }
         let amount = try USDCAmount(parsing: "1.5")
 
-        // 1. A peer pays me. It shows as an incoming card; accepting releases it to me.
-        let incoming = DropID.random()
-        _ = try await peer.service.send(
-            OutgoingPayment(from: peer.descriptor.cAddress, route: .hiyAccount(me.descriptor.cAddress), amount: amount, reason: "Taxi", dropID: incoming),
+        // 1. A face pays me. It shows as an incoming card; accepting releases it to me.
+        let incoming = ClaimID.random()
+        _ = try await face.service.send(
+            OutgoingPayment(from: face.descriptor.cAddress, route: .hiyAccount(me.descriptor.cAddress), amount: amount, reason: "Taxi", claimID: incoming),
             idempotencyKey: RelayClient.newIdempotencyKey())
         let start = try await balance()
         model.refreshPayments(); await model.waitForPayments()
-        let channelID = try XCTUnwrap(model.paymentChannels.first?.id)
-        let card = try XCTUnwrap((model.threads[channelID] ?? []).compactMap { item -> PaymentCard? in if case .payment(let c) = item { c } else { nil } }.first)
+        let conversationID = try XCTUnwrap(model.paymentConversations.first?.id)
+        let card = try XCTUnwrap((model.threads[conversationID] ?? []).compactMap { item -> PaymentCard? in if case .payment(let c) = item { c } else { nil } }.first)
         XCTAssertEqual(card.status, .incoming)
         model.acceptIncoming(id: card.id); await model.waitForSettlements()
         let afterAccept = try await balance()
         print("LIVE accept: balance \(start) -> \(afterAccept)")
         XCTAssertEqual(afterAccept - start, amount.baseUnits, "accepting released the money to me")
 
-        // 2. The peer pays me again; I decline and it goes back to the peer.
-        let declined = DropID.random()
-        let peerBefore = try await reader.balance(of: peer.descriptor.cAddress).baseUnits
-        _ = try await peer.service.send(
-            OutgoingPayment(from: peer.descriptor.cAddress, route: .hiyAccount(me.descriptor.cAddress), amount: amount, reason: "Lunch", dropID: declined),
+        // 2. The face pays me again; I decline and it goes back to the face.
+        let declined = ClaimID.random()
+        let faceBefore = try await reader.balance(of: face.descriptor.cAddress).baseUnits
+        _ = try await face.service.send(
+            OutgoingPayment(from: face.descriptor.cAddress, route: .hiyAccount(me.descriptor.cAddress), amount: amount, reason: "Lunch", claimID: declined),
             idempotencyKey: RelayClient.newIdempotencyKey())
         model.refreshPayments(); await model.waitForPayments()
         model.declineIncoming(id: PaymentCard.id(for: declined)); await model.waitForSettlements()
-        let peerAfter = try await reader.balance(of: peer.descriptor.cAddress).baseUnits
-        XCTAssertEqual(peerAfter, peerBefore, "declining returned the money to the sender")
+        let faceAfter = try await reader.balance(of: face.descriptor.cAddress).baseUnits
+        XCTAssertEqual(faceAfter, faceBefore, "declining returned the money to the sender")
         let afterDecline = try await balance()
         XCTAssertEqual(afterDecline, afterAccept, "and it never touched my balance")
 
-        // 3. I pay a phone number. The money is locked (my balance drops), the card waits, a code claims it for the peer.
+        // 3. I pay a phone number. The money is locked (my balance claims), the card waits, a code claims it for the face.
         let phone = "+2348012345678"
-        let locked = DropID.random()
+        let locked = ClaimID.random()
         let beforeLock = try await balance()
         _ = try await me.service.send(
-            OutgoingPayment(from: me.descriptor.cAddress, route: .phone(phone), amount: amount, reason: "Dinner", dropID: locked),
+            OutgoingPayment(from: me.descriptor.cAddress, route: .phone(phone), amount: amount, reason: "Dinner", claimID: locked),
             idempotencyKey: RelayClient.newIdempotencyKey())
         let afterLock = try await balance()
         XCTAssertEqual(afterLock, beforeLock - amount.baseUnits, "the escrow holds it")
         model.refreshPayments(); await model.waitForPayments()
         let waiting = (model.threads.values.flatMap { $0 }.compactMap { item -> PaymentCard? in if case .payment(let c) = item { c } else { nil } })
-            .first { $0.dropID == locked }
+            .first { $0.claimID == locked }
         guard case .waiting(let expiresAt)? = waiting?.status else { return XCTFail("not waiting: \(String(describing: waiting?.status))") }
         XCTAssertEqual(expiresAt.timeIntervalSinceNow, 86_400, accuracy: 120, "24 hours from creation")
 
-        try await relay.phoneStart(dropID: locked, phone: phone)
+        try await relay.phoneStart(claimID: locked, phone: phone)
         let code = try XCTUnwrap(
             try String(contentsOfFile: otpPath, encoding: .utf8).split(separator: "\n").last.flatMap {
                 (try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any])?["code"] as? String
             }, "the development OTP file has no code")
-        let peerBeforeClaim = try await reader.balance(of: peer.descriptor.cAddress).baseUnits
-        try await peer.repository.settleWithPhone(.accept, dropID: locked, phone: phone, code: code, as: peer.descriptor.cAddress)
-        let peerAfterClaim = try await reader.balance(of: peer.descriptor.cAddress).baseUnits
-        XCTAssertEqual(peerAfterClaim - peerBeforeClaim, amount.baseUnits, "the phone code claimed it")
+        let faceBeforeClaim = try await reader.balance(of: face.descriptor.cAddress).baseUnits
+        try await face.repository.settleWithPhone(.accept, claimID: locked, phone: phone, code: code, as: face.descriptor.cAddress)
+        let faceAfterClaim = try await reader.balance(of: face.descriptor.cAddress).baseUnits
+        XCTAssertEqual(faceAfterClaim - faceBeforeClaim, amount.baseUnits, "the phone code claimed it")
 
         let sponsored = await log.entries.map(\.kind)
         print("LIVE sponsored: \(sponsored)")

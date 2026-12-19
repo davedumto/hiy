@@ -82,7 +82,7 @@ describe("relay v1 over HTTP on testnet", { concurrency: false }, () => {
   }
 
   const prepare = async (amount: bigint, to: string = recipient.publicKey(), from: string = account): Promise<{ reply: Reply; preparedId: string; entry: xdr.SorobanAuthorizationEntry }> => {
-    const reply = await api("POST", "/v1/transfers/prepare", { from, to, amount: amount.toString(), idempotencyKey: `it-${randomBytes(8).toString("hex")}` });
+    const reply = await api("POST", "/v1/hiys/prepare", { from, to, amount: amount.toString(), idempotencyKey: `it-${randomBytes(8).toString("hex")}` });
     assert.equal(reply.status, 200, `prepare: ${JSON.stringify(reply.body)}`);
     return { reply, preparedId: reply.body.preparedId, entry: entryFromBase64(reply.body.authEntryXdr) };
   };
@@ -93,7 +93,7 @@ describe("relay v1 over HTTP on testnet", { concurrency: false }, () => {
     signAuthEntry({ entry: p.entry, networkPassphrase: net.passphrase, signatureExpirationLedger: expiryFor(p), signer: signerScVal, privateKey: key.privateKey, assertion });
 
   const submit = (preparedId: string, signedEntry: xdr.SorobanAuthorizationEntry, expiration: number): Promise<Reply> =>
-    api("POST", "/v1/transfers/submit", { preparedId, signedAuthEntryXdr: entryToBase64(signedEntry), signatureExpirationLedger: expiration });
+    api("POST", "/v1/hiys/submit", { preparedId, signedAuthEntryXdr: entryToBase64(signedEntry), signatureExpirationLedger: expiration });
 
   const signatureOf = (entry: xdr.SorobanAuthorizationEntry): xdr.ScVal => {
     const c = entry.credentials;
@@ -114,7 +114,7 @@ describe("relay v1 over HTTP on testnet", { concurrency: false }, () => {
     assert.equal(reply.status >= 400, true, `${id} must be rejected`);
     assert.equal(reply.body.error.code, code, `${id}: ${JSON.stringify(reply.body)}`);
     if (causePattern) assert.match(reply.body.error.cause ?? "", causePattern, `${id}: cause text`);
-    const status = await api("GET", `/v1/transfers/${preparedId}`);
+    const status = await api("GET", `/v1/hiys/${preparedId}`);
     assert.equal(status.body.status, "prepared", `${id}: a rejected submission must not consume the prepared transfer`);
     assert.equal(await sacBalance(net, sac, new Address(account), relayKey), before, `${id}: no money moved`);
     return reply;
@@ -168,7 +168,7 @@ describe("relay v1 over HTTP on testnet", { concurrency: false }, () => {
   });
 
   it("3. /prepare is refused for an account that is not deployed yet (policy)", async () => {
-    const reply = await api("POST", "/v1/transfers/prepare", { from: account, to: recipient.publicKey(), amount: "1", idempotencyKey: `it-${randomBytes(8).toString("hex")}` });
+    const reply = await api("POST", "/v1/hiys/prepare", { from: account, to: recipient.publicKey(), amount: "1", idempotencyKey: `it-${randomBytes(8).toString("hex")}` });
     assert.equal(reply.status, 403, JSON.stringify(reply.body));
     assert.equal(reply.body.error.code, "policy_denied");
   });
@@ -202,10 +202,10 @@ describe("relay v1 over HTTP on testnet", { concurrency: false }, () => {
     const p = await prepare(TRANSFER);
     assert.equal(p.reply.body.networkPassphrase, net.passphrase);
     assert.equal(inspectEntry(p.entry).version, "v2");
-    const again = await api("POST", "/v1/transfers/prepare", { from: account, to: recipient.publicKey(), amount: TRANSFER.toString(), idempotencyKey: "idem" });
-    const replay = await api("POST", "/v1/transfers/prepare", { from: account, to: recipient.publicKey(), amount: TRANSFER.toString(), idempotencyKey: "idem" });
+    const again = await api("POST", "/v1/hiys/prepare", { from: account, to: recipient.publicKey(), amount: TRANSFER.toString(), idempotencyKey: "idem" });
+    const replay = await api("POST", "/v1/hiys/prepare", { from: account, to: recipient.publicKey(), amount: TRANSFER.toString(), idempotencyKey: "idem" });
     assert.deepEqual(replay.body, again.body, "prepare is idempotent");
-    const conflict = await api("POST", "/v1/transfers/prepare", { from: account, to: recipient.publicKey(), amount: (TRANSFER + 1n).toString(), idempotencyKey: "idem" });
+    const conflict = await api("POST", "/v1/hiys/prepare", { from: account, to: recipient.publicKey(), amount: (TRANSFER + 1n).toString(), idempotencyKey: "idem" });
     assert.equal(conflict.status, 409);
 
     mainSigned = signAs(p, passkey);
@@ -221,7 +221,7 @@ describe("relay v1 over HTTP on testnet", { concurrency: false }, () => {
     cases.push({ id: "main", description: "valid passkey-signed 2.5 USDC transfer through /prepare and /submit", rejected: false, where: "accepted", httpStatus: 200, txHash: mainTxHash });
     log("6. transfer", { txHash: mainTxHash, recipientBaseUnits: TRANSFER, senderBaseUnits: FUND - TRANSFER });
 
-    const status = await api("GET", `/v1/transfers/${p.preparedId}`);
+    const status = await api("GET", `/v1/hiys/${p.preparedId}`);
     assert.deepEqual(status.body, { preparedId: p.preparedId, status: "success", txHash: mainTxHash });
 
     const resubmit = await submit(p.preparedId, mainSigned.signedEntry, expiration);

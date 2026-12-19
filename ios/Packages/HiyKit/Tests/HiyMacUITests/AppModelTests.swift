@@ -154,19 +154,19 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(keys.count, 2)
     }
 
-    func testFinishSendReturnsToTheRecipientsChannel() async throws {
+    func testFinishSendReturnsToTheRecipientsConversation() async throws {
         let r = try await rig()
         await pay(r.model, to: SampleData.ama)
         r.model.finishSend()
-        XCTAssertEqual(r.model.selectedChannelID, "ama")
+        XCTAssertEqual(r.model.selectedConversationID, "ama")
         XCTAssertTrue(r.model.path.isEmpty)
         XCTAssertNil(r.model.send)
-        XCTAssertTrue(r.model.sampleDataOn, "the channel the card sits in has to be visible")
+        XCTAssertTrue(r.model.sampleDataOn, "the conversation the card sits in has to be visible")
     }
 
     func testAcceptingTheSampleIncomingCardIsLocalAndOnlyOnce() async throws {
         let r = try await rig()
-        r.model.selectedChannelID = "me"
+        r.model.selectedConversationID = "me"
         let id = SampleData.incomingCard().id
         r.model.acceptIncoming(id: id)
         r.model.acceptIncoming(id: id)
@@ -179,18 +179,18 @@ final class AppModelTests: XCTestCase {
 
     func testPayingTheSampleShareSettlesTheSampleBillOnly() async throws {
         let r = try await rig()
-        XCTAssertEqual(r.model.split.settled.dollarsDisplay, "$36.00")
+        XCTAssertEqual(r.model.hiyve.settled.dollarsDisplay, "$36.00")
         r.model.paySampleShare()
         r.model.paySampleShare()
-        XCTAssertEqual(r.model.split.settled.dollarsDisplay, "$84.00")
-        XCTAssertEqual(r.model.walletHistory.filter { $0.id == "wallet-split" }.count, 1)
+        XCTAssertEqual(r.model.hiyve.settled.dollarsDisplay, "$84.00")
+        XCTAssertEqual(r.model.walletHistory.filter { $0.id == "wallet-hiyve" }.count, 1)
         let keys = await r.send.keys
         XCTAssertTrue(keys.isEmpty, "no payment reached the network")
     }
 
-    func testNotesGoToTheSelectedChannelAndEmptyOnesAreIgnored() async throws {
+    func testNotesGoToTheSelectedConversationAndEmptyOnesAreIgnored() async throws {
         let r = try await rig()
-        r.model.selectedChannelID = "tobi"
+        r.model.selectedConversationID = "tobi"
         let before = r.model.selectedThread.count
         r.model.sendNote("   ")
         XCTAssertEqual(r.model.selectedThread.count, before)
@@ -209,40 +209,40 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(events, [true, false])
     }
 
-    func testSelectingAChannelClosesOpenScreens() async throws {
+    func testSelectingAConversationClosesOpenScreens() async throws {
         let r = try await rig()
         r.model.push(.wallet); r.model.push(.settings)
         r.model.select(SampleData.sundayLunch)
         XCTAssertTrue(r.model.path.isEmpty)
-        XCTAssertEqual(r.model.selectedChannelID, "sunday")
+        XCTAssertEqual(r.model.selectedConversationID, "sunday")
         r.model.pop()
         XCTAssertTrue(r.model.path.isEmpty)
     }
 
-    func testLeavingAChatInThePopoverGoesToTheChannelListAndPickingOneComesBack() async throws {
+    func testLeavingAChatInThePopoverGoesToTheConversationListAndPickingOneComesBack() async throws {
         let r = try await rig()
         r.model.select(SampleData.sundayLunch)
-        r.model.push(.channels)
-        XCTAssertEqual(r.model.path, [.channels])
-        r.model.select(SampleData.tobiChannel)
-        XCTAssertTrue(r.model.path.isEmpty, "choosing a channel leaves the list")
-        XCTAssertEqual(r.model.selectedChannelID, "tobi")
+        r.model.push(.conversations)
+        XCTAssertEqual(r.model.path, [.conversations])
+        r.model.select(SampleData.tobiConversation)
+        XCTAssertTrue(r.model.path.isEmpty, "choosing a conversation leaves the list")
+        XCTAssertEqual(r.model.selectedConversationID, "tobi")
     }
 
-    func testBackFromTheChannelListReturnsToTheChat() async throws {
+    func testBackFromTheConversationListReturnsToTheChat() async throws {
         let r = try await rig()
         r.model.select(SampleData.sundayLunch)
-        r.model.push(.channels)
+        r.model.push(.conversations)
         r.model.pop()
         XCTAssertTrue(r.model.path.isEmpty)
-        XCTAssertEqual(r.model.selectedChannelID, "sunday", "going back keeps the same chat")
+        XCTAssertEqual(r.model.selectedConversationID, "sunday", "going back keeps the same chat")
     }
 
-    func testWalletOpenedFromTheChannelListBacksOutToTheList() async throws {
+    func testWalletOpenedFromTheConversationListBacksOutToTheList() async throws {
         let r = try await rig()
-        r.model.push(.channels); r.model.push(.wallet)
+        r.model.push(.conversations); r.model.push(.wallet)
         r.model.pop()
-        XCTAssertEqual(r.model.path, [.channels])
+        XCTAssertEqual(r.model.path, [.conversations])
     }
 
     func testOwnAvatarUsesTheMacAccountPictureWhenThereIsOne() async throws {
@@ -253,11 +253,11 @@ final class AppModelTests: XCTestCase {
         XCTAssertNil(without.model.accountPicture, "no picture falls back to the initial")
     }
 
-    func testSampleChannelsAreHiddenUntilSwitchedOn() async throws {
+    func testSampleConversationsAreHiddenUntilSwitchedOn() async throws {
         let r = try await rig()
-        XCTAssertTrue(r.model.channels.isEmpty)
+        XCTAssertTrue(r.model.conversations.isEmpty)
         r.model.sampleDataOn = true
-        XCTAssertEqual(r.model.channels.count, SampleData.channels.count)
+        XCTAssertEqual(r.model.conversations.count, SampleData.conversations.count)
     }
 
     func testEverySampleAddressIsAValidDistinctContractAddress() {

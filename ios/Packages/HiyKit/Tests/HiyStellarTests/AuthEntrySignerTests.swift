@@ -232,7 +232,7 @@ final class AuthEntrySignerTests: XCTestCase {
             ("wrong funding amount", good.editingSub { $0.args[2] = .i128(Int128PartsXDR(hi: 0, lo: 1)) }, world.createPhone(), .amount),
             ("extra sub-invocation", extraSub, world.createPhone(), .subInvocations),
             ("a recipient the user did not choose", good.editingRoot { $0.args[2] = .address(try! world.recipient.scAddress()) }, world.createPhone(), .recipient),
-            ("another drop", good.editingRoot { $0.args[1] = .bytes(Data(count: 32)) }, world.createPhone(), .dropID),
+            ("another claim", good.editingRoot { $0.args[1] = .bytes(Data(count: 32)) }, world.createPhone(), .claimID),
             ("another escrow", good.editingRoot { $0.contractAddress = try! world.usdc.scAddress() }, world.createPhone(), .escrowContract),
             ("a claim entry for a create intent", try world.settleEntry("claim"), world.createPhone(), .credentialsAddress),
             ("a decline entry for a claim intent", try world.settleEntry("decline"), world.claim(), .function),
@@ -265,7 +265,7 @@ final class AuthEntrySignerTests: XCTestCase {
         let entry = try world.createEntry(recipient: nil)
         do {
             _ = try await escrowSigner.sign(
-                authEntryXDR: entry.base64XDR, escrowIntent: .create(from: world.sender, dropID: world.drop, recipient: nil, amount: .zero),
+                authEntryXDR: entry.base64XDR, escrowIntent: .create(from: world.sender, claimID: world.claimID, recipient: nil, amount: .zero),
                 signatureExpirationLedger: 10)
             XCTFail("must throw")
         } catch {

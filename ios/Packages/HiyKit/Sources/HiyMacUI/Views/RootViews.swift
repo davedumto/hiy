@@ -14,19 +14,19 @@ struct RouteScreen: View {
         case .wallet: WalletScreen(model: model)
         case .receive: ReceiveScreen(model: model)
         case .settings: SettingsScreen(model: model)
-        case .channels: ChannelListScreen(model: model)
+        case .conversations: ConversationListScreen(model: model)
         case .info(let title): InfoScreen(model: model, title: title)
         }
     }
 }
 
-/// What sits under any pushed screens: the channel, or a new wallet's home.
+/// What sits under any pushed screens: the conversation, or a new wallet's home.
 struct HomeContent: View {
     let model: AppModel
     var showsExpandControl = true
 
     var body: some View {
-        if model.showsChannels { ChannelView(model: model, showsExpandControl: showsExpandControl) } else { HomeReadyView(model: model) }
+        if model.showsConversations { ConversationView(model: model, showsExpandControl: showsExpandControl) } else { HomeReadyView(model: model) }
     }
 }
 
@@ -76,7 +76,7 @@ public struct PopoverRootView: View {
     }
 }
 
-/// The expanded window, 860 x 752: the sidebar of channels and the same detail the popover shows.
+/// The expanded window, 860 x 752: the sidebar of conversations and the same detail the popover shows.
 public struct ExpandedRootView: View {
     public static let size = CGSize(width: 860, height: 752)
     let model: AppModel
@@ -85,7 +85,7 @@ public struct ExpandedRootView: View {
 
     public var body: some View {
         HStack(spacing: 0) {
-            ChannelsSidebar(model: model).frame(width: 400).clipped().background(Theme.Surface.glassSidebarTint)
+            ConversationsSidebar(model: model).frame(width: 400).clipped().background(Theme.Surface.glassSidebarTint)
             Theme.Surface.divider.frame(width: 1)
             ZStack {
                 Theme.Surface.glassTint
@@ -104,7 +104,7 @@ public struct ExpandedRootView: View {
     }
 }
 
-struct ChannelsSidebar: View {
+struct ConversationsSidebar: View {
     let model: AppModel
 
     var body: some View {
@@ -122,14 +122,14 @@ struct ChannelsSidebar: View {
                     .lineLimit(1).fixedSize()
                 IconView(.chevronDown, size: 12).foregroundStyle(Theme.Text.secondary)
                 Spacer()
-                Text(Copy.text("home.list.limit", ["n": "\(SampleData.hostedChannels)", "limit": "\(SampleData.hostedChannelLimit)"]))
+                Text(Copy.text("home.list.limit", ["n": "\(SampleData.hostedHiyves)", "limit": "\(SampleData.hostedHiyveLimit)"]))
                     .font(Theme.font(Theme.Size.label, Theme.Weight.button)).foregroundStyle(Theme.Text.secondary).multilineTextAlignment(.center)
                     .lineLimit(1).fixedSize().padding(.horizontal, 12).padding(.vertical, 6).background(Theme.Surface.fill3, in: Capsule())
             }.padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 12)
-            if model.showsChannels {
+            if model.showsConversations {
                 ScrollView {
                     VStack(spacing: 0) {
-                        ForEach(model.channels) { channel in ChannelRow(channel: channel, model: model) }
+                        ForEach(model.conversations) { conversation in ConversationRow(conversation: conversation, model: model) }
                         HStack(spacing: 12) {
                             Circle().stroke(Theme.Text.disabled, lineWidth: 1).frame(width: 42, height: 42)
                                 .overlay(IconView(.link, size: 16).foregroundStyle(Theme.Text.secondary))
@@ -157,22 +157,22 @@ struct ChannelsSidebar: View {
     }
 }
 
-struct ChannelRow: View {
-    let channel: Channel
+struct ConversationRow: View {
+    let conversation: Conversation
     let model: AppModel
 
     var body: some View {
-        let selected = model.selectedChannelID == channel.id
-        Button { model.select(channel) } label: {
+        let selected = model.selectedConversationID == conversation.id
+        Button { model.select(conversation) } label: {
             HStack(alignment: .top, spacing: 12) {
-                AvatarView(initial: channel.id == "me" ? model.avatarInitial : String(channel.title.prefix(1)), tintKey: channel.tintKey, size: 42, isGroup: channel.kind == .group, image: channel.id == "me" ? model.accountPicture : nil)
+                AvatarView(initial: conversation.id == "me" ? model.avatarInitial : String(conversation.title.prefix(1)), tintKey: conversation.tintKey, size: 42, isHiyve: conversation.kind == .hiyve, image: conversation.id == "me" ? model.accountPicture : nil)
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
-                        Text(channel.id == "me" ? model.displayName : channel.title).font(Theme.font(Theme.Size.body + 2, Theme.Weight.headline)).foregroundStyle(Theme.Text.primary)
+                        Text(conversation.id == "me" ? model.displayName : conversation.title).font(Theme.font(Theme.Size.body + 2, Theme.Weight.headline)).foregroundStyle(Theme.Text.primary)
                         Spacer()
-                        Text(Self.time(channel)).font(Theme.font(Theme.Size.small)).foregroundStyle(Theme.Text.timeLabel)
+                        Text(Self.time(conversation)).font(Theme.font(Theme.Size.small)).foregroundStyle(Theme.Text.timeLabel)
                     }
-                    Text(Self.preview(model.threads[channel.id] ?? [], channel: channel)).font(Theme.font(Theme.Size.small + 1)).foregroundStyle(Theme.Text.secondary)
+                    Text(Self.preview(model.threads[conversation.id] ?? [], conversation: conversation)).font(Theme.font(Theme.Size.small + 1)).foregroundStyle(Theme.Text.secondary)
                         .lineLimit(1).padding(.horizontal, 10).padding(.vertical, 5).background(Theme.Surface.fill2, in: Capsule())
                 }
             }
@@ -182,12 +182,12 @@ struct ChannelRow: View {
         }.buttonStyle(.plain)
     }
 
-    static func time(_ channel: Channel) -> String {
-        ["me": "9:14", "flat4b": "08:30", "sunday": "1d", "tobi": "Mon", "ama": "Sun"][channel.id] ?? ""
+    static func time(_ conversation: Conversation) -> String {
+        ["me": "9:14", "flat4b": "08:30", "sunday": "1d", "tobi": "Mon", "ama": "Sun"][conversation.id] ?? ""
     }
 
-    static func preview(_ items: [ThreadItem], channel: Channel) -> String {
-        if channel.id == "sunday" { return Copy.text("home.list.preview.hiyve", ["settled": "$36", "total": "$120"]) }
+    static func preview(_ items: [ThreadItem], conversation: Conversation) -> String {
+        if conversation.id == "sunday" { return Copy.text("home.list.preview.hiyve", ["settled": "$36", "total": "$120"]) }
         for item in items.reversed() {
             switch item {
             case .text(_, _, let text): return text
@@ -200,8 +200,8 @@ struct ChannelRow: View {
     }
 }
 
-/// Leaving a chat in the popover: every channel, and the screens the header does not reach.
-struct ChannelListScreen: View {
+/// Leaving a chat in the popover: every conversation, and the screens the header does not reach.
+struct ConversationListScreen: View {
     let model: AppModel
 
     var body: some View {
@@ -209,7 +209,7 @@ struct ChannelListScreen: View {
             NavBar(title: Copy.text("home.list.title")) { model.pop() }
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    VStack(spacing: 2) { ForEach(model.channels) { channel in ChannelRow(channel: channel, model: model) } }
+                    VStack(spacing: 2) { ForEach(model.conversations) { conversation in ConversationRow(conversation: conversation, model: model) } }
                     GroupedList {
                         row(Copy.text("home.actions.hiy")) { model.push(.choosePayee) }
                         RowDivider()

@@ -4,14 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, it } from "node:test";
 import Database from "better-sqlite3";
-import { MAX_STRIKES, Store, type DropRecord, type TransferRecord } from "./store.js";
+import { MAX_STRIKES, Store, type ClaimRecord, type HiyRecord } from "./store.js";
 
 const hash = (n: number): string => n.toString(16).padStart(64, "0");
 
-function transfer(over: Partial<TransferRecord> = {}): TransferRecord {
+function transfer(over: Partial<HiyRecord> = {}): HiyRecord {
   return {
     preparedId: "prep_1", idempotencyKey: "key-1", requestHash: "h1", from: "CFROM", to: "GTO", amount: 25_000_000n, entryXdr: "AAAA",
-    latestLedger: 100, state: "prepared", signedEntryXdr: null, txHash: null, failure: null, strikes: 0, kind: "transfer", params: null, createdAt: 1_000, updatedAt: 1_000, ...over,
+    latestLedger: 100, state: "prepared", signedEntryXdr: null, txHash: null, failure: null, strikes: 0, kind: "hiy", params: null, createdAt: 1_000, updatedAt: 1_000, ...over,
   };
 }
 
@@ -45,55 +45,55 @@ describe("Store", () => {
   it("round-trips a transfer, keeping the amount exact beyond 2^53", () => {
     const s = open();
     const big = 9_223_372_036_854_775_807n;
-    s.insertTransfer(transfer({ amount: big }));
-    const back = s.getTransfer("prep_1")!;
+    s.insertHiy(transfer({ amount: big }));
+    const back = s.getHiy("prep_1")!;
     assert.equal(back.amount, big);
     assert.deepEqual(back, transfer({ amount: big }));
-    assert.deepEqual(s.getTransferByKey("key-1"), back);
-    assert.equal(s.getTransfer("nope"), undefined);
+    assert.deepEqual(s.getHiyByKey("key-1"), back);
+    assert.equal(s.getHiy("nope"), undefined);
   });
 
   it("enforces a unique idempotency key and a unique prepared id", () => {
     const s = open();
-    s.insertTransfer(transfer());
-    assert.throws(() => s.insertTransfer(transfer({ preparedId: "prep_2" })), /UNIQUE/);
-    assert.throws(() => s.insertTransfer(transfer({ idempotencyKey: "key-2" })), /UNIQUE/);
+    s.insertHiy(transfer());
+    assert.throws(() => s.insertHiy(transfer({ preparedId: "prep_2" })), /UNIQUE/);
+    assert.throws(() => s.insertHiy(transfer({ idempotencyKey: "key-2" })), /UNIQUE/);
   });
 
   it("moves prepared -> pending -> success, and only in that order", () => {
     const s = open();
-    s.insertTransfer(transfer());
+    s.insertHiy(transfer());
     s.markPending("prep_1", "SIGNED", hash(7), 2_000);
-    const pending = s.getTransfer("prep_1")!;
+    const pending = s.getHiy("prep_1")!;
     assert.deepEqual([pending.state, pending.signedEntryXdr, pending.txHash, pending.updatedAt], ["pending", "SIGNED", hash(7), 2_000]);
     assert.throws(() => s.markPending("prep_1", "OTHER", hash(8), 3_000), /not in state prepared/, "cannot be sent twice");
     assert.equal(s.markFinished("prep_1", "success", null, 4_000), true);
-    assert.equal(s.getTransfer("prep_1")!.state, "success");
-    assert.equal(s.getTransfer("prep_1")!.signedEntryXdr, "SIGNED");
+    assert.equal(s.getHiy("prep_1")!.state, "success");
+    assert.equal(s.getHiy("prep_1")!.signedEntryXdr, "SIGNED");
   });
 
   it("stores a failure and returns it", () => {
     const s = open();
-    s.insertTransfer(transfer());
+    s.insertHiy(transfer());
     s.markPending("prep_1", "SIGNED", hash(7), 2_000);
     s.markFinished("prep_1", "failed", { code: "transaction_failed", message: "m", cause: "c" }, 3_000);
-    assert.deepEqual(s.getTransfer("prep_1")!.failure, { code: "transaction_failed", message: "m", cause: "c" });
+    assert.deepEqual(s.getHiy("prep_1")!.failure, { code: "transaction_failed", message: "m", cause: "c" });
   });
 
   it("markFinished is a no-op that reports false when the transfer is not pending", () => {
     const s = open();
-    s.insertTransfer(transfer());
+    s.insertHiy(transfer());
     assert.equal(s.markFinished("prep_1", "success", null, 1), false, "still prepared");
     s.markPending("prep_1", "SIGNED", hash(7), 2);
     assert.equal(s.markFinished("prep_1", "success", null, 3), true);
     assert.equal(s.markFinished("prep_1", "failed", { code: "x", message: "y" }, 4), false, "first writer wins");
-    assert.equal(s.getTransfer("prep_1")!.state, "success");
+    assert.equal(s.getHiy("prep_1")!.state, "success");
     assert.equal(s.markFinished("missing", "success", null, 5), false);
   });
 
   it("refuses a state outside the allowed set", () => {
     const s = open();
-    assert.throws(() => s.insertTransfer(transfer({ state: "weird" as never })), /CHECK/);
+    assert.throws(() => s.insertHiy(transfer({ state: "weird" as never })), /CHECK/);
   });
 
   describe("recordStrike (D-028)", () => {
@@ -101,7 +101,7 @@ describe("Store", () => {
 
     it("counts up and leaves the transfer prepared until the last strike, which stores the reason", () => {
       const s = open();
-      s.insertTransfer(transfer());
+      s.insertHiy(transfer());
       for (let strike = 1; strike < MAX_STRIKES; strike++) {
         const t = s.recordStrike("prep_1", reason, 2_000 + strike)!;
         assert.equal(t.strikes, strike);
@@ -117,25 +117,25 @@ describe("Store", () => {
 
     it("counts nothing once the transfer is closed, sent or finished, or when it does not exist", () => {
       const s = open();
-      s.insertTransfer(transfer({ preparedId: "closed", idempotencyKey: "k1", strikes: MAX_STRIKES, state: "rejected" }));
-      s.insertTransfer(transfer({ preparedId: "sent", idempotencyKey: "k2" }));
+      s.insertHiy(transfer({ preparedId: "closed", idempotencyKey: "k1", strikes: MAX_STRIKES, state: "rejected" }));
+      s.insertHiy(transfer({ preparedId: "sent", idempotencyKey: "k2" }));
       s.markPending("sent", "SIGNED", hash(1), 5);
-      s.insertTransfer(transfer({ preparedId: "done", idempotencyKey: "k3" }));
+      s.insertHiy(transfer({ preparedId: "done", idempotencyKey: "k3" }));
       s.markPending("done", "SIGNED", hash(2), 5);
       s.markFinished("done", "success", null, 6);
       for (const id of ["closed", "sent", "done", "missing"]) assert.equal(s.recordStrike(id, reason, 9), undefined, id);
-      assert.equal(s.getTransfer("closed")?.strikes, MAX_STRIKES, "never past the maximum");
-      assert.equal(s.getTransfer("sent")?.strikes, 0);
-      assert.equal(s.getTransfer("sent")?.state, "pending");
-      assert.equal(s.getTransfer("done")?.state, "success");
+      assert.equal(s.getHiy("closed")?.strikes, MAX_STRIKES, "never past the maximum");
+      assert.equal(s.getHiy("sent")?.strikes, 0);
+      assert.equal(s.getHiy("sent")?.state, "pending");
+      assert.equal(s.getHiy("done")?.state, "success");
     });
 
     it("cannot be sent after it closed: markPending refuses a rejected transfer", () => {
       const s = open();
-      s.insertTransfer(transfer());
+      s.insertHiy(transfer());
       for (let i = 0; i < MAX_STRIKES; i++) s.recordStrike("prep_1", reason, 2_000);
       assert.throws(() => s.markPending("prep_1", "SIGNED", hash(1), 3_000), /not in state prepared/);
-      assert.equal(s.getTransfer("prep_1")?.txHash, null);
+      assert.equal(s.getHiy("prep_1")?.txHash, null);
     });
   });
 
@@ -147,37 +147,37 @@ describe("Store", () => {
     it("creates missing directories and keeps data across reopen", () => {
       const path = join(tmp(), "nested", "deeper", "relay.sqlite");
       const a = open(path);
-      a.insertTransfer(transfer());
+      a.insertHiy(transfer());
       a.close();
       const b = open(path);
-      assert.equal(b.getTransfer("prep_1")?.amount, 25_000_000n);
+      assert.equal(b.getHiy("prep_1")?.amount, 25_000_000n);
     });
 
     it("keeps the strike count and the closed state across a restart", () => {
       const path = join(tmp(), "relay.sqlite");
       const a = open(path);
-      a.insertTransfer(transfer());
+      a.insertHiy(transfer());
       a.recordStrike("prep_1", { code: "expired_signature", message: "m" }, 2_000);
       a.recordStrike("prep_1", { code: "expired_signature", message: "m" }, 2_001);
       a.close();
       const b = open(path);
-      assert.equal(b.getTransfer("prep_1")?.strikes, 2);
-      assert.equal(b.getTransfer("prep_1")?.state, "prepared");
+      assert.equal(b.getHiy("prep_1")?.strikes, 2);
+      assert.equal(b.getHiy("prep_1")?.state, "prepared");
       assert.equal(b.recordStrike("prep_1", { code: "expired_signature", message: "last" }, 2_002)?.state, "rejected");
       b.close();
       const c = open(path);
-      assert.equal(c.getTransfer("prep_1")?.state, "rejected");
-      assert.equal(c.getTransfer("prep_1")?.failure?.message, "last");
+      assert.equal(c.getHiy("prep_1")?.state, "rejected");
+      assert.equal(c.getHiy("prep_1")?.failure?.message, "last");
     });
 
-    it("a new database is schema v3 and accepts the rejected state", () => {
+    it("a new database is schema v4 and accepts the rejected state", () => {
       const path = join(tmp(), "fresh.sqlite");
       open(path).close();
       const raw = new Database(path);
-      assert.equal(raw.pragma("user_version", { simple: true }), 3);
+      assert.equal(raw.pragma("user_version", { simple: true }), 4);
       raw.close();
       const s = open(path);
-      assert.doesNotThrow(() => s.insertTransfer(transfer({ state: "rejected", strikes: MAX_STRIKES })));
+      assert.doesNotThrow(() => s.insertHiy(transfer({ state: "rejected", strikes: MAX_STRIKES })));
     });
 
     describe("migration from schema v1", () => {
@@ -204,7 +204,7 @@ describe("Store", () => {
         raw.close();
       };
 
-      it("keeps every row and every column, starts the strike count at 0 and moves to v3", () => {
+      it("keeps every row and every column, starts the strike count at 0 and moves to v4", () => {
         const path = join(tmp(), "v1.sqlite");
         writeV1(path);
         const s = open(path);
@@ -212,7 +212,7 @@ describe("Store", () => {
         assert.deepEqual(s.getAccount("C1"), { address: "C1", credentialId: "aa", publicKey: "04", deployTxHash: null, createdAt: 1 });
         assert.equal(s.getDeployRequest("dk")?.address, "C1");
         for (const [id, state] of [["prepared", "prepared"], ["pending", "pending"], ["success", "success"], ["failed", "failed"]] as const) {
-          const t = s.getTransfer(`p_${id}`)!;
+          const t = s.getHiy(`p_${id}`)!;
           assert.equal(t.state, state, id);
           assert.equal(t.strikes, 0, id);
           assert.equal(t.amount, 9_007_199_254_740_993n, `${id}: amount exact beyond 2^53`);
@@ -220,15 +220,15 @@ describe("Store", () => {
           assert.equal(t.createdAt, 1_000);
           assert.equal(t.updatedAt, 1_001);
         }
-        assert.equal(s.getTransfer("p_pending")?.txHash, hash(1));
-        assert.equal(s.getTransfer("p_pending")?.signedEntryXdr, "SIGNED");
-        assert.deepEqual(s.getTransfer("p_failed")?.failure, { code: "transaction_failed", message: "m", cause: "c" });
+        assert.equal(s.getHiy("p_pending")?.txHash, hash(1));
+        assert.equal(s.getHiy("p_pending")?.signedEntryXdr, "SIGNED");
+        assert.deepEqual(s.getHiy("p_failed")?.failure, { code: "transaction_failed", message: "m", cause: "c" });
         s.close();
 
         const raw = new Database(path);
-        assert.equal(raw.pragma("user_version", { simple: true }), 3);
+        assert.equal(raw.pragma("user_version", { simple: true }), 4);
         const tables = (raw.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all() as Array<{ name: string }>).map((r) => r.name);
-        assert.deepEqual(tables, ["accounts", "deploy_requests", "drop_calls", "drops", "phone_codes", "prepared_transfers", "sponsored_txs"], "no leftover temporary table");
+        assert.deepEqual(tables, ["accounts", "claim_calls", "claims", "deploy_requests", "phone_codes", "prepared_hiys", "sponsored_txs"], "no leftover temporary table");
         raw.close();
       });
 
@@ -237,11 +237,11 @@ describe("Store", () => {
         writeV1(path);
         const s = open(path);
         for (let i = 0; i < MAX_STRIKES; i++) s.recordStrike("p_prepared", { code: "expired_signature", message: "m" }, 5_000);
-        assert.equal(s.getTransfer("p_prepared")?.state, "rejected");
-        assert.throws(() => s.insertTransfer(transfer({ preparedId: "new", idempotencyKey: "k_prepared" })), /UNIQUE/);
-        assert.throws(() => s.insertTransfer(transfer({ preparedId: "p_pending", idempotencyKey: "other" })), /UNIQUE/);
-        assert.throws(() => s.insertTransfer(transfer({ preparedId: "bad", idempotencyKey: "kb", state: "weird" as never })), /CHECK/);
-        assert.doesNotThrow(() => s.insertTransfer(transfer({ preparedId: "ok", idempotencyKey: "kok" })));
+        assert.equal(s.getHiy("p_prepared")?.state, "rejected");
+        assert.throws(() => s.insertHiy(transfer({ preparedId: "new", idempotencyKey: "k_prepared" })), /UNIQUE/);
+        assert.throws(() => s.insertHiy(transfer({ preparedId: "p_pending", idempotencyKey: "other" })), /UNIQUE/);
+        assert.throws(() => s.insertHiy(transfer({ preparedId: "bad", idempotencyKey: "kb", state: "weird" as never })), /CHECK/);
+        assert.doesNotThrow(() => s.insertHiy(transfer({ preparedId: "ok", idempotencyKey: "kok" })));
       });
 
       it("migrating twice is a no-op: a v2 file reopens with its data and strikes", () => {
@@ -251,27 +251,95 @@ describe("Store", () => {
         first.recordStrike("p_prepared", { code: "expired_signature", message: "m" }, 5_000);
         first.close();
         const again = open(path);
-        assert.equal(again.getTransfer("p_prepared")?.strikes, 1);
-        assert.equal(again.getTransfer("p_success")?.state, "success");
+        assert.equal(again.getHiy("p_prepared")?.strikes, 1);
+        assert.equal(again.getHiy("p_success")?.state, "success");
       });
     });
 
-    it("migrates a v2 file to v3: existing transfers become kind transfer, and the drop tables appear", () => {
+    it("migrates a v2 file to v4: existing hiys get kind hiy, and the claim tables appear", () => {
       const path = join(tmp(), "v2.sqlite");
       const first = open(path);
-      first.insertTransfer(transfer({ preparedId: "old", idempotencyKey: "old-key" }));
+      first.insertHiy(transfer({ preparedId: "old", idempotencyKey: "old-key" }));
       first.close();
-      // Put the file back to exactly what a v2 relay left: no kind/params columns, no drop tables, user_version 2.
+      // Put the file back to exactly what a v2 relay left: no kind/params columns, no claim tables, user_version 2.
       const raw = new Database(path);
-      raw.exec("DROP TABLE drops; DROP TABLE phone_codes; DROP TABLE sponsored_txs; ALTER TABLE prepared_transfers DROP COLUMN kind; ALTER TABLE prepared_transfers DROP COLUMN params_json;");
+      raw.exec("DROP TABLE claims; DROP TABLE claim_calls; DROP TABLE phone_codes; DROP TABLE sponsored_txs; ALTER TABLE prepared_hiys RENAME TO prepared_transfers; ALTER TABLE prepared_transfers DROP COLUMN kind; ALTER TABLE prepared_transfers DROP COLUMN params_json;");
       raw.pragma("user_version = 2");
       raw.close();
 
       const s = open(path);
-      const old = s.getTransfer("old")!;
-      assert.equal(old.kind, "transfer");
+      const old = s.getHiy("old")!;
+      assert.equal(old.kind, "hiy");
       assert.equal(old.params, null);
-      assert.equal(s.listDrops("C1", 10).length, 0);
+      assert.equal(s.listClaims("C1", 10).length, 0);
+    });
+
+    it("migrates a v3 file to v4 (drop -> claim, transfer -> hiy) and keeps every row", () => {
+      const path = join(tmp(), "v3.sqlite");
+      const id = "ab".repeat(32);
+      const raw = new Database(path);
+      // Exactly what a v3 relay wrote: the retired names, on purpose.
+      raw.exec(`
+        CREATE TABLE accounts (address TEXT PRIMARY KEY, credential_id TEXT NOT NULL, public_key TEXT NOT NULL, deploy_tx_hash TEXT, created_at INTEGER NOT NULL);
+        CREATE TABLE deploy_requests (idempotency_key TEXT PRIMARY KEY, request_hash TEXT NOT NULL, address TEXT NOT NULL, tx_hash TEXT, created_at INTEGER NOT NULL);
+        CREATE TABLE prepared_transfers (
+          prepared_id TEXT PRIMARY KEY, idempotency_key TEXT NOT NULL UNIQUE, request_hash TEXT NOT NULL, from_address TEXT NOT NULL,
+          to_address TEXT NOT NULL, amount TEXT NOT NULL, entry_xdr TEXT NOT NULL, latest_ledger INTEGER NOT NULL,
+          state TEXT NOT NULL CHECK (state IN ('prepared','pending','success','failed','rejected')), signed_entry_xdr TEXT, tx_hash TEXT,
+          failure_json TEXT, strikes INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+          kind TEXT NOT NULL DEFAULT 'transfer', params_json TEXT);
+        CREATE TABLE drops (
+          drop_id TEXT PRIMARY KEY, sender TEXT NOT NULL, recipient TEXT, phone TEXT, amount TEXT NOT NULL, reason TEXT NOT NULL,
+          created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, state TEXT NOT NULL CHECK (state IN ('open','claimed','declined','refunded')),
+          create_tx_hash TEXT, settle_tx_hash TEXT, refund_tx_hash TEXT);
+        CREATE INDEX drops_sender ON drops (sender);
+        CREATE INDEX drops_recipient ON drops (recipient);
+        CREATE INDEX drops_open_expiry ON drops (state, expires_at);
+        CREATE TABLE phone_codes (id INTEGER PRIMARY KEY AUTOINCREMENT, drop_id TEXT NOT NULL, code_hash TEXT NOT NULL, expires_at INTEGER NOT NULL,
+          attempts INTEGER NOT NULL DEFAULT 0, used INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
+        CREATE INDEX phone_codes_drop ON phone_codes (drop_id, created_at);
+        CREATE TABLE drop_calls (idempotency_key TEXT PRIMARY KEY, request_hash TEXT NOT NULL, tx_hash TEXT NOT NULL,
+          status TEXT NOT NULL CHECK (status IN ('success','pending')), created_at INTEGER NOT NULL);
+        CREATE TABLE sponsored_txs (tx_hash TEXT PRIMARY KEY, kind TEXT NOT NULL, account TEXT, drop_id TEXT, created_at INTEGER NOT NULL);
+        INSERT INTO accounts VALUES ('C1', 'aa', '04', NULL, 1);
+        INSERT INTO deploy_requests VALUES ('dk', 'dh', 'C1', NULL, 2);
+        INSERT INTO drops VALUES ('${id}', 'CSENDER', NULL, '+2348012345678', '9007199254740993', 'Taxi', 1000, 87400, 'open', '${hash(1)}', NULL, NULL);
+        INSERT INTO phone_codes (drop_id, code_hash, expires_at, attempts, used, created_at) VALUES ('${id}', 'ch', 5000, 2, 0, 1100);
+        INSERT INTO drop_calls VALUES ('call-key', 'rh', '${hash(2)}', 'success', 1200);
+        INSERT INTO sponsored_txs VALUES ('${hash(1)}', 'create', 'C1', '${id}', 1000);
+        INSERT INTO sponsored_txs VALUES ('${hash(3)}', 'transfer', 'C1', NULL, 1300);
+      `);
+      const insert = raw.prepare("INSERT INTO prepared_transfers VALUES (?, ?, 'h', 'CFROM', 'GTO', '5', 'AAAA', 100, 'prepared', NULL, NULL, NULL, 0, 1000, 1001, ?, ?)");
+      insert.run("p_plain", "k_plain", "transfer", null);
+      insert.run("p_create", "k_create", "drop-create", JSON.stringify({ kind: "create", dropId: id, recipient: null, phone: "+2348012345678", reason: "Taxi" }));
+      insert.run("p_claim", "k_claim", "drop-claim", JSON.stringify({ kind: "claim", dropId: id }));
+      raw.pragma("user_version = 3");
+      raw.close();
+
+      const s = open(path);
+      assert.equal(s.getAccount("C1")?.address, "C1");
+      assert.equal(s.getDeployRequest("dk")?.address, "C1");
+      const claim = s.getClaim(id)!;
+      assert.equal(claim.claimId, id);
+      assert.equal(claim.phone, "+2348012345678");
+      assert.equal(claim.amount, 9_007_199_254_740_993n);
+      assert.equal(claim.state, "open");
+      assert.equal(s.listClaims("CSENDER", 10).length, 1);
+      assert.equal(s.openClaimsExpiredBy(90_000, 10).length, 1, "the open-expiry index still works");
+      assert.equal(s.latestOpenPhoneCode(id)?.attempts, 2);
+      assert.equal(s.getClaimCall("call-key")?.txHash, hash(2));
+      assert.deepEqual(s.listSponsored(10).map((r) => [r.kind, r.claimId]).sort(), [["create", id], ["hiy", null]]);
+      assert.equal(s.getHiy("p_plain")?.kind, "hiy");
+      assert.equal(s.getHiy("p_create")?.kind, "claim-create");
+      assert.equal(s.getHiy("p_claim")?.kind, "claim-claim");
+      assert.deepEqual(JSON.parse(s.getHiy("p_create")!.params!), { kind: "create", claimId: id, recipient: null, phone: "+2348012345678", reason: "Taxi" });
+      s.close();
+
+      const after = new Database(path);
+      assert.equal(after.pragma("user_version", { simple: true }), 4);
+      const names = (after.prepare("SELECT name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name").all() as Array<{ name: string }>).map((r) => r.name);
+      assert.deepEqual(names.filter((n) => /drop|transfer/.test(n)), [], "no retired name is left in the schema");
+      after.close();
     });
 
     it("refuses a database written by a newer schema", () => {
@@ -283,89 +351,89 @@ describe("Store", () => {
     });
   });
 
-  describe("drops", () => {
-    const drop = (over: Partial<DropRecord> = {}): DropRecord => ({
-      dropId: "d1".padEnd(64, "0"), sender: "CSENDER", recipient: "CRECIPIENT", phone: null, amount: 9_223_372_036_854_775_807n, reason: "Taxi",
+  describe("claims", () => {
+    const claim = (over: Partial<ClaimRecord> = {}): ClaimRecord => ({
+      claimId: "d1".padEnd(64, "0"), sender: "CSENDER", recipient: "CRECIPIENT", phone: null, amount: 9_223_372_036_854_775_807n, reason: "Taxi",
       createdAt: 1_000, expiresAt: 87_400, state: "open", createTxHash: hash(1), settleTxHash: null, refundTxHash: null, ...over,
     });
 
-    it("round-trips a drop with an exact amount and lists it for the sender and for the recipient, newest first", () => {
+    it("round-trips a claim with an exact amount and lists it for the sender and for the recipient, newest first", () => {
       const s = open();
-      s.insertDrop(drop());
-      s.insertDrop(drop({ dropId: "d2".padEnd(64, "0"), createdAt: 2_000, recipient: null, phone: "+2348012345678" }));
-      assert.deepEqual(s.getDrop("d1".padEnd(64, "0")), drop());
-      assert.deepEqual(s.listDrops("CSENDER", 10).map((d) => d.createdAt), [2_000, 1_000]);
-      assert.deepEqual(s.listDrops("CRECIPIENT", 10).map((d) => d.createdAt), [1_000]);
-      assert.equal(s.listDrops("CNOBODY", 10).length, 0);
-      assert.equal(s.listDrops("CSENDER", 1).length, 1, "the limit applies");
+      s.insertClaim(claim());
+      s.insertClaim(claim({ claimId: "d2".padEnd(64, "0"), createdAt: 2_000, recipient: null, phone: "+2348012345678" }));
+      assert.deepEqual(s.getClaim("d1".padEnd(64, "0")), claim());
+      assert.deepEqual(s.listClaims("CSENDER", 10).map((d) => d.createdAt), [2_000, 1_000]);
+      assert.deepEqual(s.listClaims("CRECIPIENT", 10).map((d) => d.createdAt), [1_000]);
+      assert.equal(s.listClaims("CNOBODY", 10).length, 0);
+      assert.equal(s.listClaims("CSENDER", 1).length, 1, "the limit applies");
     });
 
-    it("keeps the first record when the same drop id is inserted again", () => {
+    it("keeps the first record when the same claim id is inserted again", () => {
       const s = open();
-      s.insertDrop(drop());
-      s.insertDrop(drop({ reason: "changed" }));
-      assert.equal(s.getDrop("d1".padEnd(64, "0"))?.reason, "Taxi");
+      s.insertClaim(claim());
+      s.insertClaim(claim({ reason: "changed" }));
+      assert.equal(s.getClaim("d1".padEnd(64, "0"))?.reason, "Taxi");
     });
 
-    it("lists only open drops that have expired, oldest expiry first, and settles one once", () => {
+    it("lists only open claims that have expired, oldest expiry first, and settles one once", () => {
       const s = open();
-      s.insertDrop(drop({ dropId: "a".repeat(64), expiresAt: 500 }));
-      s.insertDrop(drop({ dropId: "b".repeat(64), expiresAt: 300 }));
-      s.insertDrop(drop({ dropId: "c".repeat(64), expiresAt: 9_999 }));
-      s.insertDrop(drop({ dropId: "d".repeat(64), expiresAt: 100, state: "claimed" }));
-      assert.deepEqual(s.openDropsExpiredBy(600, 10).map((d) => d.dropId[0]), ["b", "a"]);
-      assert.equal(s.settleDrop("a".repeat(64), "refunded", hash(7)), true);
-      assert.equal(s.settleDrop("a".repeat(64), "refunded", hash(8)), false, "first writer wins");
-      assert.equal(s.getDrop("a".repeat(64))?.refundTxHash, hash(7));
-      assert.deepEqual(s.openDropsExpiredBy(600, 10).map((d) => d.dropId[0]), ["b"]);
+      s.insertClaim(claim({ claimId: "a".repeat(64), expiresAt: 500 }));
+      s.insertClaim(claim({ claimId: "b".repeat(64), expiresAt: 300 }));
+      s.insertClaim(claim({ claimId: "c".repeat(64), expiresAt: 9_999 }));
+      s.insertClaim(claim({ claimId: "d".repeat(64), expiresAt: 100, state: "claimed" }));
+      assert.deepEqual(s.openClaimsExpiredBy(600, 10).map((d) => d.claimId[0]), ["b", "a"]);
+      assert.equal(s.settleClaim("a".repeat(64), "refunded", hash(7)), true);
+      assert.equal(s.settleClaim("a".repeat(64), "refunded", hash(8)), false, "first writer wins");
+      assert.equal(s.getClaim("a".repeat(64))?.refundTxHash, hash(7));
+      assert.deepEqual(s.openClaimsExpiredBy(600, 10).map((d) => d.claimId[0]), ["b"]);
     });
 
     it("keeps a claim's hash apart from a refund's", () => {
       const s = open();
-      s.insertDrop(drop());
-      assert.equal(s.settleDrop("d1".padEnd(64, "0"), "claimed", hash(3)), true);
-      const back = s.getDrop("d1".padEnd(64, "0"))!;
+      s.insertClaim(claim());
+      assert.equal(s.settleClaim("d1".padEnd(64, "0"), "claimed", hash(3)), true);
+      const back = s.getClaim("d1".padEnd(64, "0"))!;
       assert.equal(back.settleTxHash, hash(3));
       assert.equal(back.refundTxHash, null);
     });
 
-    it("remembers the refund that was sent; a resend after a failed one replaces it, and a settled drop is left alone", () => {
+    it("remembers the refund that was sent; a resend after a failed one replaces it, and a settled claim is left alone", () => {
       const s = open();
-      s.insertDrop(drop());
+      s.insertClaim(claim());
       s.markRefundSent("d1".padEnd(64, "0"), hash(1));
       s.markRefundSent("d1".padEnd(64, "0"), hash(2));
-      assert.equal(s.getDrop("d1".padEnd(64, "0"))?.refundTxHash, hash(2));
-      s.settleDrop("d1".padEnd(64, "0"), "refunded", hash(2));
+      assert.equal(s.getClaim("d1".padEnd(64, "0"))?.refundTxHash, hash(2));
+      s.settleClaim("d1".padEnd(64, "0"), "refunded", hash(2));
       s.markRefundSent("d1".padEnd(64, "0"), hash(3));
-      assert.equal(s.getDrop("d1".padEnd(64, "0"))?.refundTxHash, hash(2));
+      assert.equal(s.getClaim("d1".padEnd(64, "0"))?.refundTxHash, hash(2));
     });
 
     it("rejects a state outside the four", () => {
-      assert.throws(() => open().insertDrop(drop({ state: "weird" as never })), /CHECK/);
+      assert.throws(() => open().insertClaim(claim({ state: "weird" as never })), /CHECK/);
     });
   });
 
   describe("phone codes and the sponsorship log", () => {
     it("counts codes in a window, tracks attempts, and uses a code up once", () => {
       const s = open();
-      s.insertPhoneCode("drop", "h1", 5_000, 1_000);
-      s.insertPhoneCode("drop", "h2", 6_000, 2_000);
-      assert.equal(s.countPhoneCodesSince("drop", 1_500), 1);
-      assert.equal(s.countPhoneCodesSince("drop", 0), 2);
-      const latest = s.latestOpenPhoneCode("drop")!;
+      s.insertPhoneCode("claim", "h1", 5_000, 1_000);
+      s.insertPhoneCode("claim", "h2", 6_000, 2_000);
+      assert.equal(s.countPhoneCodesSince("claim", 1_500), 1);
+      assert.equal(s.countPhoneCodesSince("claim", 0), 2);
+      const latest = s.latestOpenPhoneCode("claim")!;
       assert.equal(latest.codeHash, "h2");
       assert.equal(s.bumpPhoneAttempts(latest.id), 1);
       assert.equal(s.bumpPhoneAttempts(latest.id), 2);
       assert.equal(s.usePhoneCode(latest.id), true);
       assert.equal(s.usePhoneCode(latest.id), false);
-      assert.equal(s.latestOpenPhoneCode("drop")?.codeHash, "h1", "the used code is skipped");
+      assert.equal(s.latestOpenPhoneCode("claim")?.codeHash, "h1", "the used code is skipped");
     });
 
     it("logs a sponsored transaction once and lists newest first", () => {
       const s = open();
-      s.recordSponsored({ txHash: hash(1), kind: "create", account: "C1", dropId: "d", createdAt: 10 });
-      s.recordSponsored({ txHash: hash(1), kind: "create", account: "C1", dropId: "d", createdAt: 11 });
-      s.recordSponsored({ txHash: hash(2), kind: "refund", account: null, dropId: "d", createdAt: 20 });
+      s.recordSponsored({ txHash: hash(1), kind: "create", account: "C1", claimId: "d", createdAt: 10 });
+      s.recordSponsored({ txHash: hash(1), kind: "create", account: "C1", claimId: "d", createdAt: 11 });
+      s.recordSponsored({ txHash: hash(2), kind: "refund", account: null, claimId: "d", createdAt: 20 });
       assert.deepEqual(s.listSponsored(10).map((r) => r.kind), ["refund", "create"]);
     });
   });

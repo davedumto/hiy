@@ -49,17 +49,17 @@ struct SecondaryButton: View {
     }
 }
 
-/// A round avatar (a person) or a rounded square (a group), with the person's initial.
+/// A round avatar (a person) or a rounded square (a hiyve), with the person's initial.
 struct AvatarView: View {
     let initial: String
     let tintKey: String
     var size: CGFloat = 46
-    var isGroup = false
+    var isHiyve = false
     /// A photo to show instead of the initial (the user's Mac account picture).
     var image: NSImage?
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: isGroup ? size * 0.3 : size / 2)
+        let shape = RoundedRectangle(cornerRadius: isHiyve ? size * 0.3 : size / 2)
         Group {
             if let image {
                 Image(nsImage: image).resizable().scaledToFill()

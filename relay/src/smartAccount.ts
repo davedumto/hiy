@@ -387,7 +387,7 @@ export interface SignedEntry {
  */
 /**
  * One context rule id per authorization context: the root call and every sub-invocation each count (OZ
- * ContextRuleIdsLengthMismatch, #3014, otherwise). A plain transfer has one context; an escrow `create_drop` has two.
+ * ContextRuleIdsLengthMismatch, #3014, otherwise). A plain transfer has one context; an escrow `create_claim` has two.
  */
 export function defaultContextRuleIds(root: xdr.SorobanAuthorizedInvocation): number[] {
   const count = (i: xdr.SorobanAuthorizedInvocation): number => 1 + i.subInvocations.reduce((n: number, sub: xdr.SorobanAuthorizedInvocation) => n + count(sub), 0);

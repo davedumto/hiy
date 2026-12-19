@@ -95,7 +95,7 @@ struct WalletScreen: View {
                                 ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
                                     if index > 0 { RowDivider() }
                                     HStack(spacing: 12) {
-                                        if let tint = entry.tintKey { AvatarView(initial: String(entry.title.split(separator: " ").last?.prefix(1) ?? "?"), tintKey: tint, size: 34, isGroup: true) }
+                                        if let tint = entry.tintKey { AvatarView(initial: String(entry.title.split(separator: " ").last?.prefix(1) ?? "?"), tintKey: tint, size: 34, isHiyve: true) }
                                         VStack(alignment: .leading) {
                                             Text(entry.title).font(Theme.font(Theme.Size.body + 3)).foregroundStyle(Theme.Text.primary)
                                             Text(entry.detail).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)

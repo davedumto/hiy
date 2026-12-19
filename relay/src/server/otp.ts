@@ -1,5 +1,5 @@
 /**
- * Delivery of the phone code. There is no SMS provider yet (docs/relay-v2-drops.md): the only sender that exists is a
+ * Delivery of the phone code. There is no SMS provider yet (docs/relay-v2-claims.md): the only sender that exists is a
  * development one that appends the code to a local file. It is a MOCK, it is refused in production, and the file lives
  * under the git-ignored `data/` directory.
  */

@@ -2,8 +2,8 @@ import CryptoKit
 import Foundation
 import HiyCore
 
-/// The local sample data for everything that has no backend yet (D-034): channels, threads, voice notes, pins,
-/// groups and bills, and the wallet history before the first real payment. It is shown with a visible
+/// The local sample data for everything that has no backend yet (D-034): conversations, threads, voice notes, pins,
+/// hiyves and bills, and the wallet history before the first real payment. It is shown with a visible
 /// "Sample data" label, and nothing in it is read from or written to the network.
 ///
 /// The one exception is each person's address: a real, valid testnet contract address derived from the
@@ -27,32 +27,32 @@ public enum SampleData {
 
     public static let people = [tobi, ama, rin]
 
-    public static let me = Channel(
-        id: "me", title: Copy.text("common.me"), subtitle: Copy.text("home.thread.subtitle.me"), kind: .person, tintKey: "Me / Kemi", person: nil)
-    public static let flat4B = Channel(
-        id: "flat4b", title: "Flat 4B", subtitle: Copy.text("hiyve.sample.members", ["count": "4"]), kind: .group, tintKey: "Flat 4B", person: nil)
-    public static let sundayLunch = Channel(
-        id: "sunday", title: "Sunday lunch", subtitle: Copy.text("hiyve.sample.open", ["count": "3"]), kind: .group, tintKey: "Sunday lunch", person: nil)
-    public static let tobiChannel = Channel(
-        id: "tobi", title: "Tobi", subtitle: Copy.text("home.thread.subtitle.person"), kind: .person, tintKey: "Tobi", person: tobi)
-    public static let amaChannel = Channel(
-        id: "ama", title: "Ama", subtitle: Copy.text("home.thread.subtitle.person"), kind: .person, tintKey: "Ama", person: ama)
+    public static let me = Conversation(
+        id: "me", title: Copy.text("common.me"), subtitle: Copy.text("home.thread.subtitle.me"), kind: .face, tintKey: "Me / Kemi", person: nil)
+    public static let flat4B = Conversation(
+        id: "flat4b", title: "Flat 4B", subtitle: Copy.text("hiyve.sample.members", ["count": "4"]), kind: .hiyve, tintKey: "Flat 4B", person: nil)
+    public static let sundayLunch = Conversation(
+        id: "sunday", title: "Sunday lunch", subtitle: Copy.text("hiyve.sample.open", ["count": "3"]), kind: .hiyve, tintKey: "Sunday lunch", person: nil)
+    public static let tobiConversation = Conversation(
+        id: "tobi", title: "Tobi", subtitle: Copy.text("home.thread.subtitle.person"), kind: .face, tintKey: "Tobi", person: tobi)
+    public static let amaConversation = Conversation(
+        id: "ama", title: "Ama", subtitle: Copy.text("home.thread.subtitle.person"), kind: .face, tintKey: "Ama", person: ama)
 
-    public static let channels = [me, flat4B, sundayLunch, tobiChannel, amaChannel]
+    public static let conversations = [me, flat4B, sundayLunch, tobiConversation, amaConversation]
 
-    /// Channels a person can start for a payment, besides the groups.
-    public static func channel(for person: Person) -> Channel? { channels.first { $0.person == person } }
+    /// Conversations a person can start for a payment, besides the hiyves.
+    public static func conversation(for person: Person) -> Conversation? { conversations.first { $0.person == person } }
 
-    /// How many channels the user hosts, out of how many the plan allows (menu "1 of 3", sidebar "Hosting 1 of 3").
-    public static let hostedChannels = 1
-    public static let hostedChannelLimit = 3
+    /// How many conversations the user hosts, out of how many the plan allows (menu "1 of 3", sidebar "Hosting 1 of 3").
+    public static let hostedHiyves = 1
+    public static let hostedHiyveLimit = 3
 
     public static func amount(_ text: String) -> USDCAmount {
         // swiftlint:disable:next force_try
         try! USDCAmount(parsing: text)
     }
 
-    /// The Me channel with an incoming payment waiting (frame E1).
+    /// The Me conversation with an incoming payment waiting (frame E1).
     public static func incomingCard() -> PaymentCard {
         PaymentCard(
             id: "sample-incoming-tobi", direction: .received, counterpart: "Tobi", amount: amount("12"),
@@ -90,9 +90,9 @@ public enum SampleData {
         ]
     }
 
-    // MARK: Split bill (frame F4)
+    // MARK: Hiyve bill (frame F4)
 
-    public struct SplitShare: Identifiable, Equatable, Sendable {
+    public struct HiyveShare: Identifiable, Equatable, Sendable {
         public enum State: Equatable, Sendable { case paid, joined, yourShare }
         public let id: String
         public let name: String
@@ -101,10 +101,10 @@ public enum SampleData {
         public var state: State
     }
 
-    public struct Split: Equatable, Sendable {
+    public struct Hiyve: Equatable, Sendable {
         public let title: String
         public let total: USDCAmount
-        public var shares: [SplitShare]
+        public var shares: [HiyveShare]
 
         public var settled: USDCAmount {
             // Integer sum of base units; the shares are small, so this cannot overflow Int64.
@@ -118,16 +118,16 @@ public enum SampleData {
             return Double(settled.baseUnits) / Double(total.baseUnits)
         }
 
-        public var yourShare: SplitShare? { shares.first { $0.id == "you" } }
+        public var yourShare: HiyveShare? { shares.first { $0.id == "you" } }
     }
 
-    public static func sundayLunchSplit() -> Split {
-        Split(
+    public static func sundayLunchHiyve() -> Hiyve {
+        Hiyve(
             title: "Sunday lunch", total: amount("120"),
             shares: [
-                SplitShare(id: "tobi", name: "Tobi", tintKey: "Tobi", amount: amount("36"), state: .paid),
-                SplitShare(id: "ama", name: "Ama", tintKey: "Ama", amount: amount("36"), state: .joined),
-                SplitShare(id: "you", name: "You", tintKey: "Me / Kemi", amount: amount("48"), state: .yourShare),
+                HiyveShare(id: "tobi", name: "Tobi", tintKey: "Tobi", amount: amount("36"), state: .paid),
+                HiyveShare(id: "ama", name: "Ama", tintKey: "Ama", amount: amount("36"), state: .joined),
+                HiyveShare(id: "you", name: "You", tintKey: "Me / Kemi", amount: amount("48"), state: .yourShare),
             ])
     }
 }

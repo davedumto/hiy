@@ -44,7 +44,7 @@ public struct DeployedAccount: Sendable, Equatable {
     public let txHash: String?
 }
 
-public struct PreparedTransfer: Sendable, Equatable {
+public struct PreparedHiy: Sendable, Equatable {
     public let preparedID: String
     /// base64 XDR of the unsigned `SorobanAuthorizationEntry`.
     public let authEntryXDR: String
@@ -52,7 +52,7 @@ public struct PreparedTransfer: Sendable, Equatable {
     public let networkPassphrase: String
 }
 
-public enum TransferState: String, Sendable, Equatable, Decodable {
+public enum HiyState: String, Sendable, Equatable, Decodable {
     /// Prepared, not submitted yet.
     case prepared
     /// Submitted to the network, no final result yet.
@@ -64,14 +64,14 @@ public enum TransferState: String, Sendable, Equatable, Decodable {
     case rejected
 }
 
-public struct SubmittedTransfer: Sendable, Equatable {
+public struct SubmittedHiy: Sendable, Equatable {
     public let txHash: String
-    public let status: TransferState
+    public let status: HiyState
 }
 
-public struct TransferStatus: Sendable, Equatable {
+public struct HiyStatus: Sendable, Equatable {
     public let preparedID: String
-    public let status: TransferState
+    public let status: HiyState
     public let txHash: String?
     /// Set when `status` is `failed` (the transaction failed on chain) or `rejected` (the last rejection).
     public let failure: Failure?
@@ -121,49 +121,49 @@ public struct RelayClient: Sendable {
         )
     }
 
-    /// `POST /v1/transfers/prepare`: the relay simulates the transfer and returns the entry to sign.
-    public func prepareTransfer(intent: TransferIntent, idempotencyKey: String) async throws -> PreparedTransfer {
+    /// `POST /v1/hiys/prepare`: the relay simulates the transfer and returns the entry to sign.
+    public func prepareHiy(intent: TransferIntent, idempotencyKey: String) async throws -> PreparedHiy {
         try Self.validate(idempotencyKey: idempotencyKey)
         let body = PrepareRequest(
             from: intent.from.string, to: intent.to.string, amount: intent.amount.baseUnitsString, idempotencyKey: idempotencyKey)
-        return try preparedTransfer(from: try await post("/v1/transfers/prepare", body))
+        return try preparedHiy(from: try await post("/v1/hiys/prepare", body))
     }
 
-    /// `POST /v1/transfers/submit`: the relay re-checks the entry, simulates in enforcing mode,
+    /// `POST /v1/hiys/submit`: the relay re-checks the entry, simulates in enforcing mode,
     /// submits and waits for the result.
-    public func submitTransfer(preparedID: String, signed: SignedAuthEntry) async throws -> SubmittedTransfer {
+    public func submitHiy(preparedID: String, signed: SignedAuthEntry) async throws -> SubmittedHiy {
         try Self.validate(preparedID: preparedID)
         let body = SubmitRequest(
             preparedId: preparedID, signedAuthEntryXdr: signed.entryXDR, signatureExpirationLedger: signed.signatureExpirationLedger)
-        return try submittedTransfer(from: try await post("/v1/transfers/submit", body))
+        return try submittedHiy(from: try await post("/v1/hiys/submit", body))
     }
 
-    /// `GET /v1/transfers/:preparedId`
-    public func transferStatus(preparedID: String) async throws -> TransferStatus {
+    /// `GET /v1/hiys/:preparedId`
+    public func hiyStatus(preparedID: String) async throws -> HiyStatus {
         try Self.validate(preparedID: preparedID)
-        return try transferStatus(from: try await send(request(method: "GET", path: "/v1/transfers/\(preparedID)", body: nil)), expecting: preparedID)
+        return try hiyStatus(from: try await send(request(method: "GET", path: "/v1/hiys/\(preparedID)", body: nil)), expecting: preparedID)
     }
 
-    // MARK: Shared response handling (v1 transfers and v2 drops answer with the same bodies)
+    // MARK: Shared response handling (v1 transfers and v2 claims answer with the same bodies)
 
-    func preparedTransfer(from response: PrepareResponse) throws -> PreparedTransfer {
+    func preparedHiy(from response: PrepareResponse) throws -> PreparedHiy {
         guard response.networkPassphrase == network.passphrase else {
             throw RelayError.networkMismatch(expected: network.passphrase, actual: response.networkPassphrase)
         }
         guard !response.authEntryXdr.isEmpty else { throw RelayError.invalidResponse("authEntryXdr is empty") }
         try Self.validate(preparedID: response.preparedId, asResponse: true)
-        return PreparedTransfer(
+        return PreparedHiy(
             preparedID: response.preparedId, authEntryXDR: response.authEntryXdr,
             latestLedger: response.latestLedger, networkPassphrase: response.networkPassphrase)
     }
 
-    func submittedTransfer(from response: SubmitResponse) throws -> SubmittedTransfer {
-        SubmittedTransfer(txHash: try transactionHash(response.txHash), status: response.status)
+    func submittedHiy(from response: SubmitResponse) throws -> SubmittedHiy {
+        SubmittedHiy(txHash: try transactionHash(response.txHash), status: response.status)
     }
 
-    func transferStatus(from response: StatusResponse, expecting preparedID: String) throws -> TransferStatus {
+    func hiyStatus(from response: StatusResponse, expecting preparedID: String) throws -> HiyStatus {
         guard response.preparedId == preparedID else { throw RelayError.invalidResponse("preparedId does not match the request") }
-        return TransferStatus(
+        return HiyStatus(
             preparedID: response.preparedId, status: response.status,
             txHash: try response.txHash.map(transactionHash), failure: response.error)
     }
@@ -290,13 +290,13 @@ struct PrepareResponse: Decodable {
     let networkPassphrase: String
 }
 
-struct SubmitResponse: Decodable { let txHash: String; let status: TransferState }
+struct SubmitResponse: Decodable { let txHash: String; let status: HiyState }
 
 struct StatusResponse: Decodable {
     let preparedId: String
-    let status: TransferState
+    let status: HiyState
     let txHash: String?
-    let error: TransferStatus.Failure?
+    let error: HiyStatus.Failure?
 }
 
 private struct ErrorEnvelope: Decodable {

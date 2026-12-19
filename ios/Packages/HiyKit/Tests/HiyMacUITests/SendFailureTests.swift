@@ -16,11 +16,11 @@ final class SendFailureTests: XCTestCase {
     func testTheRelaysOwnFailureTextNeverReachesTheScreen() async throws {
         let relayText = "the transaction failed on chain: HostError Contract #3"
         let failure = try JSONDecoder().decode(
-            TransferStatus.Failure.self, from: Data(#"{"code":"transaction_failed","message":"\#(relayText)","cause":null}"#.utf8))
-        let failed = TransferStatus(preparedID: "p1", status: .failed, txHash: nil, failure: failure)
+            HiyStatus.Failure.self, from: Data(#"{"code":"transaction_failed","message":"\#(relayText)","cause":null}"#.utf8))
+        let failed = HiyStatus(preparedID: "p1", status: .failed, txHash: nil, failure: failure)
         do {
             _ = try await RelaySendService.settle(
-                submitted: SubmittedTransfer(txHash: String(repeating: "a", count: 64), status: .pending), preparedID: "p1", attempts: 2,
+                submitted: SubmittedHiy(txHash: String(repeating: "a", count: 64), status: .pending), preparedID: "p1", attempts: 2,
                 delay: .milliseconds(1), status: { _ in failed })
             XCTFail("a failed transaction settled")
         } catch let error as SendFailure {

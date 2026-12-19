@@ -237,18 +237,18 @@ public final class MenuBarController: NSObject, NSWindowDelegate {
 
     private func showMenu() {
         let menu = NSMenu()
-        let new = NSMenuItem(title: Copy.text("menu.item.hiyve"), action: #selector(newChannel), keyEquivalent: "")
+        let new = NSMenuItem(title: Copy.text("menu.item.hiyve"), action: #selector(newConversation), keyEquivalent: "")
         new.attributedTitle = Self.titleWithBadge(
             Copy.text("menu.item.hiyve"),
-            badge: Copy.text("home.list.limit", ["n": "\(SampleData.hostedChannels)", "limit": "\(SampleData.hostedChannelLimit)"]))
+            badge: Copy.text("home.list.limit", ["n": "\(SampleData.hostedHiyves)", "limit": "\(SampleData.hostedHiyveLimit)"]))
         new.target = self
         menu.addItem(new)
         menu.addItem(item(Copy.text("menu.item.search"), #selector(search)))
         let more = NSMenuItem(title: Copy.text("menu.item.more"), action: nil, keyEquivalent: "")
         let sub = NSMenu()
-        for channel in SampleData.channels + model.paymentChannels {
-            let entry = NSMenuItem(title: channel.title, action: #selector(openChannel(_:)), keyEquivalent: "")
-            entry.representedObject = channel.id
+        for conversation in SampleData.conversations + model.paymentConversations {
+            let entry = NSMenuItem(title: conversation.title, action: #selector(openConversation(_:)), keyEquivalent: "")
+            entry.representedObject = conversation.id
             entry.target = self
             sub.addItem(entry)
         }
@@ -275,16 +275,16 @@ public final class MenuBarController: NSObject, NSWindowDelegate {
         return item
     }
 
-    @objc private func newChannel() { showPopover(); model.push(.info(Copy.text("menu.item.hiyve.title"))) }
+    @objc private func newConversation() { showPopover(); model.push(.info(Copy.text("menu.item.hiyve.title"))) }
     @objc private func search() { showPopover(); model.push(.info(Copy.text("home.toolbar.search"))) }
     @objc private func openHiy() { showPopover() }
     @objc private func openSettings() { showPopover(); model.push(.settings) }
     @objc private func quit() { NSApp.terminate(nil) }
 
-    @objc private func openChannel(_ sender: NSMenuItem) {
-        guard let id = sender.representedObject as? String, let channel = (SampleData.channels + model.paymentChannels).first(where: { $0.id == id }) else { return }
-        if SampleData.channels.contains(where: { $0.id == id }) { model.sampleDataOn = true }
-        model.select(channel)
+    @objc private func openConversation(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String, let conversation = (SampleData.conversations + model.paymentConversations).first(where: { $0.id == id }) else { return }
+        if SampleData.conversations.contains(where: { $0.id == id }) { model.sampleDataOn = true }
+        model.select(conversation)
         showPopover()
     }
 

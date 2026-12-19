@@ -2,7 +2,7 @@ import Foundation
 
 /// Who a payment was sent to, remembered on this Mac. The relay knows a payment to a phone number only as "a phone",
 /// and never stores the number in what it lists (it would let anyone who asks learn who is owed money), so the name
-/// the user picked is kept here, keyed by the payment's drop id.
+/// the user picked is kept here, keyed by the payment's claim id.
 public struct RecipientNote: Codable, Equatable, Sendable {
     public let personID: String
     public let name: String

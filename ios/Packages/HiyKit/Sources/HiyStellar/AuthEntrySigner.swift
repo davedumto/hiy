@@ -14,7 +14,7 @@ public enum AuthEntrySignerError: Error, Equatable, Sendable {
     case expirationLedgerOverflow
 }
 
-/// An authorization entry with the user's passkey signature in place, ready for `/v1/transfers/submit`.
+/// An authorization entry with the user's passkey signature in place, ready for `/v1/hiys/submit`.
 public struct SignedAuthEntry: Sendable, Equatable {
     /// base64 XDR of the signed `SorobanAuthorizationEntry`.
     public let entryXDR: String
@@ -43,7 +43,7 @@ public struct AuthEntrySigner: Sendable {
     public let passkey: any PasskeySigner
     /// An explicit list of context rule ids, for tests. `nil` (the default) uses the default rule for every
     /// authorization context in the entry: the smart account needs exactly one id per context, and a call
-    /// with a sub-invocation (an escrow `create_drop` plus its USDC transfer) has two.
+    /// with a sub-invocation (an escrow `create_claim` plus its USDC transfer) has two.
     public let contextRuleIDs: [UInt32]?
 
     public init(

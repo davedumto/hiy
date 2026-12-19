@@ -56,7 +56,7 @@ describe("assertAttestationCanBeSkipped", () => {
   });
 });
 
-describe("loadConfig: drops and the phone code", () => {
+describe("loadConfig: claims and the phone code", () => {
   it("defaults: refund job every 60 seconds, no development OTP", () => {
     const c = loadConfig({});
     assert.equal(c.refundJobIntervalSeconds, 60);

@@ -8,8 +8,8 @@ Target `HiyMac` in `ios/HiyApp.xcodeproj` (bundle id `app.hiy.mac`, macOS 14, ad
 
 | Real, on testnet | Local sample data, labelled "Sample data" |
 |---|---|
-| Wallet creation (onboarding machine, local C-address derivation) | Channels, threads, voice notes, pins |
-| Balance (Soroban RPC `getLedgerEntries`, `USDCBalanceReader`) | Contacts, groups, split bills ("Pay my share" settles the sample bill only) |
+| Wallet creation (onboarding machine, local C-address derivation) | Hiyves, threads, voice notes, pins |
+| Balance (Soroban RPC `getLedgerEntries`, `USDCBalanceReader`) | Faces, hiyves, hiyve bills ("Pay my share" settles the sample bill only) |
 | Receive: full address and copy | Add money, Cash out, Recovery, Notifications, Permissions |
 | Send: deploy if needed, prepare, sign locally, submit, confirm (`RelaySendService`) | Incoming card Accept / Decline |
 

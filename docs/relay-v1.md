@@ -49,7 +49,7 @@ response  { "address": "C...", "txHash": "<64 hex>" | null }
 
 Replaying the same key with the same body returns the same answer without a second transaction. The same key with a different body is `409 conflict`. If the address already exists on chain (deployed under another key, or by an earlier attempt that did not finish storing its answer), the endpoint answers with that address and the original deploy hash if the relay knows it, otherwise `txHash` is `null`; it sends no transaction. The account is recorded either way, so it can be used as a transfer source. A deploy that does not confirm within the poll window is `502 network_error` naming the transaction; retry with the same key.
 
-### `POST /v1/transfers/prepare`
+### `POST /v1/hiys/prepare`
 
 Build a SAC `transfer(from, to, amount)` with the relay as source, simulate it in recording mode, and return the one authorization entry the account has to sign.
 
@@ -65,7 +65,7 @@ response  { "preparedId", "authEntryXdr", "latestLedger": <u32>, "networkPassphr
 - Idempotent: the same key with the same body returns the same `preparedId` and entry, with the same nonce, from one simulation. A different body is `409 conflict`. After the 15 minutes a replay still returns the stored answer, but `/submit` is `410 expired`: prepare again with a new key.
 - The relay checks the entry it got back from the simulation before storing it: v2 credentials for `from`, a single root call `transfer(from, to, amount)` on the USDC SAC, no sub-invocations (`403 policy_denied` otherwise).
 
-### `POST /v1/transfers/submit`
+### `POST /v1/hiys/submit`
 
 ```
 request   { "preparedId", "signedAuthEntryXdr", "signatureExpirationLedger": <u32> }
@@ -80,17 +80,17 @@ In order, the relay:
 4. signs as the source account, submits, and polls `getTransaction` for up to 30 seconds;
 5. stores the result.
 
-`status` is `success` when the transaction was confirmed within the poll window and `pending` when it was submitted but not yet confirmed (poll `GET /v1/transfers/:preparedId`). A transaction that fails on chain answers `422 transaction_failed` and the stored status is `failed`.
+`status` is `success` when the transaction was confirmed within the poll window and `pending` when it was submitted but not yet confirmed (poll `GET /v1/hiys/:preparedId`). A transaction that fails on chain answers `422 transaction_failed` and the stored status is `failed`.
 
 A rejection before anything is sent (`entry_mismatch`, `expired_signature`, `simulation_failed`, `invalid_request`, `network_error`) does not use up the prepared transfer by itself: its status stays `prepared` and the nonce is unspent, so a corrected signature can be submitted until the 15 minutes pass. The transfer becomes `pending` the moment the network accepts the transaction, before the relay starts polling, and the hash is stored then.
 
-**Three-strike rule (D-028).** A prepared transfer survives two rejected submits. A rejected submit is one where the client sent something wrong: `entry_mismatch`, `expired_signature`, `simulation_failed`, or an entry that cannot be decoded or whose expiration differs from `signatureExpirationLedger` (`invalid_request`). The third closes the transfer: that response carries its own code and status (for example `422 simulation_failed`) with a note that the transfer is closed, and from then on the status is `rejected`. Every later submit for that `preparedId` is `409 conflict`, whatever it carries, even a valid signature, and the relay makes no chain call for it. Not counted: `network_error` (the relay or the network failed), `rate_limited`, `not_found`, `expired`, `conflict`, a request that fails validation before it reaches the transfer, and anything after the transaction was sent. The count is stored, so a restart does not reset it. A closed transfer never reopens; `POST /v1/transfers/prepare` with a new `idempotencyKey` makes a new one (the old key still returns the stored, closed transfer).
+**Three-strike rule (D-028).** A prepared transfer survives two rejected submits. A rejected submit is one where the client sent something wrong: `entry_mismatch`, `expired_signature`, `simulation_failed`, or an entry that cannot be decoded or whose expiration differs from `signatureExpirationLedger` (`invalid_request`). The third closes the transfer: that response carries its own code and status (for example `422 simulation_failed`) with a note that the transfer is closed, and from then on the status is `rejected`. Every later submit for that `preparedId` is `409 conflict`, whatever it carries, even a valid signature, and the relay makes no chain call for it. Not counted: `network_error` (the relay or the network failed), `rate_limited`, `not_found`, `expired`, `conflict`, a request that fails validation before it reaches the transfer, and anything after the transaction was sent. The count is stored, so a restart does not reset it. A closed transfer never reopens; `POST /v1/hiys/prepare` with a new `idempotencyKey` makes a new one (the old key still returns the stored, closed transfer).
 
 All transactions go out from the relay's one source account, so they are sent one at a time and each is awaited until it is confirmed (or the poll window ends): throughput is about one transaction per ledger. Channel accounts would lift that; not needed for testnet.
 
 Idempotent: submitting the same `preparedId` again with the same signed entry returns the stored result and never sends a second transaction (also after the 15 minutes). A different signed entry for a prepared transfer that was already submitted is `409 conflict`. Two submits for one `preparedId` at the same moment are queued; the second sees the first one's result.
 
-### `GET /v1/transfers/:preparedId`
+### `GET /v1/hiys/:preparedId`
 
 ```
 response  { "preparedId", "status": "prepared" | "pending" | "success" | "failed" | "rejected",

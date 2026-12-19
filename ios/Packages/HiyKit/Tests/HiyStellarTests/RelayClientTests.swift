@@ -109,55 +109,55 @@ final class RelayClientTests: XCTestCase {
         assertSameJSON(try body(of: request), fixture.request)
     }
 
-    func testPrepareTransfer() async throws {
+    func testPrepareHiy() async throws {
         let fixture = try RelayFixture("prepare")
         let transport = MockTransport([fixture.replying()])
         let key = try XCTUnwrap(fixture.request?["idempotencyKey"] as? String)
-        let prepared = try await client(transport).prepareTransfer(intent: try chain.intent(), idempotencyKey: key)
+        let prepared = try await client(transport).prepareHiy(intent: try chain.intent(), idempotencyKey: key)
         XCTAssertEqual(prepared.preparedID, "prep_01HZX8Q4N0K2W7M3T5B9R6V1YC")
         XCTAssertEqual(prepared.authEntryXDR, try chain.vector.string("recordedAuthEntry.xdrRecordedBySimulation"))
         XCTAssertEqual(prepared.latestLedger, 6_323_986)
         XCTAssertEqual(prepared.networkPassphrase, chain.network.passphrase)
 
         let request = try await onlyRequest(of: transport)
-        XCTAssertEqual(request.url?.path, "/v1/transfers/prepare")
+        XCTAssertEqual(request.url?.path, "/v1/hiys/prepare")
         let sent = try body(of: request)
         assertSameJSON(sent, fixture.request)
         XCTAssertTrue(sent["amount"] is String, "the amount travels as a base-unit integer string, never a JSON number")
     }
 
-    func testSubmitTransfer() async throws {
+    func testSubmitHiy() async throws {
         let fixture = try RelayFixture("submit")
         let transport = MockTransport([fixture.replying()])
         let signed = SignedAuthEntry(
             entryXDR: try chain.vector.string("steps.12_signedAuthEntryXdr"), signatureExpirationLedger: chain.expiration,
             digest: chain.digest, assertion: chain.assertion)
-        let submitted = try await client(transport).submitTransfer(preparedID: "prep_01HZX8Q4N0K2W7M3T5B9R6V1YC", signed: signed)
+        let submitted = try await client(transport).submitHiy(preparedID: "prep_01HZX8Q4N0K2W7M3T5B9R6V1YC", signed: signed)
         XCTAssertEqual(submitted.txHash, try chain.vector.string("onChain.transferTx"))
         XCTAssertEqual(submitted.status, .success)
 
         let request = try await onlyRequest(of: transport)
-        XCTAssertEqual(request.url?.path, "/v1/transfers/submit")
+        XCTAssertEqual(request.url?.path, "/v1/hiys/submit")
         assertSameJSON(try body(of: request), fixture.request)
     }
 
-    func testTransferStatusSuccess() async throws {
+    func testHiyStatusSuccess() async throws {
         let transport = MockTransport([try RelayFixture("status-success").replying()])
-        let status = try await client(transport).transferStatus(preparedID: "prep_01HZX8Q4N0K2W7M3T5B9R6V1YC")
+        let status = try await client(transport).hiyStatus(preparedID: "prep_01HZX8Q4N0K2W7M3T5B9R6V1YC")
         XCTAssertEqual(status.status, .success)
         XCTAssertEqual(status.txHash, try chain.vector.string("onChain.transferTx"))
         XCTAssertNil(status.failure)
 
         let request = try await onlyRequest(of: transport)
         XCTAssertEqual(request.httpMethod, "GET")
-        XCTAssertEqual(request.url?.path, "/v1/transfers/prep_01HZX8Q4N0K2W7M3T5B9R6V1YC")
+        XCTAssertEqual(request.url?.path, "/v1/hiys/prep_01HZX8Q4N0K2W7M3T5B9R6V1YC")
         XCTAssertNil(request.httpBody)
     }
 
-    func testTransferStatusFailedCarriesTheDecodedCause() async throws {
+    func testHiyStatusFailedCarriesTheDecodedCause() async throws {
         let fixture = try RelayFixture("status-failed")
         let transport = MockTransport([fixture.replying()])
-        let status = try await client(transport).transferStatus(preparedID: "prep_01HZX8Q4N0K2W7M3T5B9R6V1YC")
+        let status = try await client(transport).hiyStatus(preparedID: "prep_01HZX8Q4N0K2W7M3T5B9R6V1YC")
         XCTAssertEqual(status.status, .failed)
         let sample = try XCTUnwrap(JSONSerialization.jsonObject(with: fixture.response) as? [String: Any])
         XCTAssertEqual(status.txHash, try XCTUnwrap(sample["txHash"] as? String), "a failed transfer was sent, so it has a hash")
@@ -165,22 +165,22 @@ final class RelayClientTests: XCTestCase {
         XCTAssertTrue(status.failure?.cause?.contains("invokeHostFunctionTrapped") == true)
     }
 
-    func testTransferStatusRejectedHasNoTransactionAndNamesTheLastRejection() async throws {
+    func testHiyStatusRejectedHasNoTransactionAndNamesTheLastRejection() async throws {
         let transport = MockTransport([try RelayFixture("status-rejected").replying()])
-        let status = try await client(transport).transferStatus(preparedID: "prep_01HZX8Q4N0K2W7M3T5B9R6V1YC")
+        let status = try await client(transport).hiyStatus(preparedID: "prep_01HZX8Q4N0K2W7M3T5B9R6V1YC")
         XCTAssertEqual(status.status, .rejected)
         XCTAssertNil(status.txHash, "a rejected transfer was never sent")
         XCTAssertEqual(status.failure?.code, "simulation_failed")
         XCTAssertTrue(status.failure?.cause?.contains("#3114") == true)
     }
 
-    func testSubmittingAClosedTransferIsAConflictTheCallerCanRecognise() async throws {
+    func testSubmittingAClosedHiyIsAConflictTheCallerCanRecognise() async throws {
         let closed = Data(#"{"error":{"code":"conflict","message":"this prepared transfer was closed after 3 rejected submits; prepare a new one"}}"#.utf8)
         let transport = MockTransport([.init(status: 409, body: closed)])
         let signed = SignedAuthEntry(
             entryXDR: try chain.vector.string("steps.12_signedAuthEntryXdr"), signatureExpirationLedger: chain.expiration,
             digest: chain.digest, assertion: chain.assertion)
-        await XCTAssertThrowsAsync(try await client(transport).submitTransfer(preparedID: "prep_01HZX8Q4N0K2W7M3T5B9R6V1YC", signed: signed)) {
+        await XCTAssertThrowsAsync(try await client(transport).submitHiy(preparedID: "prep_01HZX8Q4N0K2W7M3T5B9R6V1YC", signed: signed)) {
             guard case .server(let status, let code, let message, _)? = $0 as? RelayError else { return XCTFail("\($0)") }
             XCTAssertEqual(status, 409)
             XCTAssertEqual(code, "conflict")
@@ -235,7 +235,7 @@ final class RelayClientTests: XCTestCase {
         var json = try XCTUnwrap(JSONSerialization.jsonObject(with: try RelayFixture("prepare").response) as? [String: Any])
         json["networkPassphrase"] = "Public Global Stellar Network ; September 2015"
         let transport = MockTransport([.init(body: try JSONSerialization.data(withJSONObject: json))])
-        await XCTAssertThrowsAsync(try await client(transport).prepareTransfer(intent: try chain.intent(), idempotencyKey: "k1")) {
+        await XCTAssertThrowsAsync(try await client(transport).prepareHiy(intent: try chain.intent(), idempotencyKey: "k1")) {
             XCTAssertEqual($0 as? RelayError, .networkMismatch(expected: self.chain.network.passphrase, actual: "Public Global Stellar Network ; September 2015"))
         }
     }
@@ -250,11 +250,11 @@ final class RelayClientTests: XCTestCase {
             ("garbage address", #"{"address":"CNOPE"}"#, { try await $0.predictAccount(credentialID: self.chain.signer.credentialID, publicKey65: self.chain.signer.publicKey65).asVoid() }),
             ("short tx hash", #"{"address":"\#(self.chain.network.accountFactory.string)","txHash":"abc"}"#, { try await $0.deployAccount(credentialID: self.chain.signer.credentialID, publicKey65: self.chain.signer.publicKey65, idempotencyKey: "k").asVoid() }),
             ("upper-case tx hash", #"{"address":"\#(self.chain.network.accountFactory.string)","txHash":"\#(good.uppercased())"}"#, { try await $0.deployAccount(credentialID: self.chain.signer.credentialID, publicKey65: self.chain.signer.publicKey65, idempotencyKey: "k").asVoid() }),
-            ("unknown status", #"{"preparedId":"p1","status":"weird"}"#, { try await $0.transferStatus(preparedID: "p1").asVoid() }),
-            ("status for another transfer", #"{"preparedId":"p2","status":"success","txHash":"\#(good)"}"#, { try await $0.transferStatus(preparedID: "p1").asVoid() }),
-            ("number amount style ledger", #"{"preparedId":"p1","authEntryXdr":"AAAA","latestLedger":"123","networkPassphrase":"\#(self.chain.network.passphrase)"}"#, { try await $0.prepareTransfer(intent: try self.chain.intent(), idempotencyKey: "k").asVoid() }),
-            ("empty entry", #"{"preparedId":"p1","authEntryXdr":"","latestLedger":1,"networkPassphrase":"\#(self.chain.network.passphrase)"}"#, { try await $0.prepareTransfer(intent: try self.chain.intent(), idempotencyKey: "k").asVoid() }),
-            ("unsafe preparedId", #"{"preparedId":"../x","authEntryXdr":"AAAA","latestLedger":1,"networkPassphrase":"\#(self.chain.network.passphrase)"}"#, { try await $0.prepareTransfer(intent: try self.chain.intent(), idempotencyKey: "k").asVoid() }),
+            ("unknown status", #"{"preparedId":"p1","status":"weird"}"#, { try await $0.hiyStatus(preparedID: "p1").asVoid() }),
+            ("status for another transfer", #"{"preparedId":"p2","status":"success","txHash":"\#(good)"}"#, { try await $0.hiyStatus(preparedID: "p1").asVoid() }),
+            ("number amount style ledger", #"{"preparedId":"p1","authEntryXdr":"AAAA","latestLedger":"123","networkPassphrase":"\#(self.chain.network.passphrase)"}"#, { try await $0.prepareHiy(intent: try self.chain.intent(), idempotencyKey: "k").asVoid() }),
+            ("empty entry", #"{"preparedId":"p1","authEntryXdr":"","latestLedger":1,"networkPassphrase":"\#(self.chain.network.passphrase)"}"#, { try await $0.prepareHiy(intent: try self.chain.intent(), idempotencyKey: "k").asVoid() }),
+            ("unsafe preparedId", #"{"preparedId":"../x","authEntryXdr":"AAAA","latestLedger":1,"networkPassphrase":"\#(self.chain.network.passphrase)"}"#, { try await $0.prepareHiy(intent: try self.chain.intent(), idempotencyKey: "k").asVoid() }),
         ]
         for (label, json, call) in cases {
             let transport = MockTransport([.init(body: Data(json.utf8))])
@@ -276,7 +276,7 @@ final class RelayClientTests: XCTestCase {
             await XCTAssertThrowsAsync(try await relay.deployAccount(credentialID: chain.signer.credentialID, publicKey65: chain.signer.publicKey65, idempotencyKey: key)) {
                 XCTAssertEqual($0 as? RelayError, .invalidIdempotencyKey, key)
             }
-            await XCTAssertThrowsAsync(try await relay.prepareTransfer(intent: try chain.intent(), idempotencyKey: key)) {
+            await XCTAssertThrowsAsync(try await relay.prepareHiy(intent: try chain.intent(), idempotencyKey: key)) {
                 XCTAssertEqual($0 as? RelayError, .invalidIdempotencyKey, key)
             }
         }
@@ -289,8 +289,8 @@ final class RelayClientTests: XCTestCase {
         let relay = client(transport)
         let signed = SignedAuthEntry(entryXDR: "AAAA", signatureExpirationLedger: 1, digest: chain.digest, assertion: chain.assertion)
         for id in ["", "a/b", ".", "..", ".hidden", "-x", "a?x=1", "a b", String(repeating: "a", count: 129)] {
-            await XCTAssertThrowsAsync(try await relay.transferStatus(preparedID: id)) { XCTAssertEqual($0 as? RelayError, .invalidPreparedID, id) }
-            await XCTAssertThrowsAsync(try await relay.submitTransfer(preparedID: id, signed: signed)) { XCTAssertEqual($0 as? RelayError, .invalidPreparedID, id) }
+            await XCTAssertThrowsAsync(try await relay.hiyStatus(preparedID: id)) { XCTAssertEqual($0 as? RelayError, .invalidPreparedID, id) }
+            await XCTAssertThrowsAsync(try await relay.submitHiy(preparedID: id, signed: signed)) { XCTAssertEqual($0 as? RelayError, .invalidPreparedID, id) }
         }
         let sent = await transport.requests.count
         XCTAssertEqual(sent, 0)
@@ -316,10 +316,10 @@ private extension DeployedAccount {
     func asVoid() {}
 }
 
-private extension PreparedTransfer {
+private extension PreparedHiy {
     func asVoid() {}
 }
 
-private extension TransferStatus {
+private extension HiyStatus {
     func asVoid() {}
 }

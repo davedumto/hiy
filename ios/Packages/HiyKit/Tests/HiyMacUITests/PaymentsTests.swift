@@ -9,11 +9,11 @@ private func address(_ seed: String) -> StellarAddress {
 }
 
 private func payment(
-    _ direction: Payment.Direction = .sent, state: DropState = .open, created: TimeInterval = 1_000, lifetime: TimeInterval = 86_400,
+    _ direction: Payment.Direction = .sent, state: ClaimState = .open, created: TimeInterval = 1_000, lifetime: TimeInterval = 86_400,
     counterpart: StellarAddress? = nil
 ) -> Payment {
     Payment(
-        dropID: .random(), direction: direction, counterpart: counterpart, amount: try! USDCAmount(parsing: "12"), reason: "Taxi",
+        claimID: .random(), direction: direction, counterpart: counterpart, amount: try! USDCAmount(parsing: "12"), reason: "Taxi",
         createdAt: Date(timeIntervalSince1970: created), expiresAt: Date(timeIntervalSince1970: created + lifetime), state: state)
 }
 
@@ -48,18 +48,18 @@ final class PaymentCardStatusTests: XCTestCase {
 }
 
 final class PaymentFromRecordTests: XCTestCase {
-    private func records() throws -> [DropRecord] {
-        let sample = try RelaySample("drops-list")
-        return try JSONDecoder().decode(DropsList.self, from: sample.response).drops
+    private func records() throws -> [ClaimRecord] {
+        let sample = try RelaySample("claims-list")
+        return try JSONDecoder().decode(ClaimsList.self, from: sample.response).claims
     }
 
-    private struct DropsList: Decodable { let drops: [DropRecord] }
+    private struct ClaimsList: Decodable { let claims: [ClaimRecord] }
 
     func testTheSenderSeesSentPaymentsWithThePhoneRecipientUnknown() throws {
         let sent = try records().compactMap { Payment($0, as: EscrowRig.sender) }
         XCTAssertEqual(sent.count, 3)
         XCTAssertTrue(sent.allSatisfy { $0.direction == .sent })
-        XCTAssertNil(sent[0].counterpart, "a phone drop has no recipient address")
+        XCTAssertNil(sent[0].counterpart, "a phone claim has no recipient address")
         XCTAssertEqual(sent[1].counterpart, EscrowRig.recipient)
         XCTAssertEqual(sent.map(\.state), [.open, .claimed, .refunded])
         XCTAssertEqual(sent[0].expiresAt.timeIntervalSince(sent[0].createdAt), 86_400)
@@ -92,7 +92,7 @@ final class PersonRouteTests: XCTestCase {
         XCTAssertTrue(p.route!.usesEscrow)
     }
 
-    func testAPastedAddressIsAPlainTransfer() {
+    func testAPastedAddressIsAPlainHiy() {
         let p = Person(id: "x", name: "X", tintKey: "Cash", address: address("x"))
         XCTAssertEqual(p.route, .address(address("x")))
         XCTAssertFalse(p.route!.usesEscrow)
@@ -105,7 +105,7 @@ final class PersonRouteTests: XCTestCase {
         XCTAssertEqual(SampleData.rin.route, .address(SampleData.rin.address!))
     }
 
-    func testNobodyIsReachedWithoutAnyContact() {
+    func testNobodyIsReachedWithoutAnyFace() {
         XCTAssertNil(Person(id: "x", name: "X", tintKey: "Cash", address: nil).route)
     }
 

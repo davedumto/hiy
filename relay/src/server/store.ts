@@ -5,7 +5,7 @@
 import Database from "better-sqlite3";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import type { TransferState } from "./schemas.js";
+import type { HiyState } from "./schemas.js";
 
 export interface AccountRecord {
   address: string;
@@ -30,7 +30,7 @@ export interface StoredFailure {
   cause?: string;
 }
 
-export interface TransferRecord {
+export interface HiyRecord {
   preparedId: string;
   idempotencyKey: string;
   requestHash: string;
@@ -39,36 +39,36 @@ export interface TransferRecord {
   amount: bigint;
   entryXdr: string;
   latestLedger: number;
-  state: TransferState;
+  state: HiyState;
   /** Set once a transaction has been sent. */
   signedEntryXdr: string | null;
   txHash: string | null;
   failure: StoredFailure | null;
   /** Rejected submissions so far (D-028). The transfer becomes `rejected` at `MAX_STRIKES`. */
   strikes: number;
-  /** What this prepared call is: "transfer" (v1), or a drop call: "drop-create", "drop-claim", "drop-decline". Defaults to "transfer". */
+  /** What this prepared call is: "hiy" (a plain hiy), or a claim call: "claim-create", "claim-claim", "claim-decline". Defaults to "hiy". */
   kind?: string;
-  /** JSON of the parameters of a drop call (the transfer's are in `from`, `to` and `amount`). */
+  /** JSON of the parameters of a claim call (the transfer's are in `from`, `to` and `amount`). */
   params?: string | null;
   createdAt: number;
   updatedAt: number;
 }
 
-export type DropState = "open" | "claimed" | "declined" | "refunded";
+export type ClaimState = "open" | "claimed" | "declined" | "refunded";
 
-/** What the relay keeps about a drop. The escrow contract is the truth for `state`; this follows it. */
-export interface DropRecord {
-  dropId: string;
+/** What the relay keeps about a claim. The escrow contract is the truth for `state`; this follows it. */
+export interface ClaimRecord {
+  claimId: string;
   sender: string;
-  /** Null for a recipient not yet on Hiy (a phone drop). */
+  /** Null for a recipient not yet on Hiy (a phone claim). */
   recipient: string | null;
-  /** E.164, kept only for a phone drop so the claimant can be verified. Never returned by any endpoint. */
+  /** E.164, kept only for a phone claim so the claimant can be verified. Never returned by any endpoint. */
   phone: string | null;
   amount: bigint;
   reason: string;
   createdAt: number;
   expiresAt: number;
-  state: DropState;
+  state: ClaimState;
   createTxHash: string | null;
   settleTxHash: string | null;
   /** Set when a refund was sent, so a second job run does not send another. */
@@ -77,7 +77,7 @@ export interface DropRecord {
 
 export interface PhoneCodeRecord {
   id: number;
-  dropId: string;
+  claimId: string;
   codeHash: string;
   expiresAt: number;
   attempts: number;
@@ -89,15 +89,16 @@ export interface SponsoredRecord {
   txHash: string;
   kind: string;
   account: string | null;
-  dropId: string | null;
+  claimId: string | null;
   createdAt: number;
 }
 
 /** Rejected submits one prepared transfer survives (D-028). */
 export const MAX_STRIKES = 3;
 
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 
+// legacy-names:begin (older relays' databases; these statements keep the retired names on purpose)
 /** The prepared-transfers table. A function of the name so the v1 -> v2 migration can build the new table beside the old one. */
 const preparedTransfersTable = (name: string): string => `
 CREATE TABLE ${name} (
@@ -155,7 +156,7 @@ ALTER TABLE prepared_transfers ADD COLUMN kind TEXT NOT NULL DEFAULT 'transfer';
 ALTER TABLE prepared_transfers ADD COLUMN params_json TEXT;
 `;
 
-const DROP_TABLES = `
+const LEGACY_V3_TABLES = `
 CREATE TABLE IF NOT EXISTS drops (
   drop_id        TEXT PRIMARY KEY,
   sender         TEXT NOT NULL,
@@ -198,18 +199,46 @@ CREATE TABLE IF NOT EXISTS sponsored_txs (
   created_at INTEGER NOT NULL
 );
 `;
+// legacy-names:end
 
-interface DropRow {
-  drop_id: string; sender: string; recipient: string | null; phone: string | null; amount: string; reason: string;
-  created_at: number; expires_at: number; state: DropState; create_tx_hash: string | null; settle_tx_hash: string | null; refund_tx_hash: string | null;
+/**
+ * v3 -> v4 (glossary rename, D-058): drop -> claim and transfer -> hiy. Tables, columns, indexes and the stored
+ * `kind` and `params_json` values change; every row is kept. The statements above are the databases older relays
+ * wrote, so they keep the old names on purpose. SQLite renames a table's indexes' targets but not their names,
+ * so the three indexes are dropped and made again.
+ */
+const MIGRATE_V3_TO_V4 = `
+ALTER TABLE prepared_transfers RENAME TO prepared_hiys;
+UPDATE prepared_hiys SET kind = 'hiy' WHERE kind = 'transfer';
+UPDATE prepared_hiys SET kind = 'claim-' || substr(kind, 6) WHERE kind LIKE 'drop-%';
+UPDATE prepared_hiys SET params_json = replace(params_json, '"dropId"', '"claimId"') WHERE params_json IS NOT NULL;
+ALTER TABLE drops RENAME TO claims;
+ALTER TABLE claims RENAME COLUMN drop_id TO claim_id;
+DROP INDEX drops_sender;
+DROP INDEX drops_recipient;
+DROP INDEX drops_open_expiry;
+CREATE INDEX claims_sender ON claims (sender);
+CREATE INDEX claims_recipient ON claims (recipient);
+CREATE INDEX claims_open_expiry ON claims (state, expires_at);
+ALTER TABLE phone_codes RENAME COLUMN drop_id TO claim_id;
+DROP INDEX phone_codes_drop;
+CREATE INDEX phone_codes_claim ON phone_codes (claim_id, created_at);
+ALTER TABLE drop_calls RENAME TO claim_calls;
+ALTER TABLE sponsored_txs RENAME COLUMN drop_id TO claim_id;
+UPDATE sponsored_txs SET kind = 'hiy' WHERE kind = 'transfer';
+`;
+
+interface ClaimRow {
+  claim_id: string; sender: string; recipient: string | null; phone: string | null; amount: string; reason: string;
+  created_at: number; expires_at: number; state: ClaimState; create_tx_hash: string | null; settle_tx_hash: string | null; refund_tx_hash: string | null;
 }
-interface PhoneCodeRow { id: number; drop_id: string; code_hash: string; expires_at: number; attempts: number; used: number; created_at: number }
+interface PhoneCodeRow { id: number; claim_id: string; code_hash: string; expires_at: number; attempts: number; used: number; created_at: number }
 
 interface AccountRow { address: string; credential_id: string; public_key: string; deploy_tx_hash: string | null; created_at: number }
 interface DeployRow { idempotency_key: string; request_hash: string; address: string; tx_hash: string | null; created_at: number }
-interface TransferRow {
+interface HiyRow {
   prepared_id: string; idempotency_key: string; request_hash: string; from_address: string; to_address: string;
-  amount: string; entry_xdr: string; latest_ledger: number; state: TransferState; signed_entry_xdr: string | null;
+  amount: string; entry_xdr: string; latest_ledger: number; state: HiyState; signed_entry_xdr: string | null;
   tx_hash: string | null; failure_json: string | null; strikes: number; kind: string; params_json: string | null; created_at: number; updated_at: number;
 }
 
@@ -233,7 +262,8 @@ export class Store {
       if (from === 0) this.db.exec(preparedTransfersTable("prepared_transfers") + MIGRATE_V2_TO_V3);
       if (from === 1) this.db.exec(MIGRATE_V1_TO_V2 + MIGRATE_V2_TO_V3);
       if (from === 2) this.db.exec(MIGRATE_V2_TO_V3);
-      this.db.exec(DROP_TABLES);
+      if (from < 3) this.db.exec(LEGACY_V3_TABLES);
+      if (from < 4) this.db.exec(MIGRATE_V3_TO_V4);
       this.db.pragma(`user_version = ${SCHEMA_VERSION}`);
     })();
   }
@@ -272,24 +302,24 @@ export class Store {
 
   // prepared transfers -------------------------------------------------------
 
-  getTransfer(preparedId: string): TransferRecord | undefined {
-    return this.toTransfer(this.db.prepare("SELECT * FROM prepared_transfers WHERE prepared_id = ?").get(preparedId) as TransferRow | undefined);
+  getHiy(preparedId: string): HiyRecord | undefined {
+    return this.toHiy(this.db.prepare("SELECT * FROM prepared_hiys WHERE prepared_id = ?").get(preparedId) as HiyRow | undefined);
   }
 
-  getTransferByKey(idempotencyKey: string): TransferRecord | undefined {
-    return this.toTransfer(this.db.prepare("SELECT * FROM prepared_transfers WHERE idempotency_key = ?").get(idempotencyKey) as TransferRow | undefined);
+  getHiyByKey(idempotencyKey: string): HiyRecord | undefined {
+    return this.toHiy(this.db.prepare("SELECT * FROM prepared_hiys WHERE idempotency_key = ?").get(idempotencyKey) as HiyRow | undefined);
   }
 
-  insertTransfer(t: TransferRecord): void {
+  insertHiy(t: HiyRecord): void {
     this.db
       .prepare(
-        `INSERT INTO prepared_transfers (prepared_id, idempotency_key, request_hash, from_address, to_address, amount, entry_xdr,
+        `INSERT INTO prepared_hiys (prepared_id, idempotency_key, request_hash, from_address, to_address, amount, entry_xdr,
            latest_ledger, state, signed_entry_xdr, tx_hash, failure_json, strikes, kind, params_json, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         t.preparedId, t.idempotencyKey, t.requestHash, t.from, t.to, t.amount.toString(), t.entryXdr, t.latestLedger,
-        t.state, t.signedEntryXdr, t.txHash, t.failure ? JSON.stringify(t.failure) : null, t.strikes, t.kind ?? "transfer", t.params ?? null,
+        t.state, t.signedEntryXdr, t.txHash, t.failure ? JSON.stringify(t.failure) : null, t.strikes, t.kind ?? "hiy", t.params ?? null,
         t.createdAt, t.updatedAt,
       );
   }
@@ -297,7 +327,7 @@ export class Store {
   /** prepared -> pending: the transaction has been sent. Written before the relay starts polling. Throws if the row is not `prepared`. */
   markPending(preparedId: string, signedEntryXdr: string, txHash: string, now: number): void {
     const changes = this.db
-      .prepare("UPDATE prepared_transfers SET state = 'pending', signed_entry_xdr = ?, tx_hash = ?, updated_at = ? WHERE prepared_id = ? AND state = 'prepared'")
+      .prepare("UPDATE prepared_hiys SET state = 'pending', signed_entry_xdr = ?, tx_hash = ?, updated_at = ? WHERE prepared_id = ? AND state = 'prepared'")
       .run(signedEntryXdr, txHash, now, preparedId).changes;
     if (changes !== 1) throw new Error(`prepared transfer ${preparedId} is not in state prepared`);
   }
@@ -309,7 +339,7 @@ export class Store {
   markFinished(preparedId: string, state: "success" | "failed", failure: StoredFailure | null, now: number): boolean {
     return (
       this.db
-        .prepare("UPDATE prepared_transfers SET state = ?, failure_json = ?, updated_at = ? WHERE prepared_id = ? AND state = 'pending'")
+        .prepare("UPDATE prepared_hiys SET state = ?, failure_json = ?, updated_at = ? WHERE prepared_id = ? AND state = 'pending'")
         .run(state, failure ? JSON.stringify(failure) : null, now, preparedId).changes === 1
     );
   }
@@ -320,10 +350,10 @@ export class Store {
    * `MAX_STRIKES` the state becomes `rejected` and `closing` is stored as the reason. Returns the updated
    * record, or undefined when the row is not `prepared` (nothing is counted against a sent transfer).
    */
-  recordStrike(preparedId: string, closing: StoredFailure, now: number): TransferRecord | undefined {
+  recordStrike(preparedId: string, closing: StoredFailure, now: number): HiyRecord | undefined {
     const changes = this.db
       .prepare(
-        `UPDATE prepared_transfers
+        `UPDATE prepared_hiys
             SET strikes = strikes + 1,
                 state = CASE WHEN strikes + 1 >= ? THEN 'rejected' ELSE state END,
                 failure_json = CASE WHEN strikes + 1 >= ? THEN ? ELSE failure_json END,
@@ -331,10 +361,10 @@ export class Store {
           WHERE prepared_id = ? AND state = 'prepared'`,
       )
       .run(MAX_STRIKES, MAX_STRIKES, JSON.stringify(closing), now, preparedId).changes;
-    return changes === 1 ? this.getTransfer(preparedId) : undefined;
+    return changes === 1 ? this.getHiy(preparedId) : undefined;
   }
 
-  private toTransfer(r: TransferRow | undefined): TransferRecord | undefined {
+  private toHiy(r: HiyRow | undefined): HiyRecord | undefined {
     if (!r) return undefined;
     return {
       preparedId: r.prepared_id, idempotencyKey: r.idempotency_key, requestHash: r.request_hash, from: r.from_address, to: r.to_address,
@@ -344,57 +374,57 @@ export class Store {
     };
   }
 
-  // drops ----------------------------------------------------------------------
+  // claims ----------------------------------------------------------------------
 
-  /** Records a drop. A second insert of the same id is ignored (the first record stands). */
-  insertDrop(d: DropRecord): void {
+  /** Records a claim. A second insert of the same id is ignored (the first record stands). */
+  insertClaim(d: ClaimRecord): void {
     this.db
       .prepare(
-        `INSERT INTO drops (drop_id, sender, recipient, phone, amount, reason, created_at, expires_at, state, create_tx_hash, settle_tx_hash, refund_tx_hash)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (drop_id) DO NOTHING`,
+        `INSERT INTO claims (claim_id, sender, recipient, phone, amount, reason, created_at, expires_at, state, create_tx_hash, settle_tx_hash, refund_tx_hash)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (claim_id) DO NOTHING`,
       )
-      .run(d.dropId, d.sender, d.recipient, d.phone, d.amount.toString(), d.reason, d.createdAt, d.expiresAt, d.state, d.createTxHash, d.settleTxHash, d.refundTxHash);
+      .run(d.claimId, d.sender, d.recipient, d.phone, d.amount.toString(), d.reason, d.createdAt, d.expiresAt, d.state, d.createTxHash, d.settleTxHash, d.refundTxHash);
   }
 
-  getDrop(dropId: string): DropRecord | undefined {
-    return this.toDrop(this.db.prepare("SELECT * FROM drops WHERE drop_id = ?").get(dropId) as DropRow | undefined);
+  getClaim(claimId: string): ClaimRecord | undefined {
+    return this.toClaim(this.db.prepare("SELECT * FROM claims WHERE claim_id = ?").get(claimId) as ClaimRow | undefined);
   }
 
-  /** Drops where `account` is the sender or the recipient, newest first. */
-  listDrops(account: string, limit: number): DropRecord[] {
+  /** Claims where `account` is the sender or the recipient, newest first. */
+  listClaims(account: string, limit: number): ClaimRecord[] {
     const rows = this.db
-      .prepare("SELECT * FROM drops WHERE sender = ? OR recipient = ? ORDER BY created_at DESC, drop_id DESC LIMIT ?")
-      .all(account, account, limit) as DropRow[];
-    return rows.map((r) => this.toDrop(r)!);
+      .prepare("SELECT * FROM claims WHERE sender = ? OR recipient = ? ORDER BY created_at DESC, claim_id DESC LIMIT ?")
+      .all(account, account, limit) as ClaimRow[];
+    return rows.map((r) => this.toClaim(r)!);
   }
 
-  /** Drops held as open whose expiry is at or before `nowSeconds`: the refund job's work list. */
-  openDropsExpiredBy(nowSeconds: number, limit: number): DropRecord[] {
+  /** Claims held as open whose expiry is at or before `nowSeconds`: the refund job's work list. */
+  openClaimsExpiredBy(nowSeconds: number, limit: number): ClaimRecord[] {
     const rows = this.db
-      .prepare("SELECT * FROM drops WHERE state = 'open' AND expires_at <= ? ORDER BY expires_at ASC LIMIT ?")
-      .all(nowSeconds, limit) as DropRow[];
-    return rows.map((r) => this.toDrop(r)!);
+      .prepare("SELECT * FROM claims WHERE state = 'open' AND expires_at <= ? ORDER BY expires_at ASC LIMIT ?")
+      .all(nowSeconds, limit) as ClaimRow[];
+    return rows.map((r) => this.toClaim(r)!);
   }
 
-  /** open -> a final state, with the transaction that did it. False when the drop was no longer open (first writer wins). */
-  settleDrop(dropId: string, state: Exclude<DropState, "open">, txHash: string | null): boolean {
+  /** open -> a final state, with the transaction that did it. False when the claim was no longer open (first writer wins). */
+  settleClaim(claimId: string, state: Exclude<ClaimState, "open">, txHash: string | null): boolean {
     const column = state === "refunded" ? "refund_tx_hash" : "settle_tx_hash";
-    return this.db.prepare(`UPDATE drops SET state = ?, ${column} = COALESCE(?, ${column}) WHERE drop_id = ? AND state = 'open'`).run(state, txHash, dropId).changes === 1;
+    return this.db.prepare(`UPDATE claims SET state = ?, ${column} = COALESCE(?, ${column}) WHERE claim_id = ? AND state = 'open'`).run(state, txHash, claimId).changes === 1;
   }
 
-  /** Remembers the refund sent for a drop, before its result is known. A resend after a failed one replaces the hash. */
-  markRefundSent(dropId: string, txHash: string): void {
-    this.db.prepare("UPDATE drops SET refund_tx_hash = ? WHERE drop_id = ? AND state = 'open'").run(txHash, dropId);
+  /** Remembers the refund sent for a claim, before its result is known. A resend after a failed one replaces the hash. */
+  markRefundSent(claimId: string, txHash: string): void {
+    this.db.prepare("UPDATE claims SET refund_tx_hash = ? WHERE claim_id = ? AND state = 'open'").run(txHash, claimId);
   }
 
-  setDropCreateTx(dropId: string, txHash: string): void {
-    this.db.prepare("UPDATE drops SET create_tx_hash = ? WHERE drop_id = ?").run(txHash, dropId);
+  setClaimCreateTx(claimId: string, txHash: string): void {
+    this.db.prepare("UPDATE claims SET create_tx_hash = ? WHERE claim_id = ?").run(txHash, claimId);
   }
 
-  private toDrop(r: DropRow | undefined): DropRecord | undefined {
+  private toClaim(r: ClaimRow | undefined): ClaimRecord | undefined {
     if (!r) return undefined;
     return {
-      dropId: r.drop_id, sender: r.sender, recipient: r.recipient, phone: r.phone, amount: BigInt(r.amount), reason: r.reason,
+      claimId: r.claim_id, sender: r.sender, recipient: r.recipient, phone: r.phone, amount: BigInt(r.amount), reason: r.reason,
       createdAt: r.created_at, expiresAt: r.expires_at, state: r.state, createTxHash: r.create_tx_hash, settleTxHash: r.settle_tx_hash,
       refundTxHash: r.refund_tx_hash,
     };
@@ -402,18 +432,18 @@ export class Store {
 
   // phone codes -----------------------------------------------------------------
 
-  insertPhoneCode(dropId: string, codeHash: string, expiresAt: number, now: number): void {
-    this.db.prepare("INSERT INTO phone_codes (drop_id, code_hash, expires_at, created_at) VALUES (?, ?, ?, ?)").run(dropId, codeHash, expiresAt, now);
+  insertPhoneCode(claimId: string, codeHash: string, expiresAt: number, now: number): void {
+    this.db.prepare("INSERT INTO phone_codes (claim_id, code_hash, expires_at, created_at) VALUES (?, ?, ?, ?)").run(claimId, codeHash, expiresAt, now);
   }
 
-  /** The newest code for a drop that is not used up. */
-  latestOpenPhoneCode(dropId: string): PhoneCodeRecord | undefined {
-    const r = this.db.prepare("SELECT * FROM phone_codes WHERE drop_id = ? AND used = 0 ORDER BY id DESC LIMIT 1").get(dropId) as PhoneCodeRow | undefined;
-    return r && { id: r.id, dropId: r.drop_id, codeHash: r.code_hash, expiresAt: r.expires_at, attempts: r.attempts, used: r.used === 1, createdAt: r.created_at };
+  /** The newest code for a claim that is not used up. */
+  latestOpenPhoneCode(claimId: string): PhoneCodeRecord | undefined {
+    const r = this.db.prepare("SELECT * FROM phone_codes WHERE claim_id = ? AND used = 0 ORDER BY id DESC LIMIT 1").get(claimId) as PhoneCodeRow | undefined;
+    return r && { id: r.id, claimId: r.claim_id, codeHash: r.code_hash, expiresAt: r.expires_at, attempts: r.attempts, used: r.used === 1, createdAt: r.created_at };
   }
 
-  countPhoneCodesSince(dropId: string, since: number): number {
-    return (this.db.prepare("SELECT COUNT(*) AS n FROM phone_codes WHERE drop_id = ? AND created_at >= ?").get(dropId, since) as { n: number }).n;
+  countPhoneCodesSince(claimId: string, since: number): number {
+    return (this.db.prepare("SELECT COUNT(*) AS n FROM phone_codes WHERE claim_id = ? AND created_at >= ?").get(claimId, since) as { n: number }).n;
   }
 
   bumpPhoneAttempts(id: number): number {
@@ -426,27 +456,27 @@ export class Store {
     return this.db.prepare("UPDATE phone_codes SET used = 1 WHERE id = ? AND used = 0").run(id).changes === 1;
   }
 
-  // unsigned drop calls (attested claim, refund), for idempotency -----------------------------
+  // unsigned claim calls (attested claim, refund), for idempotency -----------------------------
 
-  getDropCall(key: string): { requestHash: string; txHash: string; status: "success" | "pending" } | undefined {
-    const r = this.db.prepare("SELECT * FROM drop_calls WHERE idempotency_key = ?").get(key) as { request_hash: string; tx_hash: string; status: "success" | "pending" } | undefined;
+  getClaimCall(key: string): { requestHash: string; txHash: string; status: "success" | "pending" } | undefined {
+    const r = this.db.prepare("SELECT * FROM claim_calls WHERE idempotency_key = ?").get(key) as { request_hash: string; tx_hash: string; status: "success" | "pending" } | undefined;
     return r && { requestHash: r.request_hash, txHash: r.tx_hash, status: r.status };
   }
 
-  putDropCall(key: string, requestHash: string, txHash: string, status: "success" | "pending", now: number): void {
+  putClaimCall(key: string, requestHash: string, txHash: string, status: "success" | "pending", now: number): void {
     this.db
-      .prepare("INSERT INTO drop_calls (idempotency_key, request_hash, tx_hash, status, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (idempotency_key) DO UPDATE SET status = excluded.status WHERE request_hash = excluded.request_hash")
+      .prepare("INSERT INTO claim_calls (idempotency_key, request_hash, tx_hash, status, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (idempotency_key) DO UPDATE SET status = excluded.status WHERE request_hash = excluded.request_hash")
       .run(key, requestHash, txHash, status, now);
   }
 
   // sponsorship log ---------------------------------------------------------------
 
   recordSponsored(r: SponsoredRecord): void {
-    this.db.prepare("INSERT OR IGNORE INTO sponsored_txs (tx_hash, kind, account, drop_id, created_at) VALUES (?, ?, ?, ?, ?)").run(r.txHash, r.kind, r.account, r.dropId, r.createdAt);
+    this.db.prepare("INSERT OR IGNORE INTO sponsored_txs (tx_hash, kind, account, claim_id, created_at) VALUES (?, ?, ?, ?, ?)").run(r.txHash, r.kind, r.account, r.claimId, r.createdAt);
   }
 
   listSponsored(limit: number): SponsoredRecord[] {
-    const rows = this.db.prepare("SELECT * FROM sponsored_txs ORDER BY created_at DESC, tx_hash LIMIT ?").all(limit) as Array<{ tx_hash: string; kind: string; account: string | null; drop_id: string | null; created_at: number }>;
-    return rows.map((r) => ({ txHash: r.tx_hash, kind: r.kind, account: r.account, dropId: r.drop_id, createdAt: r.created_at }));
+    const rows = this.db.prepare("SELECT * FROM sponsored_txs ORDER BY created_at DESC, tx_hash LIMIT ?").all(limit) as Array<{ tx_hash: string; kind: string; account: string | null; claim_id: string | null; created_at: number }>;
+    return rows.map((r) => ({ txHash: r.tx_hash, kind: r.kind, account: r.account, claimId: r.claim_id, createdAt: r.created_at }));
   }
 }

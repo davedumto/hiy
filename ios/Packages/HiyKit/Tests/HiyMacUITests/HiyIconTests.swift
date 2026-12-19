@@ -43,7 +43,7 @@ final class HiyIconTests: XCTestCase {
         XCTAssertEqual(pixel.greenComponent, 242.0 / 255, accuracy: 0.03)
         let other = try rendered(.check, tint: Theme.Action.error)
         XCTAssertEqual(other.redComponent, 229.0 / 255, accuracy: 0.03)
-        // Wider: the renderer converts colour spaces, which moves the low channels by a few percent.
+        // Wider: the renderer converts colour spaces, which moves the low conversations by a few percent.
         XCTAssertEqual(other.blueComponent, 77.0 / 255, accuracy: 0.09)
     }
 }

@@ -96,7 +96,7 @@ export class Harness {
     const from = over.from ?? (await this.deployAccount());
     const to = over.to ?? accountAddress("recipient");
     const amount = over.amount ?? "25000000";
-    const reply = await this.post("/v1/transfers/prepare", { from, to, amount, idempotencyKey: over.idempotencyKey ?? this.uniqueKey("prepare") });
+    const reply = await this.post("/v1/hiys/prepare", { from, to, amount, idempotencyKey: over.idempotencyKey ?? this.uniqueKey("prepare") });
     return { from, to, amount, reply, preparedId: reply.body?.preparedId as string };
   }
 
@@ -112,7 +112,7 @@ export class Harness {
     if (prepared.reply.status !== 200) throw new Error(`prepare failed: ${JSON.stringify(prepared.reply.body)}`);
     const expiration = this.chain.ledger + 100;
     const signed = this.sign(prepared.reply.body.authEntryXdr, expiration);
-    const submit = await this.post("/v1/transfers/submit", { preparedId: prepared.preparedId, signedAuthEntryXdr: signed, signatureExpirationLedger: expiration });
+    const submit = await this.post("/v1/hiys/submit", { preparedId: prepared.preparedId, signedAuthEntryXdr: signed, signatureExpirationLedger: expiration });
     return { prepared, signed, submit };
   }
 

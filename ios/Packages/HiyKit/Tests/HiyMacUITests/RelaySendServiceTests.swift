@@ -5,13 +5,13 @@ import XCTest
 
 /// `RelaySendService` against the scripted relay: the escrow route (a phone number, a Hiy account) and the plain transfer.
 final class RelaySendServiceTests: XCTestCase {
-    private let prepare = "POST /v1/drops/prepare"
-    private let submit = "POST /v1/drops/submit"
+    private let prepare = "POST /v1/claims/prepare"
+    private let submit = "POST /v1/claims/submit"
     private let deploy = "POST /v1/accounts/deploy"
-    private let dropURL = "GET /v1/drops/\(EscrowRig.dropID.hex)"
+    private let claimURL = "GET /v1/claims/\(EscrowRig.claimID.hex)"
 
     private func payment(route: PaymentRoute) -> OutgoingPayment {
-        OutgoingPayment(from: EscrowRig.sender, route: route, amount: try! USDCAmount(parsing: "2.5"), reason: "Dinner on Friday", dropID: EscrowRig.dropID)
+        OutgoingPayment(from: EscrowRig.sender, route: route, amount: try! USDCAmount(parsing: "2.5"), reason: "Dinner on Friday", claimID: EscrowRig.claimID)
     }
 
     private func service(_ rig: EscrowRig, log: SponsorshipLog = SponsorshipLog()) -> RelaySendService {
@@ -21,12 +21,12 @@ final class RelaySendServiceTests: XCTestCase {
     }
 
     private func script(extra: [String: [ScriptedTransport.Reply]] = [:]) throws -> [String: [ScriptedTransport.Reply]] {
-        let drop = try RelayPaymentsRepositoryTests.dropReply(state: "open")
+        let claim = try RelayPaymentsRepositoryTests.claimReply(state: "open")
         return [
             deploy: [try RelaySample("deploy", directory: "relay-v1").replying()],
             prepare: [try RelaySample("prepare-create").replying()],
             submit: [try RelaySample("submit").replying()],
-            dropURL: [drop],
+            claimURL: [claim],
         ].merging(extra) { _, new in new }
     }
 
@@ -43,7 +43,7 @@ final class RelaySendServiceTests: XCTestCase {
         let body = try await rig.transport.firstBody(for: prepare)
         XCTAssertEqual(body["kind"] as? String, "create")
         XCTAssertEqual(body["account"] as? String, EscrowRig.sender.string)
-        XCTAssertEqual(body["dropId"] as? String, EscrowRig.dropID.hex)
+        XCTAssertEqual(body["claimId"] as? String, EscrowRig.claimID.hex)
         XCTAssertEqual(body["amount"] as? String, "25000000")
         XCTAssertEqual(body["phone"] as? String, "+2348012345678")
         XCTAssertNil(body["recipient"], "a phone payment names no recipient account")
@@ -51,12 +51,12 @@ final class RelaySendServiceTests: XCTestCase {
         XCTAssertEqual(body["idempotencyKey"] as? String, "key-1")
         let sponsored = await log.entries
         XCTAssertEqual(sponsored.map(\.kind), [.create], "the relayer paid for it, and the log says so")
-        XCTAssertEqual(sponsored.first?.dropID, EscrowRig.dropID)
+        XCTAssertEqual(sponsored.first?.claimID, EscrowRig.claimID)
     }
 
     func testAPaymentToAHiyAccountNamesTheRecipientAndSendsNoPhone() async throws {
         let rig = try EscrowRig(transport: ScriptedTransport(try script()))
-        // The sample entry was built for a phone drop, so the guard refuses it for a payment that names a recipient:
+        // The sample entry was built for a phone claim, so the guard refuses it for a payment that names a recipient:
         // what the relay builds must be what the user asked for.
         do {
             _ = try await service(rig).send(payment(route: .hiyAccount(EscrowRig.recipient)), idempotencyKey: "key-2")
@@ -74,7 +74,7 @@ final class RelaySendServiceTests: XCTestCase {
     func testAnEntryForAnotherAmountIsNeverSigned() async throws {
         let rig = try EscrowRig(transport: ScriptedTransport(try script()))
         let bigger = OutgoingPayment(
-            from: EscrowRig.sender, route: .phone("+2348012345678"), amount: try USDCAmount(parsing: "250"), reason: "Dinner on Friday", dropID: EscrowRig.dropID)
+            from: EscrowRig.sender, route: .phone("+2348012345678"), amount: try USDCAmount(parsing: "250"), reason: "Dinner on Friday", claimID: EscrowRig.claimID)
         do {
             _ = try await service(rig).send(bigger, idempotencyKey: "key-3")
             XCTFail("signed an entry for a different amount")
@@ -86,10 +86,10 @@ final class RelaySendServiceTests: XCTestCase {
     }
 
     func testAnEarlierAttemptThatLandedIsASuccessNotASecondPayment() async throws {
-        // The first answer was lost; the retry finds the drop already exists. The contract holds the money: report success.
+        // The first answer was lost; the retry finds the claim already exists. The contract holds the money: report success.
         let rig = try EscrowRig(transport: ScriptedTransport(try script(extra: [
-            prepare: [RelaySample.error(status: 409, code: "conflict", message: "a drop with this dropId already exists")],
-            dropURL: [try Self.dropReply(amount: "25000000")],
+            prepare: [RelaySample.error(status: 409, code: "conflict", message: "a claim with this claimId already exists")],
+            claimURL: [try Self.claimReply(amount: "25000000")],
         ])))
         let receipt = try await service(rig).send(payment(route: .phone("+2348012345678")), idempotencyKey: "key-4")
         XCTAssertTrue(receipt.confirmed)
@@ -100,12 +100,12 @@ final class RelaySendServiceTests: XCTestCase {
 
     func testAConflictForADifferentPaymentIsAFailure() async throws {
         let rig = try EscrowRig(transport: ScriptedTransport(try script(extra: [
-            prepare: [RelaySample.error(status: 409, code: "conflict", message: "a drop with this dropId already exists")],
-            dropURL: [try Self.dropReply(amount: "99999999")],
+            prepare: [RelaySample.error(status: 409, code: "conflict", message: "a claim with this claimId already exists")],
+            claimURL: [try Self.claimReply(amount: "99999999")],
         ])))
         do {
             _ = try await service(rig).send(payment(route: .phone("+2348012345678")), idempotencyKey: "key-5")
-            XCTFail("another payment's drop was reported as this one")
+            XCTFail("another payment's claim was reported as this one")
         } catch {
             XCTAssertEqual(error.reason, .closedByRelay)
         }
@@ -138,10 +138,10 @@ final class RelaySendServiceTests: XCTestCase {
         XCTAssertTrue(submitted.isEmpty)
     }
 
-    func testAPastedAddressIsAPlainTransferThatNeverTouchesTheEscrow() async throws {
+    func testAPastedAddressIsAPlainHiyThatNeverTouchesTheEscrow() async throws {
         let rig = try EscrowRig(transport: ScriptedTransport([
             deploy: [try RelaySample("deploy", directory: "relay-v1").replying()],
-            "POST /v1/transfers/prepare": [try RelaySample("prepare", directory: "relay-v1").replying()],
+            "POST /v1/hiys/prepare": [try RelaySample("prepare", directory: "relay-v1").replying()],
         ]))
         do {
             _ = try await service(rig).send(payment(route: .address(EscrowRig.recipient)), idempotencyKey: "key-8")
@@ -149,15 +149,15 @@ final class RelaySendServiceTests: XCTestCase {
             // The v1 sample entry is for a different transfer: the guard refuses it. What matters is where the call went.
         }
         let paths = await rig.transport.paths()
-        XCTAssertTrue(paths.contains("POST /v1/transfers/prepare"))
-        XCTAssertFalse(paths.contains { $0.contains("/v1/drops") }, "a pasted address is not an escrow payment (D-041)")
+        XCTAssertTrue(paths.contains("POST /v1/hiys/prepare"))
+        XCTAssertFalse(paths.contains { $0.contains("/v1/claims") }, "a pasted address is not an escrow payment (D-041)")
     }
 
-    static func dropReply(amount: String) throws -> ScriptedTransport.Reply {
-        let list = try RelaySample("drops-list").responseObject["drops"] as! [[String: Any]]
-        var drop = list[0]
-        drop["dropId"] = EscrowRig.dropID.hex
-        drop["amount"] = amount
-        return .init(body: try JSONSerialization.data(withJSONObject: drop))
+    static func claimReply(amount: String) throws -> ScriptedTransport.Reply {
+        let list = try RelaySample("claims-list").responseObject["claims"] as! [[String: Any]]
+        var claim = list[0]
+        claim["claimId"] = EscrowRig.claimID.hex
+        claim["amount"] = amount
+        return .init(body: try JSONSerialization.data(withJSONObject: claim))
     }
 }

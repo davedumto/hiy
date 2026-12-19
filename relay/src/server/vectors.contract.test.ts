@@ -14,14 +14,14 @@ const dir = join(dirname(fileURLToPath(import.meta.url)), "../../../docs/vectors
 const load = (name: string): { request: unknown; response: unknown } => JSON.parse(readFileSync(join(dir, name), "utf8")) as { request: unknown; response: unknown };
 
 const cases: Array<[string, ZodType | null, ZodType | null]> = [
-  ["prepare-create.json", schemas.dropPrepareRequest, schemas.prepareResponse],
-  ["prepare-claim.json", schemas.dropPrepareRequest, schemas.prepareResponse],
+  ["prepare-create.json", schemas.claimPrepareRequest, schemas.prepareResponse],
+  ["prepare-claim.json", schemas.claimPrepareRequest, schemas.prepareResponse],
   ["submit.json", schemas.submitRequest, schemas.submitResponse],
-  ["claim-attested.json", schemas.attestedClaimRequest, schemas.dropCallResponse],
-  ["refund.json", schemas.refundRequest, schemas.dropCallResponse],
+  ["claim-attested.json", schemas.attestedClaimRequest, schemas.claimCallResponse],
+  ["refund.json", schemas.refundRequest, schemas.claimCallResponse],
   ["phone-start.json", schemas.phoneStartRequest, schemas.phoneStartResponse],
   ["phone-verify.json", schemas.phoneVerifyRequest, schemas.phoneVerifyResponse],
-  ["drops-list.json", null, schemas.dropsResponse],
+  ["claims-list.json", null, schemas.claimsResponse],
 ];
 
 describe("docs/vectors/relay-v2 match the relay's schemas", () => {

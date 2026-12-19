@@ -1,4 +1,5 @@
 import HiyCore
+import HiyStellar
 import XCTest
 @testable import HiyMacUI
 
@@ -16,5 +17,22 @@ final class CardDetailsTests: XCTestCase {
     func testACardWithoutATagHasNone() throws {
         let card = HiyCard(id: "b", direction: .received, counterpart: "Someone", amount: try USDCAmount(parsing: "1"), reason: "", status: .sent, isSample: false)
         XCTAssertNil(card.counterpartTag)
+    }
+
+    /// Touch ID is asked for while a hiy is being sent, and its sheet takes the keyboard from the dropdown.
+    @MainActor
+    func testTheDropdownStaysOpenOnlyWhileAHiyIsBeingSent() async throws {
+        let model = try await ModelFixture.model(balance: ScriptedBalance([.value("100")]))
+        XCTAssertFalse(model.keepsPanelOpen, "nothing is being sent")
+        let tobi = try StellarAddress(kind: .contract, payload: Data(repeating: 7, count: 32))
+        XCTAssertTrue(model.beginHiy(to: Person(id: "t", name: "Tobi", tintKey: "Tobi", address: tobi, isOnHiy: true)))
+        let flow = try XCTUnwrap(model.send)
+        flow.entry.press(.digit(5)); flow.amountNext()
+        flow.reason = "lunch"; flow.reasonNext()
+        XCTAssertFalse(model.keepsPanelOpen, "reviewing is not sending")
+        flow.confirm()
+        XCTAssertTrue(model.keepsPanelOpen, "Touch ID is on screen")
+        await flow.waitUntilSettled()
+        XCTAssertFalse(model.keepsPanelOpen, "done: a click outside closes it again")
     }
 }

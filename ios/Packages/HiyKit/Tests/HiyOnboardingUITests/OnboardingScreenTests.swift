@@ -17,14 +17,15 @@ final class OnboardingScreenTests: XCTestCase {
     func testWelcomeHasTheBriefsCopyAndOnlyTheCreateButton() {
         let s = screen(.offerCreate(problem: nil))
         XCTAssertEqual(s.kind, .welcome)
-        XCTAssertEqual(s.title, "No sign-up. Just your iCloud.")
-        XCTAssertEqual(s.message, "One Face ID. No passwords, no seed phrase.")
-        XCTAssertEqual(s.buttons, [.init("Create my wallet", .createWallet)])
+        // {biometric} is the platform's own: Face ID on the iPhone, Touch ID on the Mac these tests run on (D-057).
+        XCTAssertEqual(s.title, "No sign-up. Just your \(Copy.biometric).")
+        XCTAssertEqual(s.message, "Your Hiy is ready in one touch. No passwords, no seed phrase.")
+        XCTAssertEqual(s.buttons, [.init("Get my Hiy", .createWallet)])
         XCTAssertNil(s.banner)
     }
 
     func testAFailedAttemptShowsABannerButACancelDoesNot() {
-        XCTAssertEqual(screen(.offerCreate(problem: .registrationFailed("Couldn't create your wallet. Please try again."))).banner, "Couldn't create your wallet. Please try again.")
+        XCTAssertEqual(screen(.offerCreate(problem: .registrationFailed("Couldn't create your Hiy. Try again."))).banner, "Couldn't create your Hiy. Try again.")
         XCTAssertNil(screen(.offerCreate(problem: nil)).banner)
     }
 
@@ -40,12 +41,12 @@ final class OnboardingScreenTests: XCTestCase {
 
     func testSyncingHasNoRetryUntilStalledAndNeverACreateButton() {
         let early = screen(.waitingForICloud(credentialID: id, stalled: false))
-        XCTAssertEqual(early.title, "Finding your wallet")
+        XCTAssertEqual(early.title, "Finding your Hiy")
         XCTAssertTrue(early.buttons.isEmpty)
         let stalled = screen(.waitingForICloud(credentialID: id, stalled: true))
-        XCTAssertEqual(stalled.title, "Still syncing from iCloud")
+        XCTAssertEqual(stalled.title, "Still syncing. Give it a moment.")
         XCTAssertEqual(stalled.buttons, [.init("Retry", .retry)])
-        XCTAssertTrue(stalled.message.contains("won't create a new wallet"))
+        XCTAssertTrue(stalled.message.contains("won't make a new one"))
     }
 
     func testNoScreenExceptWelcomeCanCreateAWallet() {
@@ -63,7 +64,7 @@ final class OnboardingScreenTests: XCTestCase {
 
     func testTheFatalScreenHasNoButtons() {
         let s = screen(.fatalAddressMismatch(local: address, other: address, source: .storedDescriptor))
-        XCTAssertEqual(s.title, "Sending is turned off")
+        XCTAssertEqual(s.title, "We paused your Hiy to keep it safe. Your money is not lost.")
         XCTAssertTrue(s.buttons.isEmpty)
         XCTAssertEqual(s.kind, .blocked)
     }

@@ -14,7 +14,7 @@ struct ChannelHeader: View {
                     Text("‹").font(Theme.font(30)).foregroundStyle(Theme.Text.secondary)
                         .frame(width: 28, height: Theme.minimumTapTarget)
                 }
-                .buttonStyle(.plain).accessibilityLabel("All channels")
+                .buttonStyle(.plain).accessibilityLabel(Copy.text("home.list.all"))
             }
             AvatarView(initial: channel.id == "me" ? model.avatarInitial : String(channel.title.prefix(1)), tintKey: channel.tintKey, size: 42,
                        isGroup: channel.kind == .group, image: channel.id == "me" ? model.accountPicture : nil)
@@ -32,14 +32,14 @@ struct ChannelHeader: View {
             .foregroundStyle(Theme.Text.secondary).fixedSize()
             .padding(.horizontal, 11).padding(.vertical, 7)
             .background(Theme.Surface.fill3, in: Capsule())
-            .accessibilityLabel("2 pinned")
+            .accessibilityLabel(Copy.text("home.thread.pinned", ["count": "2"]))
             if showsExpandControl {
                 Button { model.setExpanded(!model.isExpanded) } label: {
                     IconView(model.isExpanded ? .collapse : .expand, size: 20).foregroundStyle(Theme.Text.secondary)
                         .frame(width: 36, height: Theme.minimumTapTarget)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(model.isExpanded ? "Collapse to the menu bar" : "Expand to a window")
+                .accessibilityLabel(Copy.text(model.isExpanded ? "home.window.collapse" : "home.window.expand"))
             }
         }
         .padding(.horizontal, 6).padding(.top, 8).padding(.bottom, 6)
@@ -76,9 +76,9 @@ struct ChannelView: View {
             }
             if model.failedPaymentCount(in: channel.id) > 0 {
                 HStack(spacing: 8) {
-                    Text("\(model.failedPaymentCount(in: channel.id)) hiy didn't send").font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
+                    Text(Copy.text("hiy.send.failedCount", ["count": "\(model.failedPaymentCount(in: channel.id))"])).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
                     Button { model.retryFailedPayment() } label: {
-                        HStack(spacing: 4) { Text("Retry"); IconView(.retry, size: 14) }.font(Theme.font(Theme.Size.body, Theme.Weight.button))
+                        HStack(spacing: 4) { Text(Copy.text("common.retry")); IconView(.retry, size: 14) }.font(Theme.font(Theme.Size.body, Theme.Weight.button))
                             .foregroundStyle(Theme.Text.primary)
                     }.buttonStyle(.plain)
                 }.padding(.vertical, 6)
@@ -93,7 +93,7 @@ struct ChannelView: View {
 
 struct OfflineBanner: View {
     var body: some View {
-        Text("You're offline. Payments send when you're back.")
+        Text(Copy.text("error.offline.thread"))
             .font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.secondary)
             .frame(maxWidth: .infinity, alignment: .leading).padding(14)
             .background(Theme.Surface.fill2, in: RoundedRectangle(cornerRadius: Theme.Radius.groupedList))
@@ -146,7 +146,7 @@ struct VoiceNoteBubble: View {
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
         .background(Theme.Surface.bubbleTheirs, in: Capsule())
-        .accessibilityLabel("Voice note, \(seconds) seconds (sample)")
+        .accessibilityLabel(Copy.text("home.thread.voice.label", ["count": "\(seconds)"]))
     }
 }
 
@@ -157,9 +157,9 @@ struct PaymentCardView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(card.direction == .sent ? "You hiy'd \(card.counterpart)" : "\(card.counterpart) hiy'd you")
-                .font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
-            AmountText(text: card.amount.dollarsDisplay, size: 34)
+            Text(Copy.text(card.direction == .sent ? "hiy.send.success.title" : "hiy.receive.title",
+                           ["name": card.counterpart, "amount": card.amount.dollarsDisplay]))
+                .font(Theme.font(Theme.Size.screenTitle, Theme.Weight.headline)).foregroundStyle(Theme.Text.primary)
             Text(card.reason).font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.primary)
             footer.padding(.top, 8)
         }
@@ -173,17 +173,17 @@ struct PaymentCardView: View {
     private var footer: some View {
         switch card.status {
         case .sending:
-            HStack(spacing: 8) { ProgressView().controlSize(.small).colorScheme(.dark); Text("Sending").font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary) }
+            HStack(spacing: 8) { ProgressView().controlSize(.small).colorScheme(.dark); Text(Copy.text("common.sending")).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary) }
         case .sent:
-            Text(card.isSample ? "Sent (sample)" : "Sent").font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
+            Text(Copy.text("hiy.card.sent") + (card.isSample ? Copy.text("common.sample.suffix") : "")).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
         case .failed:
             HStack {
                 Circle().fill(Theme.Action.error).frame(width: 20, height: 20)
                     .overlay(Text("!").font(Theme.font(12, Theme.Weight.headline)).foregroundStyle(Theme.Text.primary))
-                Text("Didn't send").font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.primary)
+                Text(Copy.text("common.didntSend")).font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.primary)
                 Spacer()
                 Button { model.retryFailedPayment() } label: {
-                    HStack(spacing: 6) { Text("Retry"); IconView(.retry, size: 15) }
+                    HStack(spacing: 6) { Text(Copy.text("common.retry")); IconView(.retry, size: 15) }
                         .font(Theme.font(Theme.Size.body + 1, Theme.Weight.button)).foregroundStyle(Theme.Action.primaryButtonText)
                         .padding(.horizontal, 16).padding(.vertical, 9).background(Theme.Action.primaryButtonBackground, in: Capsule())
                 }.buttonStyle(.plain)
@@ -198,29 +198,33 @@ struct PaymentCardView: View {
         case .working(let text):
             HStack(spacing: 8) { ProgressView().controlSize(.small).colorScheme(.dark); Text(text).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary) }
         case .accepted:
-            Text(card.isSample ? "Accepted (sample)" : "Accepted").font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
+            Text(Copy.text("hiy.card.accepted") + (card.isSample ? Copy.text("common.sample.suffix") : "")).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
         case .declined:
-            Text(card.direction == .sent ? "Declined. \(card.amount.dollarsDisplay) is back with you" : "Declined")
+            Text(card.direction == .sent ? Copy.text("hiy.card.declinedMine", ["amount": card.amount.dollarsDisplay]) : Copy.text("hiy.card.declined"))
                 .font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
         case .waiting(let expiresAt):
             // The countdown follows the clock without the model having to tick.
             TimelineView(.periodic(from: .now, by: 30)) { context in
-                Text("Waiting for \(card.counterpart). Refunds in \(Countdown.refundsIn(expiresAt, now: context.date))")
+                Text(card.heldForNonUser
+                     ? Copy.text("claim.card.pending", ["name": card.counterpart])
+                     : Copy.text("hiy.card.waiting", ["name": card.counterpart, "countdown": Countdown.refundsIn(expiresAt, now: context.date)]))
                     .font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
             }
         case .refunding:
-            Text("Not claimed. Refunding \(card.amount.dollarsDisplay)").font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
+            Text(Copy.text("hiy.card.refunding", ["amount": card.amount.dollarsDisplay])).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
         case .notClaimed:
-            Text("Not claimed. \(card.amount.dollarsDisplay) is back with you").font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
+            Text(card.heldForNonUser
+                     ? Copy.text("claim.card.refunded", ["name": card.counterpart, "amount": card.amount.dollarsDisplay])
+                     : Copy.text("hiy.card.notAccepted", ["name": card.counterpart, "amount": card.amount.dollarsDisplay])).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
         case .expired:
-            Text("Not accepted in time. \(card.counterpart) got it back").font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
+            Text(Copy.text("hiy.card.expired", ["name": card.counterpart])).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
         }
     }
 
     private var incomingButtons: some View {
         HStack(spacing: 10) {
-            PrimaryButton(title: "Accept") { model.acceptIncoming(id: card.id) }
-            SecondaryButton(title: "Decline") { model.declineIncoming(id: card.id) }
+            PrimaryButton(title: Copy.text("common.accept")) { model.acceptIncoming(id: card.id) }
+            SecondaryButton(title: Copy.text("common.decline")) { model.declineIncoming(id: card.id) }
         }
     }
 }
@@ -251,9 +255,9 @@ struct SplitCardView: View {
                 }
             }
             ProgressBar(fraction: split.progress)
-            Text("\(split.settled.dollarsDisplay) of \(split.total.dollarsDisplay) settled").font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
+            Text(Copy.text("hiyve.card.progress", ["settled": split.settled.dollarsDisplay, "total": split.total.dollarsDisplay])).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
             if let mine = split.yourShare, mine.state == .yourShare {
-                PrimaryButton(title: "Pay my \(mine.amount.dollarsDisplay)") { model.paySampleShare() }
+                PrimaryButton(title: Copy.text("hiyve.card.pay", ["amount": mine.amount.dollarsDisplay])) { model.paySampleShare() }
             }
         }
         .padding(20)
@@ -263,9 +267,9 @@ struct SplitCardView: View {
 
     static func label(_ state: SampleData.SplitShare.State) -> String {
         switch state {
-        case .paid: return "Paid ✓"
-        case .joined: return "Joined"
-        case .yourShare: return "Your share"
+        case .paid: return Copy.text("hiyve.card.paid")
+        case .joined: return Copy.text("hiyve.card.joined")
+        case .yourShare: return Copy.text("hiyve.card.share")
         }
     }
 }
@@ -290,24 +294,24 @@ struct Composer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            TextField("", text: $text, prompt: Text(channel.id == "me" ? "Note to self..." : "Note to \(channel.title)...").foregroundStyle(Theme.Text.disabled), axis: .vertical)
+            TextField("", text: $text, prompt: Text(channel.id == "me" ? Copy.text("home.note.self") : Copy.text("home.note.other", ["title": channel.title])).foregroundStyle(Theme.Text.disabled), axis: .vertical)
                 .textFieldStyle(.plain).font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.primary)
                 .lineLimit(1...3).onSubmit(sendNote)
             HStack(spacing: 18) {
                 IconView(.voiceNote, size: 22).foregroundStyle(Theme.Text.primary).accessibilityHidden(true)
                 IconView(.record, size: 22).foregroundStyle(Theme.Text.primary).accessibilityHidden(true)
                 Menu {
-                    Button("Send money") { startPayment() }
-                    Button("Receive") { model.push(.receive) }
-                    Button("Wallet") { model.push(.wallet) }
+                    Button(Copy.text("home.actions.hiy")) { startPayment() }
+                    Button(Copy.text("common.receive")) { model.push(.receive) }
+                    Button(Copy.text("common.balance")) { model.push(.wallet) }
                 } label: {
                     IconView(.plus, size: 22).foregroundStyle(Theme.Text.primary).frame(width: 30, height: 30)
                 }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-                .accessibilityLabel("Add: send money, receive, wallet")
+                .accessibilityLabel(Copy.text("home.add.label"))
                 Spacer()
                 Button(action: sendNote) {
-                    HStack(spacing: 6) { Text("Send"); Text("↵") }
+                    HStack(spacing: 6) { Text(Copy.text("home.note.send")); Text("↵") }
                         .font(Theme.font(Theme.Size.body + 3, Theme.Weight.button))
                         .foregroundStyle(canSend ? Theme.Action.primaryButtonText : Theme.Text.disabled)
                         .padding(.horizontal, 22).padding(.vertical, 12)

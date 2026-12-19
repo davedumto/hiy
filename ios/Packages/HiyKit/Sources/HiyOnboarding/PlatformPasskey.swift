@@ -39,7 +39,7 @@ public final class PlatformPasskeyRegistrar: NSObject, PasskeyRegistrar {
     private var pending: CheckedContinuation<PasskeyRegistration, any Error>?
     private var controller: ASAuthorizationController?
 
-    public init(rpID: String, accountName: String = "Hiy wallet", presentationAnchor: @escaping @MainActor () -> ASPresentationAnchor) {
+    public init(rpID: String, accountName: String = Copy.text("onboarding.passkey.name"), presentationAnchor: @escaping @MainActor () -> ASPresentationAnchor) {
         self.rpID = rpID
         self.accountName = accountName
         self.presentationAnchor = presentationAnchor

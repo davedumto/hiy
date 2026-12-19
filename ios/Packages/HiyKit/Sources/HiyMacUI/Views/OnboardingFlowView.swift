@@ -89,9 +89,9 @@ struct OnboardingScreenContent: View {
             VStack(spacing: 14) {
                 Text(screen.title).font(Theme.font(Theme.Size.onboardingHeadline, Theme.Weight.headline)).multilineTextAlignment(.center)
                     .foregroundStyle(Theme.Text.primary)
-                Field(placeholder: "Your name", text: $name) { perform(.submitName, name) }
-                PrimaryButton(title: "Continue", isEnabled: !name.trimmingCharacters(in: .whitespaces).isEmpty) { perform(.submitName, name) }
-                Button("Skip") { perform(.skipName, name) }
+                Field(placeholder: Copy.text("onboarding.name.placeholder"), text: $name) { perform(.submitName, name) }
+                PrimaryButton(title: Copy.text("onboarding.name.cta"), isEnabled: !name.trimmingCharacters(in: .whitespaces).isEmpty) { perform(.submitName, name) }
+                Button(Copy.text("onboarding.name.skip")) { perform(.skipName, name) }
                     .buttonStyle(.plain).font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.secondary)
                     .frame(minHeight: Theme.minimumTapTarget)
             }
@@ -115,7 +115,7 @@ struct OnboardingScreenContent: View {
 struct Wordmark: View {
     var size: CGFloat = 64
     var body: some View {
-        Text("Hiy").font(Theme.font(size, Theme.Weight.wordmark)).tracking(-size * 0.06).foregroundStyle(Theme.Text.primary)
+        Text(Copy.text("common.brand")).font(Theme.font(size, Theme.Weight.wordmark)).tracking(-size * 0.06).foregroundStyle(Theme.Text.primary)
     }
 }
 
@@ -141,8 +141,8 @@ struct WalletReadyView: View {
                 Circle().fill(Theme.Action.primaryButtonBackground).frame(width: 68, height: 68)
                 IconView(.check, size: 28).foregroundStyle(Theme.Action.primaryButtonText)
             }
-            Text("Your wallet is ready").font(Theme.font(Theme.Size.onboardingHeadline, Theme.Weight.headline)).foregroundStyle(Theme.Text.primary)
-            Text("$0.00 · ready to receive").font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.tertiary)
+            Text(Copy.text("onboarding.created.title")).font(Theme.font(Theme.Size.onboardingHeadline, Theme.Weight.headline)).foregroundStyle(Theme.Text.primary)
+            Text(Copy.text("onboarding.created.body")).font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.tertiary)
         }
     }
 }

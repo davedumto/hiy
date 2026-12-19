@@ -282,6 +282,24 @@ final class AppModelPaymentsTests: XCTestCase {
         XCTAssertEqual(cards(r.model, in: channel.id).first?.status, .waiting(expiresAt: t0.addingTimeInterval(86_400)))
     }
 
+    /// The claim's words (D-050) are only for money held for someone who is not on Hiy: a sent payment with no account behind it.
+    func testOnlyAPaymentHeldForAPhoneIsMarkedForANonUser() async throws {
+        let r = try await rig()
+        r.model.applyPayments([payment(.sent)], now: t0)
+        XCTAssertEqual(cards(r.model, in: r.model.paymentChannels[0].id).first?.heldForNonUser, true)
+
+        let toAnAccount = try await rig()
+        let account = SampleData.address(for: "someone-on-hiy")
+        toAnAccount.model.applyPayments(
+            [Payment(dropID: .random(), direction: .sent, counterpart: account, amount: try USDCAmount(parsing: "12"), reason: "Taxi",
+                     createdAt: t0, expiresAt: t0.addingTimeInterval(86_400), state: .open)], now: t0)
+        XCTAssertEqual(cards(toAnAccount.model, in: toAnAccount.model.paymentChannels[0].id).first?.heldForNonUser, false)
+
+        let incoming = try await rig()
+        incoming.model.applyPayments([payment(.received)], now: t0)
+        XCTAssertEqual(cards(incoming.model, in: incoming.model.paymentChannels[0].id).first?.heldForNonUser, false)
+    }
+
     // MARK: Expiry and refund
 
     func testAnUnclaimedPaymentIsRefundedAndTheBalanceIsReadAgain() async throws {

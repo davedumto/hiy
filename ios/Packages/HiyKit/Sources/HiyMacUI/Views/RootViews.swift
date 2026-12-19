@@ -111,18 +111,18 @@ struct ChannelsSidebar: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 12) {
                 Spacer()
-                toolbarButton(.search, label: "Search") { model.push(.info("Search")) }
-                toolbarButton(.plus, label: "New payment") { model.push(.choosePayee) }
-                toolbarButton(.settings, label: "Settings") { model.push(.settings) }
+                toolbarButton(.search, label: Copy.text("home.toolbar.search")) { model.push(.info(Copy.text("home.toolbar.search"))) }
+                toolbarButton(.plus, label: Copy.text("home.actions.hiy")) { model.push(.choosePayee) }
+                toolbarButton(.settings, label: Copy.text("common.settings")) { model.push(.settings) }
                 AvatarView(initial: model.avatarInitial, tintKey: "Me / Kemi", size: 26, image: model.accountPicture)
             }
             .padding(.leading, 76).padding(.trailing, 16).padding(.top, 12)
             HStack(alignment: .center) {
-                Text("Channels").font(Theme.font(Theme.Size.sidebarTitleMac, Theme.Weight.headline)).foregroundStyle(Theme.Text.primary)
+                Text(Copy.text("home.list.title")).font(Theme.font(Theme.Size.sidebarTitleMac, Theme.Weight.headline)).foregroundStyle(Theme.Text.primary)
                     .lineLimit(1).fixedSize()
                 IconView(.chevronDown, size: 12).foregroundStyle(Theme.Text.secondary)
                 Spacer()
-                Text("Hosting \(SampleData.hostedChannels) of \(SampleData.hostedChannelLimit)")
+                Text(Copy.text("home.list.limit", ["n": "\(SampleData.hostedChannels)", "limit": "\(SampleData.hostedChannelLimit)"]))
                     .font(Theme.font(Theme.Size.label, Theme.Weight.button)).foregroundStyle(Theme.Text.secondary).multilineTextAlignment(.center)
                     .lineLimit(1).fixedSize().padding(.horizontal, 12).padding(.vertical, 6).background(Theme.Surface.fill3, in: Capsule())
             }.padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 12)
@@ -134,8 +134,8 @@ struct ChannelsSidebar: View {
                             Circle().stroke(Theme.Text.disabled, lineWidth: 1).frame(width: 42, height: 42)
                                 .overlay(IconView(.link, size: 16).foregroundStyle(Theme.Text.secondary))
                             VStack(alignment: .leading) {
-                                Text("Host a channel").font(Theme.font(Theme.Size.body + 1, Theme.Weight.button)).foregroundStyle(Theme.Text.primary)
-                                Text("Invite people with a link.").font(Theme.font(Theme.Size.small)).foregroundStyle(Theme.Text.secondary)
+                                Text(Copy.text("home.actions.hiyve")).font(Theme.font(Theme.Size.body + 1, Theme.Weight.button)).foregroundStyle(Theme.Text.primary)
+                                Text(Copy.text("home.actions.hiyve.body")).font(Theme.font(Theme.Size.small)).foregroundStyle(Theme.Text.secondary)
                             }
                             Spacer()
                         }.padding(.horizontal, 18).padding(.top, 18)
@@ -143,8 +143,8 @@ struct ChannelsSidebar: View {
                 }
                 if model.sampleDataOn { SampleDataNote().padding(20) }
             } else {
-                Text("No channels yet.").font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary).padding(14)
-                Button("Show sample channels") { model.sampleDataOn = true }
+                Text(Copy.text("home.list.empty")).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary).padding(14)
+                Button(Copy.text("home.sample.show")) { model.sampleDataOn = true }
                     .buttonStyle(.plain).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.primary).padding(.horizontal, 14)
                 Spacer()
             }
@@ -187,16 +187,16 @@ struct ChannelRow: View {
     }
 
     static func preview(_ items: [ThreadItem], channel: Channel) -> String {
-        if channel.id == "sunday" { return "Split · $36 of $120" }
+        if channel.id == "sunday" { return Copy.text("home.list.preview.hiyve", ["settled": "$36", "total": "$120"]) }
         for item in items.reversed() {
             switch item {
             case .text(_, _, let text): return text
-            case .voice(_, _, let seconds): return "Voice note (0:\(seconds < 10 ? "0" : "")\(seconds))"
+            case .voice(_, _, let seconds): return Copy.text("home.list.preview.voice", ["duration": String(format: "0:%02d", seconds)])
             case .payment(let card): return "\(card.reason) · \(card.amount.dollarsDisplay)"
             case .day: continue
             }
         }
-        return "No messages yet"
+        return Copy.text("home.list.preview.empty")
     }
 }
 
@@ -206,16 +206,16 @@ struct ChannelListScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            NavBar(title: "Channels") { model.pop() }
+            NavBar(title: Copy.text("home.list.title")) { model.pop() }
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     VStack(spacing: 2) { ForEach(model.channels) { channel in ChannelRow(channel: channel, model: model) } }
                     GroupedList {
-                        row("New payment") { model.push(.choosePayee) }
+                        row(Copy.text("home.actions.hiy")) { model.push(.choosePayee) }
                         RowDivider()
-                        row("Wallet") { model.push(.wallet) }
+                        row(Copy.text("common.balance")) { model.push(.wallet) }
                         RowDivider()
-                        row("Settings") { model.push(.settings) }
+                        row(Copy.text("common.settings")) { model.push(.settings) }
                     }
                     SampleDataNote()
                 }

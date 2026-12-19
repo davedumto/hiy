@@ -119,7 +119,7 @@ final class RelaySendServiceTests: XCTestCase {
             _ = try await service(rig).send(payment(route: .phone("+2348012345678")), idempotencyKey: "key-6")
             XCTFail()
         } catch {
-            XCTAssertEqual(error.message, "This kind of payment isn't available right now. Try again later.")
+            XCTAssertEqual(error.message, "This kind of hiy isn't available right now. Try again later.")
             XCTAssertFalse(error.needsNewIdempotencyKey)
         }
     }

@@ -55,6 +55,16 @@
 | D-045 | Onboarding uses the Mac account's name and asks only when there is none | Accepted | §3 |
 | D-046 | Passkey relying party is hiy-passkey.vercel.app, a static file on Vercel | Accepted (testnet) | §3.2 |
 | D-047 | New Mac wallets use a Secure Enclave key behind Touch ID; older wallets keep the software key | Accepted; Touch ID signing verified on testnet | §3.1 |
+| D-048 | B1: the verb is hiy / hiys / hiying / hiy'd (never "hiyed"); a hiy is one payment | Accepted | Vision, §1 |
+| D-049 | B2: product terms are spelled the same in UI, code, API, DB, events, files, tests and docs; GLOSSARY.md is the source; Stellar terms stay in the chain layer | Accepted | none |
+| D-050 | B3: retired product terms are channel, table, split, drop, participant, contact/peer, perPersonAmount and anything copied from the reference app | Accepted | Vision, §1, §5 |
+| D-051 | B4: one canonical copy source, /shared/copy/en.json, bundled into Swift and checked byte for byte | Accepted | none |
+| D-052 | B5: copy keys are feature.screen.element and match the screen that shows them | Accepted | none |
+| D-053 | B6: words banned in primary UI copy, allowed only on Details, Receive from outside Hiy and Settings > About | Accepted | none |
+| D-054 | B7: "spray" is reserved for a future feature and is not used anywhere but GLOSSARY.md | Accepted | none |
+| D-055 | B8: "Hiylife" appears only in onboarding, celebrations and footers, never in code | Accepted | none |
+| D-056 | B9: a tag is reserved, never claimed, in code and the API; the button says "Get @{tag}" | Accepted, not built | none |
+| D-057 | B10: Mac copy says Touch ID; the future web app says Face ID or fingerprint | Accepted | none |
 
 ---
 
@@ -435,3 +445,60 @@
 - **Later:** with a paid team, switch to a real passkey (D-046 domain, Associated Domains) and the Enclave path can go.
 - **SPEC affected:** §3.1 says the passkey is an Apple passkey synced through iCloud Keychain; on the Mac this is a device-bound hardware key for now.
 
+## D-048: The verb is "hiy"
+
+- **Date:** 2026-12-19
+- **Decision:** CTO (copy and naming brief, B1). The verb is hiy, hiys, hiying, hiy'd, with the apostrophe; "hiyed" is never used. The noun "a hiy" is one payment. "Hiy" is capitalised only as the brand or at the start of a sentence.
+- **Enforced by:** the copy lint rejects "hiyed" in any string (Phase 4).
+- **SPEC affected:** the VISION's use of "drop" for a payment and "transfer" for a send is read as "hiy" (GLOSSARY.md).
+
+## D-049: Product terms are spelled the same everywhere
+
+- **Date:** 2026-12-19
+- **Decision:** CTO (B2). A product term is spelled identically in UI copy, code identifiers, API paths, DB tables and columns, events, file names, tests and docs. `/docs/GLOSSARY.md` is the source of truth. Stellar protocol terms (transfer, auth entry, smart account, SAC) stay in the chain and signing layer and never appear in the UI.
+- **Enforced by:** the glossary lint (Phase 4): retired terms in identifiers, paths, events, DB or UI outside the chain layer and the glossary's retired section.
+
+## D-050: Retired product terms
+
+- **Date:** 2026-12-19
+- **Decision:** CTO (B3). Retired: channel, table, split (as a product noun), drop, participant, contact and peer, perPersonAmount. Anything copied from the reference app is replaced. The replacements are in `GLOSSARY.md`.
+- **Note:** "table" as SQL, "split" as an ordinary verb, "peer" in a code comment and "Contact support" are not product nouns and are not retired.
+
+## D-051: One canonical copy source
+
+- **Date:** 2026-12-19
+- **Decision:** CTO (B4); the locations are this repo's. There was no central copy location. The canonical deck is `/shared/copy/en.json`, a flat object of `feature.screen.element` keys to text. `/shared/copy/pending.json` lists the keys whose screens are not built. Swift reads a bundled copy, `HiyCore/Resources/copy-en.json`, through `Copy.text(_:_:)`; a test fails if the bundled file differs by one byte from the canonical one, the same pattern as `testnet.json` (`NetworkConfigTests`) and `colors.json` (`ThemeTests`). The future web app reads `/shared/copy/en.json` directly.
+- **Placeholders:** `{name}`, `{amount}`, `{title}`, `{count}`, `{tag}`, `{suggestion}`, `{organizer}`, `{biometric}`. `{biometric}` is "Touch ID" on the Mac (D-057).
+
+## D-052: Copy keys follow the screen
+
+- **Date:** 2026-12-19
+- **Decision:** CTO (B5). The repo had no key convention, so the fallback applies: `feature.screen.element` keys, and `FeatureScreenView` for views. Keys shared by every screen (errors, common words) are `error.*` and `common.*`. Platform-only text is prefixed `ios.` or `web.`.
+- **Enforced by:** the key-screen lint (Phase 4).
+
+## D-053: Words banned in primary UI copy
+
+- **Date:** 2026-12-19
+- **Decision:** CTO (B6). Banned: channel, table, transfer, recipient, wallet address, blockchain, Stellar, USDC, smart account, transaction, hiyed, hive (it is "hiyve"), drop. Allowed only on Details, on "Receive from outside Hiy" (`receive.outside.*`) and on Settings > About (`settings.about.*`).
+- **Enforced by:** the copy lint (Phase 4).
+
+## D-054: "Spray" is reserved
+
+- **Date:** 2026-12-19
+- **Decision:** CTO (B7). "Spray" is kept for a future feature and is used nowhere except `GLOSSARY.md`. The spray lint fails on any other file.
+
+## D-055: "Hiylife" is marketing copy
+
+- **Date:** 2026-12-19
+- **Decision:** CTO (B8). "Hiylife" appears only in onboarding, celebrations and footers. It is never a code identifier.
+
+## D-056: A tag is reserved, not claimed
+
+- **Date:** 2026-12-19
+- **Decision:** CTO (B9). Choosing a tag is "reserve" in code and the API, never "claim" ("claim" means a held hiy, GLOSSARY.md). The button reads "Get @{tag}".
+- **Status:** not built; the tag screens do not exist yet.
+
+## D-057: Touch ID on the Mac, Face ID or fingerprint on the web
+
+- **Date:** 2026-12-19
+- **Decision:** CTO (B10). Mac copy says Touch ID. The web app, when it exists, says Face ID or fingerprint. One canonical line carries `{biometric}`; each platform fills it in, so no key is duplicated per platform.

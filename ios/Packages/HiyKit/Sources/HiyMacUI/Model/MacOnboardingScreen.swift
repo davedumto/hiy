@@ -1,4 +1,5 @@
 import Foundation
+import HiyCore
 import HiyOnboarding
 
 /// What the Mac popover shows for each onboarding state: the words from the Mac frames (O1 to O6, R3, R4, X1 to
@@ -48,61 +49,65 @@ public struct MacOnboardingScreen: Equatable, Sendable {
     public let banner: String?
     public let buttons: [Button]
 
-    public static let somethingWentWrong = "Something went wrong. Please try again."
+    public static let somethingWentWrong = Copy.text("error.generic")
 
     public static func screen(for state: OnboardingState) -> MacOnboardingScreen {
+        let tryAgain = Button(Copy.text("common.tryAgain"), .retry, primary: false)
+        let openSettings = Button(Copy.text("common.openSettings"), .openSettings)
+        let contactSupport = Button(Copy.text("common.contactSupport"), .contactSupport, primary: false)
+        let hintTitle = Copy.text("onboarding.hint.title")
         switch state {
         case .launching, .probing:
-            return .init(kind: .launch, title: "Hiy")
+            return .init(kind: .launch, title: Copy.text("common.brand"))
         case .offerCreate(let problem):
             return .init(
-                kind: .welcome, title: "No sign-up. Just your iCloud.", message: "One Touch ID. No passwords, no seed phrase.",
-                banner: problem == nil ? nil : somethingWentWrong, buttons: [.init("Create my wallet", .createWallet)])
+                kind: .welcome, title: Copy.text("onboarding.welcome.title"), message: Copy.text("onboarding.welcome.body"),
+                banner: problem == nil ? nil : somethingWentWrong, buttons: [.init(Copy.text("onboarding.welcome.cta"), .createWallet)])
         case .registering, .derivingAddress, .savingDescriptor:
-            return .init(kind: .busy, title: "Setting up your wallet")
+            return .init(kind: .busy, title: Copy.text("onboarding.busy.title"))
         case .iCloudKeychainOff:
             return .init(
-                kind: .tile("Keychain"), title: "Turn on iCloud Keychain",
-                message: "Hiy keeps your wallet key safe in iCloud Keychain. Turn it on in Settings, then come back.",
-                hint: .init(title: "Where to go", path: "System Settings › your name › iCloud › Passwords and Keychain"),
-                buttons: [.init("Open Settings", .openSettings), .init("Try again", .retry, primary: false)])
+                kind: .tile(Copy.text("onboarding.keychain.tile")), title: Copy.text("onboarding.keychain.title"),
+                message: Copy.text("onboarding.keychain.body"),
+                hint: .init(title: hintTitle, path: Copy.text("onboarding.keychain.hint.path")),
+                buttons: [openSettings, tryAgain])
         case .passcodeRequired:
             return .init(
-                kind: .tile("Passcode"), title: "Set a device passcode", message: "Touch ID and passkeys need a passcode on this device.",
-                hint: .init(title: "Where to go", path: "System Settings › Touch ID & Password"),
-                buttons: [.init("Open Settings", .openSettings), .init("Try again", .retry, primary: false)])
+                kind: .tile(Copy.text("onboarding.passcode.tile")), title: Copy.text("onboarding.passcode.title"),
+                message: Copy.text("onboarding.passcode.body"),
+                hint: .init(title: hintTitle, path: Copy.text("onboarding.passcode.hint.path")),
+                buttons: [openSettings, tryAgain])
         case .waitingForICloud(_, let stalled):
             if stalled {
                 return .init(
-                    kind: .tile("iCloud"), title: "Still syncing from iCloud",
-                    message: "Your wallet is on its way from iCloud. This can take a moment.", buttons: [.init("Try again", .retry)])
+                    kind: .tile(Copy.text("onboarding.syncing.tile")), title: Copy.text("error.syncing"),
+                    message: Copy.text("onboarding.syncing.body"), buttons: [.init(Copy.text("common.tryAgain"), .retry)])
             }
-            return .init(kind: .busy, title: "Finding your wallet")
+            return .init(kind: .busy, title: Copy.text("onboarding.finding.title"))
         case .descriptorConflict:
             return .init(
-                kind: .tile("Paused"), title: "This looks like a different wallet",
-                message: "The passkey on this Mac doesn't match the wallet saved in your iCloud. Hiy won't change either.",
-                buttons: [.init("Try again", .retry), .init("Contact support", .contactSupport, primary: false)])
+                kind: .tile(Copy.text("onboarding.tile.paused")), title: Copy.text("onboarding.conflict.title"),
+                message: Copy.text("onboarding.conflict.body"),
+                buttons: [.init(Copy.text("common.tryAgain"), .retry), contactSupport])
         case .fatalAddressMismatch:
             return .init(
-                kind: .tile("Paused"), title: "We paused your wallet to keep it safe",
-                message: "Sending is turned off while we look into a setup problem. Your money is not lost.",
-                buttons: [.init("Contact support", .contactSupport)])
+                kind: .tile(Copy.text("onboarding.tile.paused")), title: Copy.text("error.safetyStop"),
+                message: Copy.text("onboarding.paused.body"),
+                buttons: [.init(Copy.text("common.contactSupport"), .contactSupport)])
         case .derivationFailed:
             return .init(
-                kind: .tile("Setup"), title: "Couldn't set up your wallet", message: "Hiy couldn't work out your wallet address. Keep Hiy open and try again.",
-                buttons: [.init("Try again", .retry)])
+                kind: .tile(Copy.text("onboarding.tile.setup")), title: Copy.text("onboarding.setup.title"),
+                message: Copy.text("onboarding.setup.body"), buttons: [.init(Copy.text("common.tryAgain"), .retry)])
         case .saveFailed:
             return .init(
-                kind: .tile("Setup"), title: "Couldn't save your wallet",
-                message: "Your passkey was created, but Hiy couldn't save your wallet details. Keep Hiy open and try again.",
-                buttons: [.init("Try again", .retry)])
+                kind: .tile(Copy.text("onboarding.tile.setup")), title: Copy.text("onboarding.save.title"),
+                message: Copy.text("onboarding.save.body"), buttons: [.init(Copy.text("common.tryAgain"), .retry)])
         case .askName:
             return .init(
-                kind: .name, title: "What should friends call you?", message: "",
-                buttons: [.init("Continue", .submitName), .init("Skip", .skipName, primary: false)])
+                kind: .name, title: Copy.text("onboarding.name.title"), message: "",
+                buttons: [.init(Copy.text("onboarding.name.cta"), .submitName), .init(Copy.text("onboarding.name.skip"), .skipName, primary: false)])
         case .ready:
-            return .init(kind: .home, title: "Home")
+            return .init(kind: .home, title: "Home")  // never shown: the app draws its home instead
         }
     }
 

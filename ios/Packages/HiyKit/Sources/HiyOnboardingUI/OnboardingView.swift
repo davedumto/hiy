@@ -53,7 +53,7 @@ public struct OnboardingView: View {
             VStack(spacing: 12) {
                 Text(screen.title).font(.title2.bold()).multilineTextAlignment(.center)
                 Text(screen.message).font(.subheadline).foregroundStyle(.secondary)
-                TextField("Your name", text: $name)
+                TextField(Copy.text("onboarding.name.placeholder"), text: $name)
                     .textFieldStyle(.roundedBorder)
                     .submitLabel(.done)
                     .onSubmit { machine.submitName(name) }
@@ -105,7 +105,7 @@ private struct ReadyContent: View {
     var body: some View {
         VStack(spacing: 20) {
             if let name = machine.displayName {
-                Text("Hi, \(name)").font(.title3).foregroundStyle(.secondary)
+                Text(Copy.text("ios.onboarding.ready.greeting", ["name": name])).font(.title3).foregroundStyle(.secondary)
             }
             Text(balance).font(.system(size: 56, weight: .bold, design: .rounded))
             if let address = machine.state.descriptor?.cAddress {
@@ -113,16 +113,16 @@ private struct ReadyContent: View {
                     copy(address.string)
                     copied = true
                 } label: {
-                    Text(copied ? "Copied" : AddressFormat.shortened(address))
+                    Text(copied ? Copy.text("common.copied") : AddressFormat.shortened(address))
                         .font(.system(.callout, design: .monospaced))
                         .padding(.horizontal, 12).padding(.vertical, 6)
                         .background(.quaternary, in: Capsule())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Wallet address")
-                .accessibilityHint("Copies the full address")
+                .accessibilityLabel(Copy.text("home.address.label"))
+                .accessibilityHint(Copy.text("home.address.hint"))
             }
-            Text("You can receive money right away.").font(.footnote).foregroundStyle(.secondary)
+            Text(Copy.text("home.new.body")).font(.footnote).foregroundStyle(.secondary)
             HStack(spacing: 28) {
                 ForEach(PlaceholderFace.defaults) { face in
                     VStack(spacing: 6) {

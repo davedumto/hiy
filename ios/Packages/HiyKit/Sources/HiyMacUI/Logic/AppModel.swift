@@ -152,7 +152,7 @@ public final class AppModel {
     public var descriptor: WalletDescriptor? { machine.state.descriptor }
     public var address: StellarAddress? { descriptor?.cAddress }
     public var passkeyKind: PasskeyKind { services.passkeyKind }
-    public var displayName: String { machine.displayName ?? "Me" }
+    public var displayName: String { machine.displayName ?? Copy.text("common.me") }
     public var avatarInitial: String { machine.displayName?.first.map { String($0).uppercased() } ?? "M" }
 
     /// The sample channels while "Sample data" is on, then the channels real payments created.
@@ -257,7 +257,7 @@ public final class AppModel {
     @discardableResult
     public func beginPayment(to person: Person) -> Bool {
         guard machine.canSend, let from = address else {
-            sendUnavailableReason = "Sending is off until your wallet is ready."
+            sendUnavailableReason = Copy.text("error.hiy.notReady")
             return false
         }
         sendUnavailableReason = nil
@@ -281,7 +281,7 @@ public final class AppModel {
         if let index = items.firstIndex(where: { $0.id == card.id }) {
             items[index] = .payment(card)
         } else {
-            items.append(.day(id: "day-\(card.id)", label: "Today"))
+            items.append(.day(id: "day-\(card.id)", label: Copy.text("common.today")))
             items.append(.payment(card))
         }
         threads[channelID] = items
@@ -292,7 +292,7 @@ public final class AppModel {
             refreshPayments()
         case .sent:
             localWalletHistory.insert(
-                WalletEntry(id: "wallet-\(card.id)", day: "Today", title: "To \(person.name)", detail: card.reason,
+                WalletEntry(id: "wallet-\(card.id)", day: Copy.text("common.today"), title: Copy.text("balance.history.to", ["name": person.name]), detail: card.reason,
                             amountText: "−\(card.amount.dollarsDisplay)", tintKey: person.tintKey), at: 0)
             refreshBalance()
         case .failed:
@@ -353,7 +353,7 @@ public final class AppModel {
             return
         }
         guard let account = address else { return }
-        setCard(channelID, index, status: .working(op == .accept ? "Accepting" : "Declining"))
+        setCard(channelID, index, status: .working(Copy.text(op == .accept ? "hiy.card.accepting" : "hiy.card.declining")))
         let repository = paymentsRepository()
         settlementTasks[id] = Task {
             var failure: SendFailure?
@@ -388,7 +388,7 @@ public final class AppModel {
         setCard(channelID, index, status: status)
         if status == .accepted {
             localWalletHistory.insert(
-                WalletEntry(id: "wallet-\(id)", day: "Today", title: "From \(card.counterpart)", detail: "\(card.reason) (sample)",
+                WalletEntry(id: "wallet-\(id)", day: Copy.text("common.today"), title: Copy.text("balance.history.from", ["name": card.counterpart]), detail: card.reason + Copy.text("common.sample.suffix"),
                             amountText: "+\(card.amount.dollarsDisplay)", tintKey: "Tobi"), at: 0)
         }
     }
@@ -441,7 +441,8 @@ public final class AppModel {
             let status = payment.cardStatus(now: now)
             let card = PaymentCard(
                 id: cardID, direction: payment.direction == .sent ? .sent : .received, counterpart: person.name, amount: payment.amount,
-                reason: payment.reason, status: status, isSample: false, dropID: payment.dropID)
+                reason: payment.reason, status: status, isSample: false, dropID: payment.dropID,
+                heldForNonUser: payment.direction == .sent && payment.counterpart == nil)
             var items = threads[channelID] ?? []
             if let index = items.firstIndex(where: { $0.id == cardID }) {
                 if case .payment(let existing) = items[index], case .working = existing.status { continue }
@@ -465,18 +466,18 @@ public final class AppModel {
         let amount = payment.amount.dollarsDisplay
         switch (payment.direction, payment.state) {
         case (.sent, .open):
-            return [WalletEntry(id: id, day: day, title: "To \(person.name)", detail: "Waiting · \(payment.reason)", amountText: "−\(amount)", tintKey: person.tintKey)]
+            return [WalletEntry(id: id, day: day, title: Copy.text("balance.history.to", ["name": person.name]), detail: Copy.text("balance.history.waiting", ["reason": payment.reason]), amountText: "−\(amount)", tintKey: person.tintKey)]
         case (.sent, .claimed):
-            return [WalletEntry(id: id, day: day, title: "To \(person.name)", detail: payment.reason, amountText: "−\(amount)", tintKey: person.tintKey)]
+            return [WalletEntry(id: id, day: day, title: Copy.text("balance.history.to", ["name": person.name]), detail: payment.reason, amountText: "−\(amount)", tintKey: person.tintKey)]
         case (.sent, .declined), (.sent, .refunded):
             // Out and back: both lines, so the history adds up to the balance.
-            let back = payment.state == .declined ? "Declined by \(person.name)" : "Not claimed"
+            let back = payment.state == .declined ? Copy.text("balance.history.declinedBy", ["name": person.name]) : Copy.text("balance.history.notClaimed")
             return [
-                WalletEntry(id: "\(id)-back", day: day, title: "Back from \(person.name)", detail: back, amountText: "+\(amount)", tintKey: person.tintKey),
-                WalletEntry(id: id, day: day, title: "To \(person.name)", detail: payment.reason, amountText: "−\(amount)", tintKey: person.tintKey),
+                WalletEntry(id: "\(id)-back", day: day, title: Copy.text("balance.history.backFrom", ["name": person.name]), detail: back, amountText: "+\(amount)", tintKey: person.tintKey),
+                WalletEntry(id: id, day: day, title: Copy.text("balance.history.to", ["name": person.name]), detail: payment.reason, amountText: "−\(amount)", tintKey: person.tintKey),
             ]
         case (.received, .claimed):
-            return [WalletEntry(id: id, day: day, title: "From \(person.name)", detail: payment.reason, amountText: "+\(amount)", tintKey: person.tintKey)]
+            return [WalletEntry(id: id, day: day, title: Copy.text("balance.history.from", ["name": person.name]), detail: payment.reason, amountText: "+\(amount)", tintKey: person.tintKey)]
         case (.received, _):
             return []
         }
@@ -489,7 +490,7 @@ public final class AppModel {
     /// Adds the channel of a person who is not in the sample set, once.
     private func ensureChannel(_ channelID: String, for person: Person) {
         guard !SampleData.channels.contains(where: { $0.id == channelID }), !paymentChannels.contains(where: { $0.id == channelID }) else { return }
-        paymentChannels.append(Channel(id: channelID, title: person.name, subtitle: "Channel", kind: .person, tintKey: person.tintKey, person: person))
+        paymentChannels.append(Channel(id: channelID, title: person.name, subtitle: Copy.text("home.thread.subtitle.person"), kind: .person, tintKey: person.tintKey, person: person))
     }
 
     private func remember(_ person: Person, for dropID: DropID) {
@@ -507,7 +508,7 @@ public final class AppModel {
         }
         if let counterpart = payment.counterpart { return .known(address: counterpart) }
         // One channel for every phone payment this Mac has no note for (sent from another device).
-        return Person(id: "phone-unknown", name: "Someone", tintKey: "Cash", address: nil)
+        return Person(id: "phone-unknown", name: Copy.text("balance.history.someone"), tintKey: "Cash", address: nil)
     }
 
     /// "Pay my $48.00" on the sample split: settles the sample bill only. No money moves.
@@ -515,7 +516,7 @@ public final class AppModel {
         guard let index = split.shares.firstIndex(where: { $0.id == "you" && $0.state == .yourShare }) else { return }
         split.shares[index].state = .paid
         localWalletHistory.insert(
-            WalletEntry(id: "wallet-split", day: "Today", title: "To \(split.title)", detail: "Your share (sample)",
+            WalletEntry(id: "wallet-split", day: Copy.text("common.today"), title: Copy.text("balance.history.to", ["name": split.title]), detail: Copy.text("hiyve.card.share") + Copy.text("common.sample.suffix"),
                         amountText: "−\(split.shares[index].amount.dollarsDisplay)", tintKey: "Sunday lunch"), at: 0)
     }
 }
@@ -527,10 +528,10 @@ struct LazySendService: SendService {
     let descriptor: WalletDescriptor?
 
     func send(_ payment: OutgoingPayment, idempotencyKey: String) async throws(SendFailure) -> SendReceipt {
-        guard let descriptor else { throw SendFailure(reason: .other, message: "Your wallet isn't ready yet.") }
+        guard let descriptor else { throw SendFailure(reason: .other, message: Copy.text("error.hiy.notReadyShort")) }
         let service: any SendService
         do { service = try await services.makeSendService(descriptor) } catch {
-            throw SendFailure(reason: .signingFailed, message: "Hiy couldn't open your passkey. Nothing was sent.")
+            throw SendFailure(reason: .signingFailed, message: Copy.text("error.hiy.passkeyOpen"))
         }
         return try await service.send(payment, idempotencyKey: idempotencyKey)
     }

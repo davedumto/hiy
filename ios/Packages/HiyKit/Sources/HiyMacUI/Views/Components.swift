@@ -1,4 +1,5 @@
 import AppKit
+import HiyCore
 import SwiftUI
 
 // Shared pieces of the Mac screens. Every colour, radius and size comes from `Theme`.
@@ -78,7 +79,7 @@ struct AvatarView: View {
 /// A back / cancel bar with a centred title.
 struct NavBar: View {
     let title: String
-    var leading = "Back"
+    var leading = Copy.text("common.back")
     var showsChevron = true
     let onLeading: () -> Void
 
@@ -137,7 +138,7 @@ struct SampleDataNote: View {
             .lineLimit(1).minimumScaleFactor(0.8)
             .padding(.horizontal, 12).padding(.vertical, 5)
             .background(Theme.Surface.fill1, in: Capsule())
-            .accessibilityLabel("Sample data")
+            .accessibilityLabel(Copy.text("common.sample.label"))
     }
 }
 
@@ -201,7 +202,7 @@ struct Keypad: View {
                                 .background(Theme.Surface.fill3, in: RoundedRectangle(cornerRadius: 14))
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(key == "⌫" ? "Delete" : key == "." ? "Decimal point" : key)
+                        .accessibilityLabel(key == "⌫" ? Copy.text("hiy.send.amount.delete") : key == "." ? Copy.text("hiy.send.amount.point") : key)
                     }
                 }
             }

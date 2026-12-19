@@ -10,12 +10,12 @@ struct ChoosePayeeView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            NavBar(title: "New payment", leading: "Cancel", showsChevron: false) { model.pop() }
+            NavBar(title: Copy.text("home.actions.hiy"), leading: Copy.text("common.cancel"), showsChevron: false) { model.pop() }
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    Field(placeholder: "Search people and groups", text: $query)
+                    Field(placeholder: Copy.text("hiy.send.search"), text: $query)
                     if !groups.isEmpty {
-                        SectionLabel("Groups")
+                        SectionLabel(Copy.text("hiy.send.section.hiyves"))
                         GroupedList {
                             ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
                                 if index > 0 { RowDivider() }
@@ -33,7 +33,7 @@ struct ChoosePayeeView: View {
                         }
                     }
                     if !people.isEmpty {
-                        SectionLabel("People")
+                        SectionLabel(Copy.text("hiy.send.section.people"))
                         GroupedList {
                             ForEach(Array(people.enumerated()), id: \.element.id) { index, person in
                                 if index > 0 { RowDivider() }
@@ -47,10 +47,10 @@ struct ChoosePayeeView: View {
                             }
                         }
                     }
-                    SectionLabel("Or paste a testnet address")
-                    Field(placeholder: "G… or C…", text: $address) { payToAddress() }
+                    SectionLabel(Copy.text("hiy.send.paste"))
+                    Field(placeholder: Copy.text("hiy.send.paste.placeholder"), text: $address) { payToAddress() }
                     if let addressError { Text(addressError).font(Theme.font(Theme.Size.small)).foregroundStyle(Theme.Action.destructiveText) }
-                    HStack { SampleDataNote(text: "People and groups are sample data"); Spacer() }.padding(.top, 4)
+                    HStack { SampleDataNote(text: Copy.text("hiy.send.sampleNote")); Spacer() }.padding(.top, 4)
                     if let reason = model.sendUnavailableReason {
                         Text(reason).font(Theme.font(Theme.Size.small)).foregroundStyle(Theme.Action.destructiveText)
                     }
@@ -70,7 +70,7 @@ struct ChoosePayeeView: View {
     private func payToAddress() {
         let text = address.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let parsed = try? StellarAddress(text) else {
-            addressError = "That isn't a Stellar address."
+            addressError = Copy.text("hiy.send.paste.invalid")
             return
         }
         addressError = nil
@@ -120,14 +120,14 @@ private struct AmountScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            NavBar(title: "Amount") { model.finishSend(); model.push(.choosePayee) }
-            Pill { Text("To \(flow.recipient.name)").font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.primary) }.padding(.top, 6)
+            NavBar(title: Copy.text("hiy.send.amount.nav")) { model.finishSend(); model.push(.choosePayee) }
+            Pill { Text(Copy.text("hiy.send.amount.title", ["name": flow.recipient.name])).font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.primary) }.padding(.top, 6)
             AmountText(text: flow.entry.display).padding(.top, 8)
-            Text(problemText ?? "Free between Hiy users")
+            Text(problemText ?? Copy.text("hiy.send.fee"))
                 .font(Theme.font(Theme.Size.body + 2)).foregroundStyle(problemText == nil ? Theme.Text.tertiary : Theme.Action.destructiveText)
                 .padding(.bottom, 10)
             Keypad { flow.entry.press($0) }.padding(.horizontal, 16)
-            PrimaryButton(title: "Next", isEnabled: flow.entry.amount != nil && flow.problemBeforeReview != .notEnoughMoney) { flow.amountNext() }
+            PrimaryButton(title: Copy.text("common.next"), isEnabled: flow.entry.amount != nil && flow.problemBeforeReview != .notEnoughMoney) { flow.amountNext() }
                 .padding(.horizontal, 16).padding(.top, 14)
             Spacer(minLength: 0)
         }
@@ -135,9 +135,9 @@ private struct AmountScreen: View {
 
     private var problemText: String? {
         switch flow.problemBeforeReview {
-        case .notEnoughMoney: return "Not enough in your wallet"
-        case .sendingToYourself: return "That's your own wallet"
-        case .noAddress: return "This person can't receive yet"
+        case .notEnoughMoney: return Copy.text("hiy.send.amount.insufficient")
+        case .sendingToYourself: return Copy.text("hiy.send.amount.self")
+        case .noAddress: return Copy.text("hiy.send.amount.cannotReceive")
         default: return nil
         }
     }
@@ -149,16 +149,16 @@ private struct ReasonScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            NavBar(title: "Reason") { flow.back() }
+            NavBar(title: Copy.text("hiy.send.note.nav")) { flow.back() }
             AmountText(text: flow.entry.display).padding(.top, 10)
-            Text("To \(flow.recipient.name)").font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.tertiary)
+            Text(Copy.text("hiy.send.note.to", ["name": flow.recipient.name])).font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.tertiary)
             VStack(alignment: .leading, spacing: 8) {
-                Text("What's it for?").font(Theme.font(Theme.Size.body + 1)).foregroundStyle(Theme.Text.tertiary).padding(.top, 18)
-                Field(placeholder: "Taxi from the airport", text: $flow.reason) { flow.reasonNext() }
-                Text("Required. Keep it short.").font(Theme.font(Theme.Size.body + 1)).foregroundStyle(Theme.Text.tertiary)
+                Text(Copy.text("hiy.send.note.label")).font(Theme.font(Theme.Size.body + 1)).foregroundStyle(Theme.Text.tertiary).padding(.top, 18)
+                Field(placeholder: Copy.text("hiy.send.note.example"), text: $flow.reason) { flow.reasonNext() }
+                Text(Copy.text("hiy.send.note.help")).font(Theme.font(Theme.Size.body + 1)).foregroundStyle(Theme.Text.tertiary)
             }.padding(.horizontal, 16)
             Spacer()
-            PrimaryButton(title: "Next", isEnabled: flow.problemBeforeReview == nil) { flow.reasonNext() }.padding(16)
+            PrimaryButton(title: Copy.text("common.next"), isEnabled: flow.problemBeforeReview == nil) { flow.reasonNext() }.padding(16)
         }
     }
 }
@@ -169,23 +169,23 @@ private struct ReviewScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            NavBar(title: "Review") { flow.back() }
+            NavBar(title: Copy.text("hiy.send.confirm.title", ["name": flow.recipient.name, "amount": flow.entry.display])) { flow.back() }
             GroupedList {
-                row("To", flow.recipient.name)
+                row(Copy.text("hiy.send.confirm.to"), flow.recipient.name)
                 RowDivider()
-                row("Amount", flow.entry.display)
+                row(Copy.text("hiy.send.amount.nav"), flow.entry.display)
                 RowDivider()
-                row("Reason", flow.trimmedReason)
+                row(Copy.text("hiy.send.note.nav"), flow.trimmedReason)
                 RowDivider()
-                row("Fee", "Free between Hiy users")
+                row(Copy.text("hiy.send.confirm.fee"), Copy.text("hiy.send.fee"))
                 RowDivider()
-                row("Total", flow.entry.display, bold: true)
+                row(Copy.text("hiy.send.confirm.total"), flow.entry.display, bold: true)
             }.padding(.horizontal, 16).padding(.top, 6)
             if !model.isOnline {
-                Text("You're offline. Hiy will send when you're back.").font(Theme.font(Theme.Size.small)).foregroundStyle(Theme.Text.tertiary).padding(.top, 10)
+                Text(Copy.text("error.offline")).font(Theme.font(Theme.Size.small)).foregroundStyle(Theme.Text.tertiary).padding(.top, 10)
             }
             Spacer()
-            PrimaryButton(title: "Send \(flow.entry.display) with Touch ID") { flow.confirm() }.padding(16)
+            PrimaryButton(title: Copy.text("hiy.send.confirm.cta")) { flow.confirm() }.padding(16)
         }
     }
 
@@ -203,7 +203,7 @@ private struct SendingScreen: View {
         VStack(spacing: 18) {
             Spacer()
             ProgressRing()
-            Text("Sending").font(Theme.font(Theme.Size.onboardingHeadline, Theme.Weight.headline)).foregroundStyle(Theme.Text.primary)
+            Text(Copy.text("common.sending")).font(Theme.font(Theme.Size.onboardingHeadline, Theme.Weight.headline)).foregroundStyle(Theme.Text.primary)
             Spacer()
         }
     }
@@ -216,10 +216,10 @@ private struct SentScreen: View {
     var body: some View {
         VStack(spacing: 14) {
             Spacer()
-            PlaceholderTile(word: "Sent")
-            Text("Sent to \(flow.recipient.name)").font(Theme.font(Theme.Size.onboardingHeadline, Theme.Weight.headline)).foregroundStyle(Theme.Text.primary)
-            Text("\(flow.entry.display) · \(flow.trimmedReason)").font(Theme.font(Theme.Size.body + 3)).foregroundStyle(Theme.Text.secondary)
-            PrimaryButton(title: "Done") { model.finishSend() }.padding(.horizontal, 28).padding(.top, 6)
+            PlaceholderTile(word: Copy.text("hiy.card.sent"))
+            Text(Copy.text("hiy.send.success.title", ["name": flow.recipient.name, "amount": flow.entry.display])).font(Theme.font(Theme.Size.onboardingHeadline, Theme.Weight.headline)).foregroundStyle(Theme.Text.primary)
+            Text(flow.trimmedReason).font(Theme.font(Theme.Size.body + 3)).foregroundStyle(Theme.Text.secondary)
+            PrimaryButton(title: Copy.text("common.done")) { model.finishSend() }.padding(.horizontal, 28).padding(.top, 6)
             Spacer()
         }
     }
@@ -233,12 +233,12 @@ private struct FailedScreen: View {
     var body: some View {
         VStack(spacing: 14) {
             Spacer()
-            PlaceholderTile(word: "Didn't send")
-            Text("Didn't send").font(Theme.font(Theme.Size.onboardingHeadline, Theme.Weight.headline)).foregroundStyle(Theme.Text.primary)
+            PlaceholderTile(word: Copy.text("common.didntSend"))
+            Text(Copy.text(failure.moneyDidNotMove ? "hiy.send.failed.title" : "hiy.send.failed.unsure")).font(Theme.font(Theme.Size.onboardingHeadline, Theme.Weight.headline)).foregroundStyle(Theme.Text.primary)
             Text(failure.message).font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.tertiary).multilineTextAlignment(.center).padding(.horizontal, 28)
             VStack(spacing: 10) {
-                PrimaryButton(title: "Try again") { flow.retry() }
-                SecondaryButton(title: "Close") { model.finishSend() }
+                PrimaryButton(title: Copy.text("common.tryAgain")) { flow.retry() }
+                SecondaryButton(title: Copy.text("common.close")) { model.finishSend() }
             }.padding(.horizontal, 28).padding(.top, 6)
             Spacer()
         }

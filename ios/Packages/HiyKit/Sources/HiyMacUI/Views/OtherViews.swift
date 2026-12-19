@@ -13,20 +13,20 @@ struct HomeReadyView: View {
                 Spacer()
                 Button { model.push(.settings) } label: {
                     IconView(.settings, size: 20).foregroundStyle(Theme.Text.secondary).frame(width: Theme.minimumTapTarget, height: Theme.minimumTapTarget)
-                }.buttonStyle(.plain).accessibilityLabel("Settings")
+                }.buttonStyle(.plain).accessibilityLabel(Copy.text("common.settings"))
             }.padding(.horizontal, 12)
             Spacer()
             BalanceText(model: model)
-            Text("Your balance").font(Theme.font(Theme.Size.body + 3)).foregroundStyle(Theme.Text.tertiary)
+            Text(Copy.text("home.balance.label")).font(Theme.font(Theme.Size.body + 3)).foregroundStyle(Theme.Text.tertiary)
             HStack(spacing: 10) {
                 Button { model.push(.receive) } label: {
-                    Text("Receive").font(Theme.font(Theme.Size.body + 3, Theme.Weight.button)).foregroundStyle(Theme.Action.primaryButtonText)
+                    Text(Copy.text("common.receive")).font(Theme.font(Theme.Size.body + 3, Theme.Weight.button)).foregroundStyle(Theme.Action.primaryButtonText)
                         .padding(.horizontal, 26).frame(height: 44).background(Theme.Action.primaryButtonBackground, in: Capsule())
                 }.buttonStyle(.plain)
                 AddressPill(model: model)
             }.padding(.top, 6)
-            Text("You can receive money right away.").font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.tertiary).padding(.top, 4)
-            Button("Show sample channels") { model.sampleDataOn = true }
+            Text(Copy.text("home.new.body")).font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.tertiary).padding(.top, 4)
+            Button(Copy.text("home.sample.show")) { model.sampleDataOn = true }
                 .buttonStyle(.plain).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary).frame(minHeight: Theme.minimumTapTarget)
             Spacer()
             Spacer()
@@ -41,7 +41,7 @@ struct BalanceText: View {
             AmountText(text: model.displayedBalance?.dollarsDisplay ?? "$0.00")
                 .opacity(model.displayedBalance == nil && model.balance != .failed ? 0.5 : 1)
             if model.balance == .failed {
-                Text(model.displayedBalance == nil ? "Couldn't read your balance" : "Showing your last balance")
+                Text(Copy.text(model.displayedBalance == nil ? "home.balance.failed" : "home.balance.stale"))
                     .font(Theme.font(Theme.Size.small)).foregroundStyle(Theme.Text.timeLabel)
             }
         }
@@ -59,15 +59,15 @@ struct AddressPill: View {
             Task { try? await Task.sleep(for: .seconds(1.5)); copied = false }
         } label: {
             HStack(spacing: 8) {
-                Text(copied ? "Copied" : model.address.map(AddressText.short) ?? "—")
+                Text(copied ? Copy.text("common.copied") : model.address.map(AddressText.short) ?? "—")
                     .font(.system(size: Theme.Size.body + 1, design: .monospaced)).foregroundStyle(Theme.Text.secondary)
                 IconView(.copy, size: 14).foregroundStyle(Theme.Text.secondary)
             }
             .padding(.horizontal, 16).frame(height: 44).background(Theme.Surface.fill3, in: Capsule())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Wallet address")
-        .accessibilityHint("Copies the full address")
+        .accessibilityLabel(Copy.text("home.address.label"))
+        .accessibilityHint(Copy.text("home.address.hint"))
     }
 }
 
@@ -77,18 +77,18 @@ struct WalletScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            NavBar(title: "Wallet") { model.pop() }
+            NavBar(title: Copy.text("balance.screen.title")) { model.pop() }
             ScrollView {
                 VStack(spacing: 14) {
                     BalanceText(model: model).padding(.top, 8)
-                    Text("Balance").font(Theme.font(Theme.Size.body + 3)).foregroundStyle(Theme.Text.tertiary)
+                    Text(Copy.text("common.balance")).font(Theme.font(Theme.Size.body + 3)).foregroundStyle(Theme.Text.tertiary)
                     HStack(spacing: 10) {
-                        SecondaryButton(title: "Add money") { model.push(.info("Add money")) }
-                        SecondaryButton(title: "Cash out") { model.push(.info("Cash out")) }
+                        SecondaryButton(title: Copy.text("balance.actions.addMoney")) { model.push(.info(Copy.text("balance.actions.addMoney"))) }
+                        SecondaryButton(title: Copy.text("balance.actions.cashOut")) { model.push(.info(Copy.text("balance.actions.cashOut"))) }
                     }
-                    SecondaryButton(title: "Receive") { model.push(.receive) }
+                    SecondaryButton(title: Copy.text("common.receive")) { model.push(.receive) }
                     VStack(alignment: .leading, spacing: 8) {
-                        ForEach(Array(Dictionary(grouping: model.walletHistory, by: \.day).keys.sorted { $0 == "Today" ? true : $1 != "Today" && $0 < $1 }), id: \.self) { day in
+                        ForEach(Array(Dictionary(grouping: model.walletHistory, by: \.day).keys.sorted { $0 == Copy.text("common.today") ? true : $1 != Copy.text("common.today") && $0 < $1 }), id: \.self) { day in
                             SectionLabel(day)
                             GroupedList {
                                 let entries = model.walletHistory.filter { $0.day == day }
@@ -107,7 +107,7 @@ struct WalletScreen: View {
                             }
                         }
                     }
-                    SampleDataNote(text: "Earlier history is sample data")
+                    SampleDataNote(text: Copy.text("balance.history.sampleNote"))
                 }.padding(.horizontal, 16).padding(.bottom, 16)
             }
         }
@@ -121,16 +121,16 @@ struct ReceiveScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            NavBar(title: "Receive") { model.pop() }
+            NavBar(title: Copy.text("receive.outside.title")) { model.pop() }
             VStack(spacing: 16) {
                 Spacer()
-                Text("Your wallet address").font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.tertiary)
+                Text(Copy.text("receive.outside.address")).font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.tertiary)
                 Text(model.address?.string ?? "")
                     .font(.system(size: Theme.Size.body + 1, design: .monospaced)).foregroundStyle(Theme.Text.primary)
                     .multilineTextAlignment(.center).textSelection(.enabled).padding(16)
                     .background(Theme.Surface.fill2, in: RoundedRectangle(cornerRadius: Theme.Radius.groupedList))
                 AddressPill(model: model)
-                Text("Testnet USDC only. Money sent here arrives in your balance.").font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.tertiary)
+                Text(Copy.text("receive.outside.note")).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.tertiary)
                     .multilineTextAlignment(.center).padding(.horizontal, 24)
                 Spacer()
                 Spacer()
@@ -146,7 +146,7 @@ struct SettingsScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            NavBar(title: "Settings") { model.pop() }
+            NavBar(title: Copy.text("common.settings")) { model.pop() }
             ScrollView {
                 VStack(spacing: 14) {
                     GroupedList {
@@ -154,37 +154,37 @@ struct SettingsScreen: View {
                             AvatarView(initial: model.avatarInitial, tintKey: "Me / Kemi", size: 44, image: model.accountPicture)
                             VStack(alignment: .leading) {
                                 Text(model.displayName).font(Theme.font(Theme.Size.body + 4)).foregroundStyle(Theme.Text.primary)
-                                Text("Name you chose").font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
+                                Text(Copy.text("settings.profile.caption")).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
                             }
                             Spacer()
                         }.padding(16)
                     }
                     GroupedList {
-                        settingRow("Notifications") { model.push(.info("Notifications")) }
+                        settingRow(Copy.text("settings.list.notifications")) { model.push(.info(Copy.text("settings.list.notifications"))) }
                         RowDivider()
-                        settingRow("Permissions") { model.push(.info("Permissions")) }
+                        settingRow(Copy.text("settings.list.permissions")) { model.push(.info(Copy.text("settings.list.permissions"))) }
                         RowDivider()
-                        settingRow("Recovery") { model.push(.info("Recovery")) }
+                        settingRow(Copy.text("settings.list.recovery")) { model.push(.info(Copy.text("settings.list.recovery"))) }
                         RowDivider()
-                        settingRow("Wallet") { model.push(.wallet) }
+                        settingRow(Copy.text("balance.screen.title")) { model.push(.wallet) }
                     }
                     GroupedList {
-                        Toggle(isOn: $sample) { Text("Show sample data").font(Theme.font(Theme.Size.body + 4)).foregroundStyle(Theme.Text.primary) }
+                        Toggle(isOn: $sample) { Text(Copy.text("settings.list.sample")).font(Theme.font(Theme.Size.body + 4)).foregroundStyle(Theme.Text.primary) }
                             .toggleStyle(.switch).padding(16)
                             .onChange(of: sample) { _, new in model.sampleDataOn = new }
                     }
                     GroupedList {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("Test build").font(Theme.font(Theme.Size.body, Theme.Weight.button)).foregroundStyle(Theme.Text.secondary)
+                            Text(Copy.text("settings.about.title")).font(Theme.font(Theme.Size.body, Theme.Weight.button)).foregroundStyle(Theme.Text.secondary)
                             Text(model.passkeyKind == .secureEnclave
-                                 ? "Stellar testnet. This wallet's key is in this Mac's Secure Enclave and needs Touch ID. It is not copied to iCloud."
-                                 : "Stellar testnet. This wallet's key is a software key in this app's folder, not Touch ID.")
+                                 ? Copy.text("settings.about.enclave")
+                                 : Copy.text("settings.about.software"))
                                 .font(Theme.font(Theme.Size.small)).foregroundStyle(Theme.Text.tertiary)
                         }.frame(maxWidth: .infinity, alignment: .leading).padding(16)
                     }
                     GroupedList {
-                        Button { model.push(.info("Sign out")) } label: {
-                            Text("Sign out").font(Theme.font(Theme.Size.body + 4)).foregroundStyle(Theme.Action.destructiveText)
+                        Button { model.push(.info(Copy.text("settings.list.signOut"))) } label: {
+                            Text(Copy.text("settings.list.signOut")).font(Theme.font(Theme.Size.body + 4)).foregroundStyle(Theme.Action.destructiveText)
                                 .frame(maxWidth: .infinity, alignment: .leading).padding(16).contentShape(Rectangle())
                         }.buttonStyle(.plain)
                     }
@@ -215,7 +215,7 @@ struct InfoScreen: View {
             NavBar(title: title) { model.pop() }
             VStack(spacing: 12) {
                 Spacer()
-                PlaceholderTile(word: "Sample")
+                PlaceholderTile(word: Copy.text("settings.placeholder.tile"))
                 Text(title).font(Theme.font(Theme.Size.onboardingHeadline, Theme.Weight.headline)).foregroundStyle(Theme.Text.primary)
                 Text(Self.message(for: title)).font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.tertiary).multilineTextAlignment(.center)
                     .padding(.horizontal, 28)
@@ -227,9 +227,9 @@ struct InfoScreen: View {
 
     static func message(for title: String) -> String {
         switch title {
-        case "Add money", "Cash out": return "No bank is connected in this test build. Use Receive to add testnet USDC."
-        case "Sign out": return "Signing out is off in this test build, so a test wallet can't be lost by accident."
-        default: return "This screen is part of the design and isn't connected yet."
+        case Copy.text("balance.actions.addMoney"), Copy.text("balance.actions.cashOut"): return Copy.text("settings.placeholder.bank")
+        case Copy.text("settings.list.signOut"): return Copy.text("settings.placeholder.signOut")
+        default: return Copy.text("settings.placeholder.generic")
         }
     }
 }

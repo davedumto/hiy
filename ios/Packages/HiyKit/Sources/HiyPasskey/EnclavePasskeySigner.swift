@@ -31,7 +31,7 @@ public protocol HardwareKeyFactory: Sendable {
 /// Mac's password for every signature.
 public struct EnclavePasskeySigner: PasskeySigner {
     /// The sentence on the Touch ID sheet.
-    public static let approvalReason = "Approve this in Hiy"
+    public static let approvalReason = Copy.text("common.approvePrompt")
 
     public let credentialID: Data
     public let rpID: String

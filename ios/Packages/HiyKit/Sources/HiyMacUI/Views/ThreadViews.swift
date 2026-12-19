@@ -11,8 +11,8 @@ struct ConversationHeader: View {
         HStack(spacing: 12) {
             if !model.isExpanded {
                 Button { model.push(.conversations) } label: {
-                    Text("‹").font(Theme.font(30)).foregroundStyle(Theme.Text.secondary)
-                        .frame(width: 28, height: Theme.minimumTapTarget)
+                    BackChevron().foregroundStyle(Theme.Text.secondary)
+                        .frame(width: 28, height: Theme.minimumTapTarget).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).accessibilityLabel(Copy.text("home.list.all"))
             }

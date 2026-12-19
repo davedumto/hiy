@@ -1,6 +1,6 @@
 # Relay v2: claims (escrow), phone attestation, refunds
 
-Extends `docs/relay-v1.md`. Same conventions (JSON, lowercase hex, base64 XDR, base-unit amount strings, `identifier` format, error body, App Attest stub, rate limits). Decisions: D-038 .. D-042. Testnet only.
+Updated 19 Dec 2026: clients are Hiy for Mac and Hiy web, and there is no App Attest (D-065, PLATFORMS.md). Extends `docs/relay-v1.md`. Same conventions (JSON, lowercase hex, base64 XDR, base-unit amount strings, `identifier` format, error body, App Attest stub, rate limits). Decisions: D-038 .. D-042. Testnet only.
 
 The escrow contract is `contracts/escrow` (`README.md` there has the ABI, error numbers and the attestation message). A *claim* is one payment held by the contract: created by the sender, then claimed, declined, or refunded after 24 hours.
 

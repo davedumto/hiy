@@ -1,4 +1,4 @@
-Superseded where noted by /docs/DECISIONS.md.
+Superseded where noted by /docs/DECISIONS.md. Sections marked "Updated 19 Dec 2026" were rewritten for the platform direction in D-065 to D-072; platforms are described in /docs/PLATFORMS.md.
 
 # Hiy: Technical Specification
 
@@ -20,14 +20,18 @@ Companion document: Hiy Product Vision and User Journey
 
 | Layer | Technology |
 |---|---|
-| Client UI | Swift 6, SwiftUI, AppKit for the macOS menu bar |
+| Mac client | Swift 6, SwiftUI, AppKit for the macOS menu bar (native app, GitHub Releases, not notarized) |
+| Web client | The Hiy web app, a PWA (TypeScript; framework not chosen). Planned, not built. |
 | Relay backend | Node.js with TypeScript, `@stellar/stellar-sdk` |
 | Smart contracts | Rust, compiled to Soroban WASM (`soroban-sdk`) |
 | Smart account | OpenZeppelin Stellar Contracts (smart account and WebAuthn verifier) |
+| Wallet key | Mac: Secure Enclave P-256 key behind Touch ID. Web: WebAuthn passkey. Same signature format. |
 | Fee sponsorship | Implemented in code phase (see section 4.4) |
 | Partners | Linq (NGN) and Koywe (LatAm) through the relay |
 
 Soroban contracts must be written in Rust. The relay can be JavaScript, but it cannot write contracts.
+
+Updated 19 Dec 2026: see D-065, D-066 and PLATFORMS.md.
 
 ---
 
@@ -35,19 +39,18 @@ Soroban contracts must be written in Rust. The relay can be JavaScript, but it c
 
 ```mermaid
 flowchart LR
-  subgraph Client["Apple client (Swift)"]
-    UI["Menu bar / UI"]
-    ID["Identity and passkeys"]
+  subgraph Client["Clients: Hiy for Mac (Swift) and Hiy web (PWA)"]
+    UI["Menu bar / browser UI"]
+    ID["Touch ID key (Mac) or passkey (web)"]
     ST["Stellar engine"]
   end
   subgraph Relay["Minimal-state relay (Node.js + TypeScript)"]
-    AA["App Attest checks and rate limits"]
+    AA["Signed-request checks and rate limits"]
     FS["Fee sponsorship (code phase)"]
     LQ["Linq adapter"]
     KW["Koywe adapter"]
-    DL["Deferred links and OG host"]
+    DL["Invite page and OG host"]
   end
-  CK[("CloudKit private and shared zones")]
   subgraph Chain["Stellar (Soroban)"]
     SA["Smart account C..."]
     USDC["USDC SAC"]
@@ -58,12 +61,11 @@ flowchart LR
 
   UI --> ID
   UI --> ST
-  ID --> CK
   ST --> SA
   ST --> USDC
   ST -->|sponsor requests| AA
   AA --> FS
-  FS -->|fee-bump submission| Chain
+  FS -->|relay-sourced submission| Chain
   LQ --> LINQ
   KW --> KOY
   ST -->|quotes and orders| LQ
@@ -76,36 +78,43 @@ Three layers. Hiy never holds user funds, private keys, or private conversations
 
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
-│                 Apple client (macOS 14+, iOS 17+, iPadOS 17+)        │
-│  Menu bar / UI · Apple identity and passkeys · Stellar engine        │
-│  (Soneso SDK for RPC and XDR; direct Soroban invocation)             │
+│     Hiy for Mac (macOS 14+, Swift)   ·   Hiy web (PWA, planned)     │
+│  Menu bar / browser UI · Touch ID key or passkey · Stellar engine    │
+│  (Soneso SDK on the Mac for RPC and XDR; direct Soroban invocation)  │
 └───────────┬───────────────────────┬───────────────────────┬──────────┘
             │                       ▼                       ▼
-            │              ┌──────────────────┐   ┌──────────────────────┐
-            │              │ CloudKit          │   │ Stellar network      │
-            │              │ private + shared  │   │ USDC (Circle SAC)    │
-            │              │ zones             │   │ Smart account (C…)   │
-            │              └──────────────────┘   │ Claimable escrow     │
+            │                                     ┌──────────────────────┐
+            │                                     │ Stellar network      │
+            │                                     │ USDC (Circle SAC)    │
+            │                                     │ Smart account (C…)   │
+            │                                     │ Claimable escrow     │
             ▼                                       │ (Soroban, Rust)      │
 ┌──────────────────────────────────────────────────┴──────────────────────┐
 │           Minimal-state non-custodial relay (Node.js + TypeScript)       │
-│  App Attest checks · rate limits · fee sponsorship          │
-│  Linq adapter · Koywe adapter · deferred-link and OG preview host        │
+│  Signed-request checks · rate limits · fee sponsorship      │
+│  Linq adapter · Koywe adapter · invite page and OG preview host          │
 │  * Never holds user keys, fiat, or stablecoin balances *                 │
 └──────────────────────────────────────────────────────────────────────────┘
 ```
 
-The relay stores partner order records, idempotency keys, rate-limit counters, App Attest key registrations, and (if decision D2 selects option A) encrypted claim records. It does not store private keys, fiat or stablecoin balances, or raw national IDs.
+The relay stores partner order records, idempotency keys, rate-limit counters, tag reservations, signed-request nonces, and claim records (D2, option A). It must be hosted over https before anyone but the developer can use Hiy (D-071). It does not store private keys, fiat or stablecoin balances, or raw national IDs.
+
+Updated 19 Dec 2026: see D-065, D-067, D-071 and PLATFORMS.md. There is no CloudKit and no App Attest on any platform.
 
 ---
 
-## 2. Apple client
+## 2. Clients
+
+This section describes the Mac client, which is built. The web client is planned; its shape is in PLATFORMS.md.
 
 ### 2.1 Targets
 
-- **macOS 14+.** One `NSStatusItem` per pinned face, not `MenuBarExtra`, which only supports a single static icon.
-- **iOS 17+ and iPadOS 17+.** SwiftUI app. iMessage invites use `MFMessageComposeViewController`. Other share targets use `UIActivityViewController`.
-- **Optional:** iOS 26 and macOS 26 features behind availability checks.
+- **macOS 14+: Hiy for Mac.** One `NSStatusItem` for the app (a popover and an expandable window), not `MenuBarExtra`. Distributed through GitHub Releases, not notarized (first launch: "Open Anyway"). Built.
+- **iPhone, Android and other computers: Hiy web.** A PWA, installed from Safari on iPhone and from Chrome on Android. Planned, not built.
+- **No native iOS or iPadOS app** (D-065). The `ios/HiyApp` target is not a shipped product.
+- **Optional:** macOS 26 features behind availability checks.
+
+Updated 19 Dec 2026: see D-065 and PLATFORMS.md.
 
 ### 2.2 Stellar SDK
 
@@ -117,37 +126,44 @@ Unverified: the builder names in v2 (`OZSmartAccountBuilders`, `SmartAccountUtil
 
 ### 2.3 Apple dependencies
 
-- **CloudKit container:** `iCloud.app.hiy.shared` [rename from v2 domain; confirm availability]
-- **Associated Domains:** `webcredentials:hiy.app` and `applinks:hiy.app`
-- **App Attest:** `com.apple.developer.devicecheck.appattest-environment`
-- **Group Activities:** `com.apple.developer.group-session`
-- **Local network:** `NSLocalNetworkUsageDescription`, and `NSBonjourServices` containing `_hiy-nearby._tcp`
-- **Microphone and speech:** `NSMicrophoneUsageDescription`, `NSSpeechRecognitionUsageDescription`
-- **Face ID usage description:** only if `LocalAuthentication` is used directly. Not needed for AuthenticationServices passkeys.
+Without the paid Apple Developer Program the Mac app uses only what a free Personal Team allows (D-065):
+
+- **Secure Enclave and Keychain** for the wallet key, with `.userPresence` access control (Touch ID, password fallback). Device-bound.
+- **App Sandbox** with outgoing network access.
+- **Microphone usage description**, and (if used) speech recognition, for voice notes and the voice intent parser. Planned.
+- **Local network and Bonjour** (`_hiy-nearby._tcp`) for Nearby between Macs. Planned.
+
+**Not available, and not used:** CloudKit (`iCloud.app.hiy.shared`), Associated Domains (`webcredentials`, `applinks`), App Attest, push through APNs, TestFlight, and the `group-session` entitlement.
+
+Updated 19 Dec 2026: see D-065 and PLATFORMS.md.
 
 ---
 
 ## 3. Identity and passkey wallet
 
-### 3.1 Identity and contact discovery [CONFIRMED]
+### 3.1 Identity and contact discovery
 
-- `CKContainer.default().fetchUserRecordID()` gives an app-scoped identifier with no sign-in screen.
-- Friend discovery needs the user to grant discoverability (`CKContainer.requestApplicationPermission` with `userDiscoverability`). Apple performs the matching from the user's Contacts, using `CKDiscoverAllUserIdentitiesOperation` or `discoverUserIdentity(withPhoneNumber:)`. Hiy never accesses Contacts directly.
-- Profile data (name, avatar, wallet address) lives in the private database and is shared to channel participants through the shared zone only. Nothing wallet-related goes to the public database.
+- There is no sign-up and no server-side account. A person is a wallet and a name they choose.
+- A person is found by an exact **tag** (`@name`, reserved through a signed request to the relay; D-064) or by a full phone number. There is no address book upload, no prefix search and no CloudKit discovery.
+- Profile data (name, tag, wallet address) is public to people who look the person up by exact tag or phone number. Nothing else is shared. Name and picture on the Mac come from the Mac user account, not iCloud (D-045).
 
-### 3.2 Passkey and smart account
+Updated 19 Dec 2026: see D-064, D-065 and PLATFORMS.md. The earlier text relied on CloudKit user discoverability and is no longer used.
+
+### 3.2 Wallet key and smart account
+
+Updated 19 Dec 2026: see D-066 and PLATFORMS.md. The diagram and the registration steps below describe the **web passkey** flow. On the Mac the key is a Secure Enclave P-256 key behind Touch ID (D-047): the app creates it directly, there is no relying party and no iCloud Keychain, and everything from step 4 on is the same. Both produce the same signature format for the same contracts.
 
 ```mermaid
 sequenceDiagram
   actor U as User
-  participant A as Hiy app (Swift)
-  participant AP as Apple AuthenticationServices
+  participant A as Hiy web app
+  participant AP as Browser WebAuthn
   participant R as Relay
   participant C as Stellar (Soroban)
 
   U->>A: Tap "Create wallet"
-  A->>AP: createCredentialRegistrationRequest (rp: hiy.app, userID = CloudKit record)
-  AP->>U: Face ID or Touch ID
+  A->>AP: Create credential (rp: hiy-passkey.vercel.app, WebAuthn)
+  AP->>U: Face ID, Touch ID or fingerprint
   U-->>AP: Confirm
   AP-->>A: Credential ID and P-256 public key (65 bytes)
   A->>A: Derive C... address from credential ID and salt
@@ -161,17 +177,21 @@ sequenceDiagram
 
 **Protocol support [CONFIRMED].** Stellar Protocol 21, live on mainnet since June 2024, added native secp256r1 verification (CAP-0051). Passkeys can sign Soroban authorizations directly. The Stellar developer docs state this.
 
-**Smart account [PARTIAL].** The recommended framework is OpenZeppelin Stellar Contracts (Rust), which includes a WebAuthn verifier and smart account with context rules and signers. Two TypeScript SDKs wrap it (Smart Account Kit, recommended for new projects; and the legacy Passkey Kit). Neither is native Swift, so our Swift client calls the contracts directly, or uses `SwiftPasskeyKit` after evaluation (D7).
+**Smart account [PARTIAL].** The recommended framework is OpenZeppelin Stellar Contracts (Rust), which includes a WebAuthn verifier and smart account with context rules and signers. Two TypeScript SDKs wrap it (Smart Account Kit, recommended for new projects; and the legacy Passkey Kit). The Mac client is Swift and calls the contracts directly with its own signer (D-001, D-026). The web client can use a TypeScript SDK or the same direct calls (not chosen).
 
-**Registration flow:**
-1. Create `ASAuthorizationPlatformPublicKeyCredentialProvider` with relying party `hiy.app`.
-2. Request registration with the CloudKit record ID as `userID`.
-3. Face ID or Touch ID once. The passkey syncs through iCloud Keychain.
+**Registration flow (web):**
+1. Call `navigator.credentials.create` with relying party `hiy-passkey.vercel.app` (testnet, D-046). A permanent domain is chosen before real users.
+2. Use a random user handle, not an account identifier.
+3. Face ID, fingerprint or Touch ID once. The passkey syncs through iCloud Keychain on iPhone and Google Password Manager on Android.
 4. Extract the 65-byte uncompressed P-256 key and the credential ID.
 5. Derive the smart account `C…` address deterministically from the credential ID and salt [PARTIAL: confirm the derivation the OZ factory uses].
 6. Deploy lazily on the first outbound transaction or claim, sponsored by the relay. Until then, the derived `C…` address can already receive USDC through the Stellar Asset Contract (SAC).
 
+**Registration flow (Mac):** the app creates a P-256 key in the Secure Enclave (access control `.userPresence`, this device only), extracts the 65-byte public key, and continues from step 5. There is no credential ID from a provider; the app uses its own.
+
 ### 3.3 Classic `G…` rails and the inbox key [PARTIAL]
+
+Updated 19 Dec 2026: see D-003 (no inbox key) and D-066. Nothing is stored in iCloud Keychain; this section is design history.
 
 Stellar classic `G…` accounts use Ed25519, so passkeys cannot sign for them directly.
 
@@ -184,9 +204,11 @@ Stellar classic `G…` accounts use Ed25519, so passkeys cannot sign for them di
 
 ### 3.4 Recovery
 
-- **Primary:** the synced passkey.
-- **Second signer, option A:** a passkey on another device the user owns (for example an iPad).
-- **Second signer, option B:** a recovery key shown once at setup.
+Updated 19 Dec 2026: see D-066, D-068 and PLATFORMS.md.
+
+- **Web:** the passkey, restored by the person's passkey provider (iCloud Keychain or Google Password Manager). A new browser finds the wallet through the synced public descriptor (D-014, D-032). Planned, not built.
+- **Mac:** none. The Secure Enclave key cannot leave the Mac and does not sync. A new Mac starts a new wallet; losing the Mac loses the key. Hackathon guidance: one device per person.
+- **One person on both platforms:** two separate wallets. Planned for later: add a phone passkey as a second signer on the same smart account (the address depends on the full signer set, D-015, so this needs a design).
 - **Policy:** adding or removing signers requires an existing signer.
 
 The "Apple contact guardian" idea from v1 is removed; no such platform mechanism exists. [DECISION D3]
@@ -196,6 +218,8 @@ The "Apple contact guardian" idea from v1 is removed; no such platform mechanism
 ## 4. Money: contracts and transactions
 
 ### 4.1 USDC transfer
+
+Updated 19 Dec 2026: see D-065 and PLATFORMS.md. In the diagram, read "Face ID" as Touch ID (Mac) or the passkey prompt (web), and "CloudKit" as the relay's event list.
 
 ```mermaid
 sequenceDiagram
@@ -216,7 +240,7 @@ sequenceDiagram
   AP-->>S: Face ID prompt
   S-->>AP: Confirm
   AP-->>A: Assertion
-  A->>R: POST /v1/tx/sponsor (assertion, App Attest, idempotency key)
+  A->>R: POST /v1/tx/sponsor (assertion, idempotency key)
   R->>R: Validate contract, function, limits, quota
   R->>C: Submit sponsored transaction
   C-->>R: Success (poll getTransaction)
@@ -263,13 +287,17 @@ The contract must be audited before mainnet. Classic claimable balances are not 
 
 ### 4.4 Fee sponsorship
 
+Updated 19 Dec 2026: see D-065. Read "App Attest" and "CloudKit" anywhere in section 4 (including the diagrams) as the relay's own limits and the relay's event list. D-005 and D-021 already describe the relay as the transport.
+
 Fee sponsorship (paying network fees on the user's behalf) is implemented in the code phase and is out of scope for this document. The requirements it must meet are:
 
 - Sponsor only allowed contracts (USDC SAC, the user's smart account, the escrow) and allowed functions (`transfer`, `deploy`, `claim`, `reclaim`).
 - Enforce resource and fee limits from configuration.
-- Require a valid App Attest assertion, a daily quota, and an unused idempotency key.
+- Require a daily quota per wallet and per IP, and an unused idempotency key. (No App Attest: D-065.)
 
 ### 4.5 Deferred claim links [CORRECTED]
+
+Updated 19 Dec 2026: see D-070. The invite is one https link with "Open in Hiy for Mac" or "Continue on the web". The Universal Link and App Store install discussion below is history; there is no iOS app.
 
 ```mermaid
 sequenceDiagram
@@ -309,6 +337,8 @@ Universal Links do not carry context across an App Store install [CONFIRMED]. Th
 ---
 
 ## 5. Partners
+
+Updated 19 Dec 2026: see D-069. Both partners are mocked and shown as test mode on both platforms for the hackathon. In the diagram, read "Face ID" as Touch ID or the passkey prompt and "Silent push" as the client polling the relay.
 
 ```mermaid
 sequenceDiagram
@@ -358,17 +388,24 @@ sequenceDiagram
 
 ### 6.1 Invites
 
-- iOS: `MFMessageComposeViewController`, with the invite URL in the body.
-- macOS: `NSSharingService(named: .composeMessage)`, with `NSSharingServicePicker` for WhatsApp.
-- Universal Links at `hiy.app`, with Open Graph tags for link scrapers.
+Updated 19 Dec 2026: see D-070 and PLATFORMS.md. Planned, not built.
+
+- An invite is **one https link**. The page it opens offers "Open in Hiy for Mac" (the `hiy://` custom URL scheme, which the Mac app must register) or "Continue on the web".
+- Open Graph tags for link scrapers.
+- Sharing: macOS uses `NSSharingService(named: .composeMessage)` and `NSSharingServicePicker`; the web uses the Web Share API where the browser has it, and a copy button otherwise.
+- No Universal Links, no Associated Domains, no `MFMessageComposeViewController`.
 
 ### 6.2 Nearby drops (MultipeerConnectivity) [CORRECTED]
 
+Updated 19 Dec 2026: see D-065. Planned only between two Macs. It does not work between a Mac and a browser, and the web has no equivalent; a tag or an invite link replaces it there.
+
 - **Service type:** `hiy-nearby` (10 characters). Rules: 1 to 15 characters, lowercase ASCII letters, digits, and hyphens, at least one letter, no leading or trailing hyphen [CONFIRMED].
 - **Bonjour:** `NSBonjourServices` lists `_hiy-nearby._tcp` [CONFIRMED: Apple's guidance is underscore prefix plus `._tcp`]. The `_udp` entry from v2 is removed.
-- Broadcast only rotated, ephemeral metadata. Exchange a signed `{stellarAddress, ephemeralNonce}` over the encrypted session, and require Face ID before settlement.
+- Broadcast only rotated, ephemeral metadata. Exchange a signed `{stellarAddress, ephemeralNonce}` over the encrypted session, and require Touch ID before settlement.
 
 ### 6.3 Group splits (SharePlay over AirDrop) [CONFIRMED with conditions]
+
+Updated 19 Dec 2026: see D-065. SharePlay needs the `group-session` entitlement, which a free team does not have, and there is no iOS client, so SharePlay is **not used**. A hiyve is shared by an invite link or a join code through the relay (D-067), on both platforms. The text below is kept for history.
 
 - **[CONFIRMED]** Apple introduced SharePlay over AirDrop in iOS 17, where bringing devices together starts a SharePlay session.
 - **[CONFIRMED]** The app must expose a `GroupActivity` (conforming to `Transferable`) to the share sheet or AirDrop flow, and must hold the `group-session` entitlement.
@@ -384,41 +421,22 @@ Sync split state with `GroupSessionMessenger`: `{splitID, participants, perPerso
 - **[CONFIRMED]** Apple's Foundation Models framework shipped with iOS 26, iPadOS 26, and macOS 26.
 - Gate: `#available(iOS 26, macOS 26, *)` uses the Foundation Models intent parser.
 - Earlier OS versions use a deterministic parser, with `SFSpeechRecognizer` using on-device recognition only.
-- The AI never signs. Output fills a confirmation sheet, and only Face ID executes.
+- The AI never signs. Output fills a confirmation sheet, and only Touch ID (Mac) or the passkey prompt (web) executes. On-device Foundation Models apply to the Mac client only (macOS 26); the web client has no equivalent in the hackathon.
 - Receipts use Vision (`VNRecognizeTextRequest`), and FX always comes from a live relay quote.
 
 ---
 
 ## 8. Security controls
 
-```mermaid
-sequenceDiagram
-  participant A as Hiy app
-  participant AA as Apple App Attest
-  participant R as Relay
+Updated 19 Dec 2026: see D-065, D-066 and PLATFORMS.md. App Attest is removed (no paid program). Its job, keeping the sponsor from being drained, is done by the controls below.
 
-  Note over A,AA: Once per install, per key
-  A->>AA: generateKey (Secure Enclave)
-  A->>R: Request challenge
-  R-->>A: Challenge
-  A->>AA: attestKey(keyId, hash of challenge)
-  AA-->>A: Attestation object
-  A->>R: Register attestation
-  R->>R: Verify attestation, store key
-
-  Note over A,R: Every sponsor request
-  A->>AA: generateAssertion(keyId, hash of request)
-  AA-->>A: Assertion
-  A->>R: Request with assertion
-  R->>R: Verify assertion and counter
-```
-
-
-- **App Attest [CORRECTED]:** `generateKey` creates a Secure Enclave key, `attestKey` is called once per key (about 5 seconds, so run it in the background), and `generateAssertion` runs on every sponsor request. Assertions fail on an unattested key. Handle `invalidKey` and `invalidInput` by regenerating the key and re-attesting.
+- **Signed requests (D-064):** writes that change state for a wallet (tag reserve and change, later session open) carry a WebAuthn assertion over `hiy-signed-v1\n{action}\n{address}\n{subject}\n{nonce}\n{expiresAt}`. The relay requires user presence and verification, proves the key belongs to the address, accepts each nonce once, and caps the lifetime at 300 seconds. The same check works for a Mac Touch ID key and a web passkey.
+- **Every money movement is signed on the device** by the wallet key. The relay never holds a key that can move user money.
 - **Canonical USDC only:** one constant per network.
-- **No blind signing:** the user sees destination, amount, token, and the local-currency equivalent before Face ID.
+- **No blind signing:** the user sees destination, amount, token, and the local-currency equivalent before Touch ID or the passkey prompt.
 - **Idempotency:** a UUID stored before every partner call and sponsor request.
-- **Sponsor abuse:** App Attest, per-user and per-IP limits, and a Soroban invocation allowlist.
+- **Sponsor abuse:** per-wallet and per-IP limits, daily caps, and a Soroban invocation allowlist (D-022, D-028). Weaker than device attestation: a script can ask for a fresh wallet. Accepted for testnet; revisit before mainnet.
+- **Hosting:** the relay is reachable only over https once hosted (D-071). The development switches that skip checks (`HIY_DEV_SKIP_ATTEST`, `HIY_DEV_OTP`) are refused in production.
 - **Minimal data:** partner KYC stores only status values.
 
 ---
@@ -426,22 +444,26 @@ sequenceDiagram
 ## 9. Test plan
 
 - **Contracts (Rust):** passkey verification on testnet, escrow create, claim, reclaim, and expiry; 7-decimal arithmetic.
-- **Relay (Node):** validation rules, idempotency, App Attest checks, partner adapters against sandboxes.
-- **Client (Swift):** registration and assertion on device; CloudKit sync between two Apple IDs; MultipeerConnectivity drops; SharePlay with the fallback.
-- **Testnet:** two physical devices, P2P USDC drops, claim links, and testanchor SEP-24 flows.
+- **Relay (Node):** validation rules, idempotency, signed-request checks, partner adapters against sandboxes.
+- **Mac client (Swift):** Secure Enclave key creation and assertion on device; MultipeerConnectivity between two Macs (planned). **Web client:** passkey registration and assertion in Safari and Chrome (planned). Updated 19 Dec 2026: see D-065.
+- **Testnet:** two devices (Mac to Mac, then Mac to web), P2P USDC drops, claim links, and testanchor SEP-24 flows.
 - **Mainnet canary ($1 to $5):** only after the partner items in section 5 are confirmed and the escrow is audited.
 
 ---
 
 ## 10. Hackathon scope (Stellar Hacks: Full Orbit, deadline 29 Dec 2026, 21:00 UTC+1)
 
-Build on testnet:
-1. Passkey smart account (Rust contract with OZ WebAuthn verifier) and a passkey-signed USDC drop.
-2. Group split with live checkmarks, using the MultipeerConnectivity fallback.
-3. Claimable escrow contract on testnet, with the deferred-link path stubbed.
-4. Linq and Koywe adapters as typed interfaces with labelled mock responses. Say so in the README.
+Updated 19 Dec 2026: see D-065 to D-072 and PLATFORMS.md. Status as of 19 Dec 2026.
 
-Out of scope: macOS menu bar, Android, streaming rules, mainnet.
+Build on testnet:
+1. Smart account (Rust contract with OZ WebAuthn verifier) and a USDC hiy signed by the wallet key: Secure Enclave key behind Touch ID on the Mac. **Built.** The web passkey path is planned.
+2. Claimable escrow contract on testnet for people not yet on Hiy, with the phone attestation. **Built.** The invite link (D-070) is planned.
+3. Tags, faces and the test-money faucet. **Built** (D-064).
+4. Group split with live checkmarks (a hiyve), voice notes and asks. Planned, not built. Join by link or code through the relay, not SharePlay.
+5. The Hiy web app (PWA) and the relay hosted over https. Planned, not built.
+6. Linq and Koywe adapters as typed interfaces with labelled mock responses, shown as test mode on both platforms. Say so in the README.
+
+Out of scope: a native iOS or iPadOS app, a notarized Mac build, Apple-native sync (CloudKit, iCloud), App Attest, APNs push, streaming rules, mainnet.
 
 The judging rewards working code, so the build starts now.
 
@@ -449,16 +471,20 @@ The judging rewards working code, so the build starts now.
 
 ## 11. Decisions and open items
 
+Updated 19 Dec 2026: see D-065 to D-072 and PLATFORMS.md. Added rows below.
+
 | ID | Item | Status | Recommendation |
 |---|---|---|---|
-| D1 | Android in first release | Decision | Apple-only first; validate with groups |
+| D1 | Android in first release | Closed (D-072) | Served through the web app, installed as a PWA in Chrome |
 | D2 | Claim link for non-users | Decision | Option A: relay-held encrypted claim bound to phone |
-| D3 | Recovery default | Decision | Second device passkey, with recovery key optional |
+| D3 | Recovery default | Decision (updated 19 Dec 2026, D-066, D-068) | Web: the passkey provider restores it. Mac: no restore. Later: a phone passkey as a second signer |
 | D4 | Inbox key sync | Decision | Synced, after partner confirms `G…` need |
 | D5 | Linq settlement chain and deposit type | Open | Obtain Linq partner docs and confirm Stellar |
-| D7 | Swift passkey signing: SwiftPasskeyKit (experimental) vs own signer | Decision | Evaluate SwiftPasskeyKit for two days; fall back to own signer |
+| D7 | Swift passkey signing: SwiftPasskeyKit (experimental) vs own signer | Closed (D-001) | Own signer |
 | P1 | Koywe Stellar support | **Blocker for LatAm** | Ask Koywe; evaluate SEP-24 anchors and Bitso Business |
 | P2 | Linq public API and rate card | Open | Request partner documentation |
 | P3 | Smart account derivation helper | Open | Confirm against OZ factory contract |
+| D8 | Permanent passkey domain | Open | Choose before real users; passkeys are bound to the domain (D-066) |
+| D9 | Relay host, domain and secrets handling over https | Open | Required before anyone but the developer can use Hiy (D-071) |
 
 ---

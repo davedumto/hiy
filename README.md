@@ -1,0 +1,47 @@
+# Hiy
+
+Hiy makes money feel like something you do together: hiy a friend, ask for money, split a bill in a hiyve. Vision: [docs/Hiy_Product_Vision.md](docs/Hiy_Product_Vision.md). How it is built: [docs/Hiy_Technical_Specification.md](docs/Hiy_Technical_Specification.md). Decisions: [docs/DECISIONS.md](docs/DECISIONS.md). Words: [docs/GLOSSARY.md](docs/GLOSSARY.md).
+
+**Everything runs on Stellar testnet with test USDC. No real money moves. The cash-in and cash-out ramps (Linq for Nigeria, Koywe for Latin America) are mocked and marked test mode.** This is an entry for Stellar Hacks: Full Orbit.
+
+## Using Hiy
+
+| Platform | How you get Hiy | Wallet key | Status |
+|---|---|---|---|
+| **Mac** | Download the app from GitHub Releases, then approve it with "Open Anyway" (below) | Touch ID key (Secure Enclave), stays on that Mac | Built for testnet. Not yet published on GitHub Releases. |
+| **iPhone** | Open the Hiy web app in Safari and add it to your Home Screen | Passkey (iCloud Keychain) | Planned. Not built. |
+| **Android** | Open the Hiy web app in Chrome and install it | Passkey (Google Password Manager) | Planned. Not built. |
+| **Other computers** | Open the Hiy web app in a browser | Passkey | Planned. Not built. |
+
+There is no native iPhone, iPad or Android app. Mac and web users will share one relay, the same contracts, tags, hiys, asks, claims, hiyves and bills. Someone using both a Mac and a phone has two separate wallets, because the Mac key cannot sync. Details: [docs/PLATFORMS.md](docs/PLATFORMS.md).
+
+### Install Hiy for Mac
+
+The Mac app is not notarized, because that needs the paid Apple Developer Program. macOS will block it the first time. You approve it once:
+
+1. Download the Hiy zip file from the Releases page (link placeholder: `<GitHub Releases URL, to be added once the first release is published>`) and unzip it.
+2. Move `Hiy.app` to Applications and open it. macOS says it cannot verify the app. Close that message.
+3. Open System Settings > Privacy & Security and scroll to the Security section.
+4. Find the message that Hiy was blocked and click **Open Anyway**.
+5. Confirm with Touch ID or your Mac password, then open Hiy again and click **Open**.
+
+You only do this once per download. Your wallet key is made on first launch ("No sign-up. Just your Touch ID.") and never leaves this Mac. If you lose the Mac you lose the key, so only use testnet money.
+
+### Use Hiy on the web
+
+Web app link: `<to be added when the web app is hosted>`. The web app is planned and not built. It needs the relay hosted over https first.
+
+## Running it from source
+
+The relay on `127.0.0.1` is for development only; nobody else can reach it. The relay must be hosted over https before anyone but the developer can use Hiy. Steps for the Mac app and the relay: [docs/macos-app.md](docs/macos-app.md). Tests: `cd relay && npm test`, `cd ios/Packages/HiyKit && swift test`, `cd contracts && cargo test`.
+
+## Repository
+
+| Folder | What is in it |
+|---|---|
+| `contracts/` | Soroban contracts (Rust): the escrow for hiys to phone numbers not on Hiy |
+| `relay/` | The relay (Node and TypeScript): sponsored transactions, tags, faucet, claims, ramp adapters |
+| `ios/` | Hiy for Mac and the shared Swift package `HiyKit` (the folder name is historical; there is no shipped iOS app) |
+| `web/` | The static passkey domain file for the web relying party (the web app itself is not built) |
+| `shared/` | Screen copy and its lints |
+| `docs/` | Vision, specification, decisions, glossary, platforms |

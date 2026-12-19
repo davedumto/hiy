@@ -1,5 +1,7 @@
 # Spike B: passkey registration and assertion on iOS
 
+Updated 19 Dec 2026: history. There is no native iOS app and no paid Apple Developer Program (D-065), so this spike will not run on a device and `RP_ID` and `TEAM_ID` are no longer blockers for it. The signing code it produced is the base of the Mac signer (D-047) and the pure logic still applies to the web passkey (D-066). See PLATFORMS.md.
+
 Status: **PARTIAL.** The code is written, builds for the simulator and for the device SDK, and the
 pure logic is covered by 73 host tests that pass. **It has not run on a physical device**, and no
 passkey has been created. The device part is blocked on three things, listed first.

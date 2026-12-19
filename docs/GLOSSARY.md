@@ -23,13 +23,25 @@ How the words are used on screen is in `shared/copy/en.json` (D-051). Words that
 
 Conversation list rows are `Conversation` (a face or a hiyve), `conversationID`, `ConversationView`, `ConversationListScreen`, `ConversationRow`. They replace the old `Channel` family.
 
+## Platform and wallet key terms (D-065, D-066)
+
+Docs and code only. On screen the Mac says "Touch ID" and the web says "Face ID" or "fingerprint" (D-057). The platform document is [PLATFORMS](PLATFORMS.md).
+
+| Term | Means | Do not confuse with |
+|---|---|---|
+| **Hiy for Mac** | The native macOS app: a menu bar popover and an expandable window. Distributed through GitHub Releases, not notarized. | The Hiy web app. Not an iOS app: there is none. |
+| **Hiy web** | The web app in a browser, installable as a PWA. How iPhone, Android and non-Mac computers use Hiy. Planned, not built. | A native app. |
+| **passkey** | The wallet key of Hiy web: a WebAuthn credential kept by the browser's provider (iCloud Keychain on iPhone, Google Password Manager on Android) and bound to the relying party domain (`hiy-passkey.vercel.app` on testnet). It syncs. | The Mac key. |
+| **Touch ID key** | The wallet key of Hiy for Mac: a P-256 key made inside the Secure Enclave and unlocked by Touch ID (Mac password as the fallback). It is device-bound: no sync, no restore. Code names: `EnclavePasskeySigner`, `SecureEnclavePasskeyVault`. | A passkey. It is not a WebAuthn credential and has no relying party. |
+| **wallet key** | Either of the two above. Both sign the same format for the same smart-account contracts. | |
+
 ## Terms that stay because they belong to the chain layer
 
 These are Stellar and Soroban words. They stay in the chain layer (D-049) and never show on screen (D-053).
 
 `transfer` (the USDC token function, `TransferIntent`, `TransferParams`, `fundingTransfer`, `transferArgs`), `account`, `contract`, `address`, `escrow`, `attestation`, `sponsored`, `refund` (the contract function and `POST /v1/claims/refund`), `USDC`, `smart account`, `factory`, `verifier`, `channel accounts` (a Stellar throughput idea named once in `docs/relay-v1.md`).
 
-`payment` survives in app code (`PaymentCard`, `PaymentsRepository`, `OutgoingPayment`, `PaymentRoute`, `PaymentNotes`). The word is retired on screen. Renaming these types is open (see QUESTIONS in the session report).
+`payment` no longer survives in app code: the `Payment*` types became `Hiy*` types (D-061). It stays only in the chain layer and in old documents.
 
 ## Retired terms
 

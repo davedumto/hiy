@@ -54,7 +54,7 @@ Replaying the same key with the same body returns the same answer without a seco
 Build a SAC `transfer(from, to, amount)` with the relay as source, simulate it in recording mode, and return the one authorization entry the account has to sign.
 
 ```
-request   { "from": "C...", "to": "G... or C...", "amount": "<base units>", "idempotencyKey" }
+request   { "from": "C...", "to": "G... or C...", "amount": "<base units>", "idempotencyKey", "askId"? }
 response  { "preparedId", "authEntryXdr", "latestLedger": <u32>, "networkPassphrase" }
 ```
 
@@ -90,6 +90,8 @@ All transactions go out from the relay's one source account, so they are sent on
 
 Idempotent: submitting the same `preparedId` again with the same signed entry returns the stored result and never sends a second transaction (also after the 15 minutes). A different signed entry for a prepared transfer that was already submitted is `409 conflict`. Two submits for one `preparedId` at the same moment are queued; the second sees the first one's result.
 
+- `askId` (optional, D-077) makes this hiy the payment of an ask. The relay checks the ask exists (`404`), is open (`409`), was made to `from` (`403`), was made by `to` (`403`) and has exactly this amount (`403`). Only one hiy at a time can carry an ask (`409`). The ask turns `paid` only when this hiy is final on chain with the same payer, asker and amount.
+
 ### `GET /v1/hiys/:preparedId`
 
 ```
@@ -99,6 +101,26 @@ response  { "preparedId", "status": "prepared" | "pending" | "success" | "failed
 ```
 
 `failed` means the transaction was sent and failed on chain (`error.code` is `transaction_failed`, `txHash` is set). `rejected` means the transfer was closed by the three-strike rule: nothing was sent, `txHash` is `null`, and `error` is the last rejection (its own `code`, for example `entry_mismatch`). A `rejected` transfer is never `410 expired`: it stays `rejected`. A `pending` transfer is looked up on the network on each call and the answer is stored once it is final; a final answer is served from storage. A transfer that was prepared and never sent is `410 expired` after the 15 minutes.
+
+## Sessions and asks (D-077, D-078)
+
+A session is one Touch ID signature turned into a 24-hour bearer token. It covers actions that move no money. Money still needs its own signature.
+
+```
+POST   /v1/session        signed request, action "session.open", subject "session" (same fields as tags)  ->  { "token": "<64 hex>", "expiresAt": <unix s> }
+DELETE /v1/session        Authorization: Bearer <token>                                                   ->  {}
+POST   /v1/asks           Bearer. { "to": "C...", "amount", "reason"?, "idempotencyKey" }                 ->  ask
+GET    /v1/asks?since=N   Bearer. asks the wallet made or was asked, changed since N (unix s)             ->  { "asks": [ask] }
+POST   /v1/asks/:id/cancel   Bearer, the asker, while open                                                ->  ask
+POST   /v1/asks/:id/decline  Bearer, the payer, while open                                                ->  ask
+ask       { "id": "<32 hex>", "asker", "payer", "amount", "reason", "state": "open"|"paid"|"declined"|"cancelled",
+            "createdAt", "updatedAt", "paidTxHash": "<64 hex>"|null }
+```
+
+- The relay keeps only the SHA-256 of a token. A wallet has at most 10 live sessions; the 11th signs the older ones out. A session can be revoked.
+- Ask creation is idempotent per asker and key. A wallet has at most 50 open asks (`429`).
+- Someone who is neither side of an ask gets `404`, the same as for an ask that does not exist. Cancelling twice is `200`; closing a closed ask the other way is `409`.
+- Tests: `relay/src/server/asks.http.test.ts`. Live: `npm run e2e:asks`.
 
 ## Errors
 
@@ -115,7 +137,8 @@ Every non-2xx response has this body:
 | 400 | `invalid_request` | the body or path fails validation (`message` names the field) |
 | 401 | `attestation_required` | attestation missing or invalid |
 | 403 | `policy_denied` | a contract or function outside the allowlist, or an account the factory did not deploy |
-| 404 | `not_found` | unknown `preparedId` |
+| 401 | `session_required` | an ask route without a live session token (missing, malformed, unknown, expired or signed out) |
+| 404 | `not_found` | unknown `preparedId`, or an ask you are not a side of |
 | 409 | `conflict` | an idempotency key reused with a different body; a transfer that was already submitted with a different signed entry; any submit for a `rejected` transfer |
 | 410 | `expired` | the prepared transfer was never sent and is older than 15 minutes (`/submit` and `GET`) |
 | 422 | `entry_mismatch` | the signed entry differs from the prepared one beyond signature and expiration |

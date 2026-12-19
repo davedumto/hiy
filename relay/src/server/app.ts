@@ -19,6 +19,7 @@ import { KeyedMutex } from "./mutex.js";
 import type { Policy } from "./policy.js";
 import { FaucetService } from "./faucet.js";
 import { RateLimiter, enforceLimit } from "./rateLimit.js";
+import { AskService, SessionService } from "./asks.js";
 import { TagService } from "./tags.js";
 import * as schemas from "./schemas.js";
 import type { Store } from "./store.js";
@@ -85,6 +86,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     writeLimiter: new RateLimiter(config.tags.writePerIp, tagWindow, now),
   });
   const faucet = new FaucetService({ store, chain, mutex, now, config: config.faucet });
+  const sessions = new SessionService({ store, chain, now });
+  const asks = new AskService({ store, chain, now, limitAccount });
 
   // Claims (D-041): present only when an escrow is deployed.
   const escrow = deps.escrow;
@@ -168,6 +171,32 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.post("/v1/tags/change", async (request) => {
     const body = parseWith(schemas.tagWriteRequest, request.body);
     return schemas.tagView.parse(await tags.change(body.tag, body, request.ip));
+  });
+  // Sessions and asks (D-077, D-078): one Touch ID signature opens a day of non-money actions.
+  app.post("/v1/session", async (request) => {
+    const body = parseWith(schemas.sessionRequest, request.body);
+    return schemas.sessionView.parse(await sessions.open(body));
+  });
+  app.delete("/v1/session", async (request) => {
+    sessions.revoke(request.headers.authorization);
+    return {};
+  });
+  app.post("/v1/asks", async (request) => {
+    const me = sessions.authenticate(request.headers.authorization);
+    return schemas.askView.parse(asks.create(me, parseWith(schemas.askCreateRequest, request.body)));
+  });
+  app.get("/v1/asks", async (request) => {
+    const me = sessions.authenticate(request.headers.authorization);
+    const { since } = parseWith(schemas.asksQuery, request.query);
+    return schemas.asksResponse.parse({ asks: asks.list(me, since ?? 0) });
+  });
+  app.post("/v1/asks/:askId/cancel", async (request) => {
+    const me = sessions.authenticate(request.headers.authorization);
+    return schemas.askView.parse(asks.cancel(me, parseWith(schemas.askParams, request.params).askId));
+  });
+  app.post("/v1/asks/:askId/decline", async (request) => {
+    const me = sessions.authenticate(request.headers.authorization);
+    return schemas.askView.parse(asks.decline(me, parseWith(schemas.askParams, request.params).askId));
   });
   app.post("/v1/faucet", async (request) => {
     const { account } = parseWith(schemas.faucetRequest, request.body);

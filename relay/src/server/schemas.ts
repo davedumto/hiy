@@ -54,7 +54,11 @@ export const noteText = z
   .min(1)
   .max(280)
   .refine((v) => !/[\u0000-\u001f\u007f]/.test(v) && v.trim().length > 0, "must be text without control characters");
-export const prepareRequest = z.object({ from: contractAddress, to: anyAddress, amount: baseUnits, idempotencyKey: identifier, reason: noteText.optional() }).strict();
+/** 128 random bits as lower-case hex: an ask's id. */
+export const askIdText = lowerHex({ min: 16, max: 16 });
+export const prepareRequest = z
+  .object({ from: contractAddress, to: anyAddress, amount: baseUnits, idempotencyKey: identifier, reason: noteText.optional(), askId: askIdText.optional() })
+  .strict();
 export const prepareResponse = z
   .object({ preparedId: identifier, authEntryXdr: base64, latestLedger: ledger, networkPassphrase: z.string().min(1) })
   .strict();
@@ -78,7 +82,7 @@ export type DeployRequest = z.infer<typeof deployRequest>;
 export const directHiyView = z
   .object({
     preparedId: identifier, idempotencyKey: identifier, from: contractAddress, to: anyAddress, amount: z.string(), reason: z.string(),
-    state: z.enum(["pending", "success"]), txHash: txHash.nullable(), createdAt: z.number().int().min(0),
+    state: z.enum(["pending", "success"]), txHash: txHash.nullable(), createdAt: z.number().int().min(0), askId: askIdText.nullable(),
   })
   .strict();
 export const directHiysResponse = z.object({ hiys: z.array(directHiyView) }).strict();
@@ -173,3 +177,23 @@ export const tagOfResponse = z.object({ tag: z.string().nullable() }).strict();
 export const faucetRequest = z.object({ account: contractAddress }).strict();
 export const faucetResponse = z.object({ amount: z.string(), txHash }).strict();
 export type TagWriteRequest = z.infer<typeof tagWriteRequest>;
+
+// --- sessions and asks (D-077, D-078) --------------------------------------------------------------------------
+
+export const sessionRequest = z.object({ ...signedFields }).strict();
+export const sessionView = z.object({ token: lowerHex({ min: 32, max: 32 }), expiresAt: z.number().int().min(0) }).strict();
+export const askState = z.enum(["open", "paid", "declined", "cancelled"]);
+export const askCreateRequest = z
+  .object({ to: contractAddress, amount: baseUnits, reason: noteText.optional(), idempotencyKey: identifier })
+  .strict();
+export const askView = z
+  .object({
+    id: askIdText, asker: contractAddress, payer: contractAddress, amount: z.string(), reason: z.string(), state: askState,
+    createdAt: z.number().int().min(0), updatedAt: z.number().int().min(0), paidTxHash: txHash.nullable(),
+  })
+  .strict();
+export const asksQuery = z.object({ since: z.coerce.number().int().min(0).optional() }).strict();
+export const asksResponse = z.object({ asks: z.array(askView) }).strict();
+export const askParams = z.object({ askId: askIdText }).strict();
+export type AskView = z.infer<typeof askView>;
+export type AskCreateRequest = z.infer<typeof askCreateRequest>;

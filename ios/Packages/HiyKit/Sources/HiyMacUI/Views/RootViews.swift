@@ -1,0 +1,182 @@
+import HiyCore
+import HiyOnboarding
+import SwiftUI
+
+/// The screen a route shows, shared by the popover and the expanded window.
+struct RouteScreen: View {
+    let route: Route
+    let model: AppModel
+
+    var body: some View {
+        switch route {
+        case .choosePayee: ChoosePayeeView(model: model)
+        case .send: SendScreen(model: model)
+        case .wallet: WalletScreen(model: model)
+        case .receive: ReceiveScreen(model: model)
+        case .settings: SettingsScreen(model: model)
+        case .info(let title): InfoScreen(model: model, title: title)
+        }
+    }
+}
+
+/// What sits under any pushed screens: the channel, or a new wallet's home.
+struct HomeContent: View {
+    let model: AppModel
+    var showsExpandControl = true
+
+    var body: some View {
+        if model.sampleDataOn { ChannelView(model: model, showsExpandControl: showsExpandControl) } else { HomeReadyView(model: model) }
+    }
+}
+
+/// The popover, 360 x 652: onboarding until the wallet is ready, then the home and whatever is pushed on it.
+public struct PopoverRootView: View {
+    public static let size = CGSize(width: 360, height: 652)
+    let model: AppModel
+
+    public init(model: AppModel) { self.model = model }
+
+    public var body: some View {
+        ZStack {
+            PopoverBackground()
+            if model.machine.state.descriptor == nil || model.showingWalletReady {
+                OnboardingFlowView(model: model)
+            } else if let route = model.path.last {
+                RouteScreen(route: route, model: model).id(route)
+            } else {
+                HomeContent(model: model)
+            }
+        }
+        .frame(width: Self.size.width, height: Self.size.height)
+        .environment(\.colorScheme, .dark)
+        .task(id: model.machine.state) { await observeOnboarding() }
+        .onAppear { model.refreshBalance() }
+    }
+
+    @State private var lastState: OnboardingState = .launching
+
+    private func observeOnboarding() async {
+        let new = model.machine.state
+        let old = lastState
+        lastState = new
+        await model.onboardingStateChanged(from: old, to: new)
+    }
+}
+
+/// The expanded window, 640 x 752: the sidebar of channels and the same detail the popover shows.
+public struct ExpandedRootView: View {
+    public static let size = CGSize(width: 640, height: 752)
+    let model: AppModel
+
+    public init(model: AppModel) { self.model = model }
+
+    public var body: some View {
+        HStack(spacing: 0) {
+            ChannelsSidebar(model: model).frame(width: 235).clipped().background(Theme.Surface.macWindowSidebar)
+            Theme.Surface.divider.frame(width: 1)
+            ZStack {
+                Theme.Surface.macWindowDetail
+                if let route = model.path.last { RouteScreen(route: route, model: model).id(route) } else { HomeContent(model: model) }
+            }
+        }
+        .frame(width: Self.size.width, height: Self.size.height)
+        .environment(\.colorScheme, .dark)
+        .onAppear { model.refreshBalance() }
+    }
+}
+
+struct ChannelsSidebar: View {
+    let model: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 12) {
+                Spacer()
+                toolbarButton(.search, label: "Search") { model.push(.info("Search")) }
+                toolbarButton(.plus, label: "New payment") { model.push(.choosePayee) }
+                toolbarButton(.settings, label: "Settings") { model.push(.settings) }
+                AvatarView(initial: model.avatarInitial, tintKey: "Me / Kemi", size: 26)
+            }
+            .padding(.leading, 76).padding(.trailing, 12).padding(.top, 12)
+            HStack(alignment: .center) {
+                Text("Channels").font(Theme.font(Theme.Size.sidebarTitleMac, Theme.Weight.headline)).foregroundStyle(Theme.Text.primary)
+                    .lineLimit(1).fixedSize()
+                IconView(.chevronDown, size: 12).foregroundStyle(Theme.Text.secondary)
+                Spacer()
+                Text("Hosting \(SampleData.hostedChannels) of \(SampleData.hostedChannelLimit)")
+                    .font(Theme.font(Theme.Size.label, Theme.Weight.button)).foregroundStyle(Theme.Text.secondary).multilineTextAlignment(.center)
+                    .frame(width: 58).padding(.horizontal, 10).padding(.vertical, 6).background(Theme.Surface.fill3, in: Capsule())
+            }.padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 10)
+            if model.sampleDataOn {
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(SampleData.channels) { channel in ChannelRow(channel: channel, model: model) }
+                        HStack(spacing: 12) {
+                            Circle().stroke(Theme.Text.disabled, lineWidth: 1).frame(width: 42, height: 42)
+                                .overlay(IconView(.link, size: 16).foregroundStyle(Theme.Text.secondary))
+                            VStack(alignment: .leading) {
+                                Text("Host a channel").font(Theme.font(Theme.Size.body + 1, Theme.Weight.button)).foregroundStyle(Theme.Text.primary)
+                                Text("Invite people with a link.").font(Theme.font(Theme.Size.small)).foregroundStyle(Theme.Text.secondary)
+                            }
+                            Spacer()
+                        }.padding(.horizontal, 14).padding(.top, 14)
+                    }
+                }
+                SampleDataNote().padding(14)
+            } else {
+                Text("No channels yet.").font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary).padding(14)
+                Button("Show sample channels") { model.sampleDataOn = true }
+                    .buttonStyle(.plain).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.primary).padding(.horizontal, 14)
+                Spacer()
+            }
+        }
+    }
+
+    private func toolbarButton(_ icon: HiyIcon, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { IconView(icon, size: 17).foregroundStyle(Theme.Text.secondary).frame(width: 24, height: 24) }
+            .buttonStyle(.plain).accessibilityLabel(label)
+    }
+}
+
+struct ChannelRow: View {
+    let channel: Channel
+    let model: AppModel
+
+    var body: some View {
+        let selected = model.selectedChannelID == channel.id
+        Button { model.select(channel) } label: {
+            HStack(alignment: .top, spacing: 12) {
+                AvatarView(initial: channel.id == "me" ? model.avatarInitial : String(channel.title.prefix(1)), tintKey: channel.tintKey, size: 42, isGroup: channel.kind == .group)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text(channel.id == "me" ? model.displayName : channel.title).font(Theme.font(Theme.Size.body + 2, Theme.Weight.headline)).foregroundStyle(Theme.Text.primary)
+                        Spacer()
+                        Text(Self.time(channel)).font(Theme.font(Theme.Size.small)).foregroundStyle(Theme.Text.timeLabel)
+                    }
+                    Text(Self.preview(model.threads[channel.id] ?? [], channel: channel)).font(Theme.font(Theme.Size.small + 1)).foregroundStyle(Theme.Text.secondary)
+                        .lineLimit(1).padding(.horizontal, 10).padding(.vertical, 5).background(Theme.Surface.fill2, in: Capsule())
+                }
+            }
+            .padding(.horizontal, 14).padding(.vertical, 10)
+            .background(selected ? Theme.Surface.fill2 : .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.groupedList))
+            .padding(.horizontal, 6).contentShape(Rectangle())
+        }.buttonStyle(.plain)
+    }
+
+    static func time(_ channel: Channel) -> String {
+        ["me": "9:14", "flat4b": "08:30", "sunday": "1d", "tobi": "Mon", "ama": "Sun"][channel.id] ?? ""
+    }
+
+    static func preview(_ items: [ThreadItem], channel: Channel) -> String {
+        if channel.id == "sunday" { return "Split · $36 of $120" }
+        for item in items.reversed() {
+            switch item {
+            case .text(_, _, let text): return text
+            case .voice(_, _, let seconds): return "Voice note (0:\(seconds < 10 ? "0" : "")\(seconds))"
+            case .payment(let card): return "\(card.reason) · \(card.amount.dollarsDisplay)"
+            case .day: continue
+            }
+        }
+        return "No messages yet"
+    }
+}

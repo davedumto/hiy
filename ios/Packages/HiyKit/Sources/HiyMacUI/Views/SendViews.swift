@@ -1,0 +1,246 @@
+import HiyCore
+import SwiftUI
+
+/// D1 to D6: choose who, the amount, the reason, review, sending, sent or didn't send.
+struct ChoosePayeeView: View {
+    let model: AppModel
+    @State private var query = ""
+    @State private var address = ""
+    @State private var addressError: String?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            NavBar(title: "New payment", leading: "Cancel", showsChevron: false) { model.pop() }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Field(placeholder: "Search people and groups", text: $query)
+                    if !groups.isEmpty {
+                        SectionLabel("Groups")
+                        GroupedList {
+                            ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
+                                if index > 0 { RowDivider() }
+                                Button { model.select(group); model.sampleDataOn = true } label: {
+                                    HStack(spacing: 12) {
+                                        AvatarView(initial: String(group.title.prefix(1)), tintKey: group.tintKey, size: 34, isGroup: true)
+                                        VStack(alignment: .leading) {
+                                            Text(group.title).font(Theme.font(Theme.Size.body + 3)).foregroundStyle(Theme.Text.primary)
+                                            Text(group.subtitle.components(separatedBy: " · ").first ?? "").font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
+                                        }
+                                        Spacer()
+                                    }.padding(.horizontal, 16).padding(.vertical, 10).contentShape(Rectangle())
+                                }.buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    if !people.isEmpty {
+                        SectionLabel("People")
+                        GroupedList {
+                            ForEach(Array(people.enumerated()), id: \.element.id) { index, person in
+                                if index > 0 { RowDivider() }
+                                Button { model.beginPayment(to: person) } label: {
+                                    HStack(spacing: 12) {
+                                        AvatarView(initial: person.initial, tintKey: person.tintKey, size: 34)
+                                        Text(person.name).font(Theme.font(Theme.Size.body + 3)).foregroundStyle(Theme.Text.primary)
+                                        Spacer()
+                                    }.padding(.horizontal, 16).padding(.vertical, 10).contentShape(Rectangle())
+                                }.buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    SectionLabel("Or paste a testnet address")
+                    Field(placeholder: "G… or C…", text: $address) { payToAddress() }
+                    if let addressError { Text(addressError).font(Theme.font(Theme.Size.small)).foregroundStyle(Theme.Action.destructiveText) }
+                    HStack { SampleDataNote(text: "People and groups are sample data"); Spacer() }.padding(.top, 4)
+                    if let reason = model.sendUnavailableReason {
+                        Text(reason).font(Theme.font(Theme.Size.small)).foregroundStyle(Theme.Action.destructiveText)
+                    }
+                }.padding(.horizontal, 16).padding(.bottom, 16)
+            }
+        }
+    }
+
+    private var groups: [Channel] { filtered(SampleData.channels.filter { $0.kind == .group }) { $0.title } }
+    private var people: [Person] { filtered(SampleData.people) { $0.name } }
+
+    private func filtered<T>(_ items: [T], name: (T) -> String) -> [T] {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        return q.isEmpty ? items : items.filter { name($0).localizedCaseInsensitiveContains(q) }
+    }
+
+    private func payToAddress() {
+        let text = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let parsed = try? StellarAddress(text) else {
+            addressError = "That isn't a Stellar address."
+            return
+        }
+        addressError = nil
+        let short = AddressText.short(parsed)
+        model.beginPayment(to: Person(id: "address-\(parsed.string)", name: short, tintKey: "Cash", address: parsed))
+    }
+}
+
+struct SectionLabel: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        Text(text).font(Theme.font(Theme.Size.body, Theme.Weight.button)).foregroundStyle(Theme.Text.tertiary).padding(.leading, 6).padding(.top, 6)
+    }
+}
+
+enum AddressText {
+    /// `CABC1…WXYZ`: enough to recognise.
+    static func short(_ address: StellarAddress) -> String {
+        let text = address.string
+        return text.count > 12 ? "\(text.prefix(5))…\(text.suffix(4))" : text
+    }
+}
+
+struct SendScreen: View {
+    let model: AppModel
+
+    var body: some View {
+        if let flow = model.send {
+            switch flow.step {
+            case .amount: AmountScreen(model: model, flow: flow)
+            case .reason: ReasonScreen(model: model, flow: flow)
+            case .review: ReviewScreen(model: model, flow: flow)
+            case .sending: SendingScreen()
+            case .sent: SentScreen(model: model, flow: flow)
+            case .failed(let failure): FailedScreen(model: model, flow: flow, failure: failure)
+            }
+        } else {
+            Color.clear.onAppear { model.pop() }
+        }
+    }
+}
+
+private struct AmountScreen: View {
+    let model: AppModel
+    let flow: SendFlow
+
+    var body: some View {
+        VStack(spacing: 0) {
+            NavBar(title: "Amount") { model.finishSend(); model.push(.choosePayee) }
+            Pill { Text("To \(flow.recipient.name)").font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.primary) }.padding(.top, 6)
+            AmountText(text: flow.entry.display).padding(.top, 8)
+            Text(problemText ?? "Free between Hiy users")
+                .font(Theme.font(Theme.Size.body + 2)).foregroundStyle(problemText == nil ? Theme.Text.tertiary : Theme.Action.destructiveText)
+                .padding(.bottom, 10)
+            Keypad { flow.entry.press($0) }.padding(.horizontal, 16)
+            PrimaryButton(title: "Next", isEnabled: flow.entry.amount != nil && flow.problemBeforeReview != .notEnoughMoney) { flow.amountNext() }
+                .padding(.horizontal, 16).padding(.top, 14)
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var problemText: String? {
+        switch flow.problemBeforeReview {
+        case .notEnoughMoney: return "Not enough in your wallet"
+        case .sendingToYourself: return "That's your own wallet"
+        case .noAddress: return "This person can't receive yet"
+        default: return nil
+        }
+    }
+}
+
+private struct ReasonScreen: View {
+    let model: AppModel
+    @Bindable var flow: SendFlow
+
+    var body: some View {
+        VStack(spacing: 0) {
+            NavBar(title: "Reason") { flow.back() }
+            AmountText(text: flow.entry.display).padding(.top, 10)
+            Text("To \(flow.recipient.name)").font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.tertiary)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("What's it for?").font(Theme.font(Theme.Size.body + 1)).foregroundStyle(Theme.Text.tertiary).padding(.top, 18)
+                Field(placeholder: "Taxi from the airport", text: $flow.reason) { flow.reasonNext() }
+                Text("Required. Keep it short.").font(Theme.font(Theme.Size.body + 1)).foregroundStyle(Theme.Text.tertiary)
+            }.padding(.horizontal, 16)
+            Spacer()
+            PrimaryButton(title: "Next", isEnabled: flow.problemBeforeReview == nil) { flow.reasonNext() }.padding(16)
+        }
+    }
+}
+
+private struct ReviewScreen: View {
+    let model: AppModel
+    let flow: SendFlow
+
+    var body: some View {
+        VStack(spacing: 0) {
+            NavBar(title: "Review") { flow.back() }
+            GroupedList {
+                row("To", flow.recipient.name)
+                RowDivider()
+                row("Amount", flow.entry.display)
+                RowDivider()
+                row("Reason", flow.trimmedReason)
+                RowDivider()
+                row("Fee", "Free between Hiy users")
+                RowDivider()
+                row("Total", flow.entry.display, bold: true)
+            }.padding(.horizontal, 16).padding(.top, 6)
+            if !model.isOnline {
+                Text("You're offline. Hiy will send when you're back.").font(Theme.font(Theme.Size.small)).foregroundStyle(Theme.Text.tertiary).padding(.top, 10)
+            }
+            Spacer()
+            PrimaryButton(title: "Send \(flow.entry.display) with Touch ID") { flow.confirm() }.padding(16)
+        }
+    }
+
+    private func row(_ label: String, _ value: String, bold: Bool = false) -> some View {
+        HStack {
+            Text(label).font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.tertiary)
+            Spacer()
+            Text(value).font(Theme.font(Theme.Size.body + 2, bold ? Theme.Weight.headline : .regular)).foregroundStyle(Theme.Text.primary).lineLimit(1)
+        }.padding(.horizontal, 16).padding(.vertical, 14)
+    }
+}
+
+private struct SendingScreen: View {
+    var body: some View {
+        VStack(spacing: 18) {
+            Spacer()
+            ProgressRing()
+            Text("Sending").font(Theme.font(Theme.Size.onboardingHeadline, Theme.Weight.headline)).foregroundStyle(Theme.Text.primary)
+            Spacer()
+        }
+    }
+}
+
+private struct SentScreen: View {
+    let model: AppModel
+    let flow: SendFlow
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Spacer()
+            PlaceholderTile(word: "Sent")
+            Text("Sent to \(flow.recipient.name)").font(Theme.font(Theme.Size.onboardingHeadline, Theme.Weight.headline)).foregroundStyle(Theme.Text.primary)
+            Text("\(flow.entry.display) · \(flow.trimmedReason)").font(Theme.font(Theme.Size.body + 3)).foregroundStyle(Theme.Text.secondary)
+            PrimaryButton(title: "Done") { model.finishSend() }.padding(.horizontal, 28).padding(.top, 6)
+            Spacer()
+        }
+    }
+}
+
+private struct FailedScreen: View {
+    let model: AppModel
+    let flow: SendFlow
+    let failure: SendFailure
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Spacer()
+            PlaceholderTile(word: "Didn't send")
+            Text("Didn't send").font(Theme.font(Theme.Size.onboardingHeadline, Theme.Weight.headline)).foregroundStyle(Theme.Text.primary)
+            Text(failure.message).font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.tertiary).multilineTextAlignment(.center).padding(.horizontal, 28)
+            VStack(spacing: 10) {
+                PrimaryButton(title: "Try again") { flow.retry() }
+                SecondaryButton(title: "Close") { model.finishSend() }
+            }.padding(.horizontal, 28).padding(.top, 6)
+            Spacer()
+        }
+    }
+}

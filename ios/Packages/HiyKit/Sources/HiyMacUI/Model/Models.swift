@@ -96,4 +96,13 @@ public struct WalletEntry: Identifiable, Equatable, Sendable {
     public let detail: String
     public let amountText: String
     public let tintKey: String?
+
+    public init(id: String, day: String, title: String, detail: String, amountText: String, tintKey: String?) {
+        self.id = id
+        self.day = day
+        self.title = title
+        self.detail = detail
+        self.amountText = amountText
+        self.tintKey = tintKey
+    }
 }

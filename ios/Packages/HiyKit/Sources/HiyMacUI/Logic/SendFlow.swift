@@ -28,6 +28,8 @@ public final class SendFlow {
     public private(set) var step: Step = .amount
     public var entry = AmountEntry()
     public var reason = ""
+    /// Stable for the life of the flow: it names the payment's card in the thread. The idempotency key may change on a retry; this never does.
+    public let paymentID = UUID().uuidString
     public private(set) var idempotencyKey = RelayClient.newIdempotencyKey()
     /// What the wallet holds, when known. `nil` (unknown, offline) never blocks a send: the network decides.
     public var knownBalance: USDCAmount?
@@ -90,7 +92,7 @@ public final class SendFlow {
     public func card(status: PaymentCard.Status) -> PaymentCard? {
         guard let amount = entry.amount else { return nil }
         return PaymentCard(
-            id: "send-\(idempotencyKey)", direction: .sent, counterpart: recipient.name, amount: amount, reason: trimmedReason,
+            id: "send-\(paymentID)", direction: .sent, counterpart: recipient.name, amount: amount, reason: trimmedReason,
             status: status, isSample: false)
     }
 

@@ -1,3 +1,5 @@
+Superseded where noted by /docs/DECISIONS.md.
+
 # Hiy: Technical Specification
 
 Status: Research-verified draft, 18 December 2026

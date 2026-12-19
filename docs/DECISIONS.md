@@ -25,6 +25,11 @@
 | D-015 | Smart account address derives from the full signer set | Correction | §3.2 step 5, §11 P3 |
 | D-016 | The passkey signs the auth digest, not the host payload hash | Correction | §3.2, §4.1 |
 | D-017 | The host payload depends on the credentials version; testnet records v2 | Correction | §3.2, §4.1 |
+| D-018 | Credentials v2 is the target; vectors stay v2 | Accepted | §3.2, §4.1 |
+| D-019 | Recovery and multi-device are out of hackathon scope; single signer | Accepted, not built | §3.4 |
+| D-020 | RP_ID is the root of trust; the verifier checks neither origin nor rpIdHash | Accepted | §3.2, §8 |
+| D-021 | Relay transaction protocol is prepare / submit | Accepted | §4.1, §4.4 |
+| D-022 | The client rejects any auth entry that is not exactly the intended transfer | Accepted | §4.1, §8 |
 
 ---
 
@@ -176,3 +181,38 @@
   - Source: `soroban-env-host` 28.0.2 `auth.rs` (`get_signature_payload`, `uses_preimage_with_address`).
 - **Open point:** whether the Soneso `stellar-ios-mac-sdk` XDR types cover `sorobanCredentialsAddressV2` and `envelopeTypeSorobanAuthorizationWithAddress` is **UNVERIFIED**. D-010 depends on it. If it does not, v1 is the fallback, and it is still accepted.
 - **SPEC affected:** §3.2 and §4.1, which describe a single "authorization payload hash" and mention neither credentials version nor the address binding.
+
+## D-018: Credentials v2 is the target; vectors stay v2
+
+- **Date:** 2026-12-19
+- **Decision:** The client builds and signs v2 address credentials (`sorobanCredentialsAddressV2`, host preimage `SorobanAuthorizationWithAddress`). `docs/vectors/auth-digest.json` stays v2 only. A v1 entry is rejected by the client with a typed error.
+- **Reason:** CTO. v2 is what testnet records by default (D-017) and binds the signer's address into the payload. v1 is still accepted by the network but the SDK documents it as transitional.
+- **SPEC affected:** §3.2, §4.1. Settles the open point in D-017 about which version the client targets. The Soneso type check is in `docs/spikes/D-soneso-v2.md`.
+
+## D-019: Recovery and multi-device are out of hackathon scope
+
+- **Date:** 2026-12-19
+- **Decision:** The hackathon build has exactly one signer on one Default context rule (id 0), and no policies. No second device, no recovery signer.
+- **Post-hackathon leaning, not decided:** an OZ threshold policy giving 1-of-N spend, so a second passkey does not make both signers required. The constraint behind this is in `docs/e2e-smart-account.md` and the OZ source: with no policies, every signer of a rule must sign.
+- **SPEC affected:** §3.4 (second-signer options A and B are not built). Builds on D-014.
+
+## D-020: RP_ID is the root of trust
+
+- **Date:** 2026-12-19
+- **Decision:** The on-chain verifier checks neither `origin` nor `rpIdHash` (Part B probes, `docs/e2e-smart-account.md`). The relying party id is therefore the root of trust: whoever the authenticator binds the passkey to is who can sign. The testnet RP_ID may be a subdomain. **The mainnet RP_ID is chosen once and never changed**, because a passkey is bound to its RP id and cannot be moved.
+- **Reason:** CTO. Consequence of what the verifier does not check.
+- **SPEC affected:** §3.2 step 1 (relying party `hiy.app` is not yet confirmed, see D-007), §8.
+
+## D-021: Relay transaction protocol is prepare / submit
+
+- **Date:** 2026-12-19
+- **Decision:** A transfer is two relay calls. `POST /v1/transfers/prepare` builds and simulates a SAC transfer with the relay as source and returns the recorded auth entry. The client verifies it (D-022), signs it, and calls `POST /v1/transfers/submit` with the signed entry. The relay checks the signed entry equals the stored one except for the signature and expiration ledger, re-simulates in enforcing mode, submits and polls. Account deployment goes through the factory only.
+- **Reason:** CTO. It matches D-010: the client builds the digest, the relay only simulates and submits.
+- **SPEC affected:** §4.1 diagram (`POST /v1/tx/sponsor` is replaced by prepare / submit), §4.4.
+
+## D-022: The client rejects any auth entry that is not exactly the intended transfer
+
+- **Date:** 2026-12-19
+- **Decision:** Before signing, the client checks the entry returned by `prepare`: credentials are v2 for our own `C…` address; the root invocation is the canonical USDC SAC, function `transfer`, with `from` = our address, `to` and `amount` equal to what the user confirmed (amount as i128); and there are no sub-invocations. Any mismatch throws a typed error naming the field.
+- **Reason:** CTO. The relay is not trusted with what the user signs (D-010, D-006 "no blind signing").
+- **SPEC affected:** §4.1, §8.

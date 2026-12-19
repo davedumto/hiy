@@ -1,0 +1,14 @@
+{
+  "description": "GET /v1/transfers/:preparedId after the network rejected the transaction. cause is the decoded Soroban diagnostic.",
+  "request": null,
+  "response": {
+    "preparedId": "prep_01HZX8Q4N0K2W7M3T5B9R6V1YC",
+    "status": "failed",
+    "txHash": null,
+    "error": {
+      "code": "simulation_failed",
+      "message": "The signed authorization entry was rejected.",
+      "cause": "Error(Contract, #3114) ChallengeInvalid: the clientDataJSON challenge does not match the auth digest"
+    }
+  }
+}

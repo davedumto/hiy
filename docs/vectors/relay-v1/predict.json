@@ -1,0 +1,10 @@
+{
+  "description": "POST /v1/accounts/predict. credentialId and publicKey are lowercase hex (publicKey is the 65-byte uncompressed P-256 point).",
+  "request": {
+    "credentialId": "a20bee0166d84b33cc6dfc9b8a15db7d",
+    "publicKey": "04de672dbbaff8ecd229ea5ae1e1035eee61a2d88a1d9702b1e43bf9cdf1c0d8c28514e2bb4db47c76a0d5de219351685a96c81b751f35ce0566f2fc0fc4631252"
+  },
+  "response": {
+    "address": "CAKDVUISBCYKNL3RWEQYZTTUORGFEIPCL4UGWALO53OT4YHG4LWMHVZR"
+  }
+}

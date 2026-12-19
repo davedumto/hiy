@@ -1,0 +1,15 @@
+{
+  "description": "POST /v1/transfers/prepare. amount is a base-unit integer string (7 decimals). authEntryXdr is the entry recorded by simulation, unsigned.",
+  "request": {
+    "from": "CAKDVUISBCYKNL3RWEQYZTTUORGFEIPCL4UGWALO53OT4YHG4LWMHVZR",
+    "to": "GBSRQIQ7UVUVWR7PGU5MRROQJBI3HPGJZZE5QFDNRASRWTLCCMJFZZHH",
+    "amount": "25000000",
+    "idempotencyKey": "9b1d5c52-3a43-49a7-8c0b-5d3c1a7d2e90"
+  },
+  "response": {
+    "preparedId": "prep_01HZX8Q4N0K2W7M3T5B9R6V1YC",
+    "authEntryXdr": "AAAAAgAAAAEUOtESCLCmr3GxIYzOdHRMUiHiXyhrAW7u3T5g5uLsw14xv4FslZzDAAAAAAAAAAEAAAAAAAAAAVBFzV7Acpp2j9WtAlBYUt9PAo3Ogw5axSIJukhIOy8BAAAACHRyYW5zZmVyAAAAAwAAABIAAAABFDrREgiwpq9xsSGMznR0TFIh4l8oawFu7t0+YObi7MMAAAASAAAAAAAAAABlGCIfpWlbR+81OsjF0EhRs7zJzknYFG2IJRtNYhMSXAAAAAoAAAAAAAAAAAAAAAABfXhAAAAAAA==",
+    "latestLedger": 6323986,
+    "networkPassphrase": "Test SDF Network ; September 2015"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "description": "POST /v1/accounts/deploy. Idempotent on idempotencyKey: the same key returns the same address and txHash.",
+  "request": {
+    "credentialId": "a20bee0166d84b33cc6dfc9b8a15db7d",
+    "publicKey": "04de672dbbaff8ecd229ea5ae1e1035eee61a2d88a1d9702b1e43bf9cdf1c0d8c28514e2bb4db47c76a0d5de219351685a96c81b751f35ce0566f2fc0fc4631252",
+    "idempotencyKey": "2f6c1b0e-6b57-4c0e-9a0d-0c5f4a7f3d11"
+  },
+  "response": {
+    "address": "CAKDVUISBCYKNL3RWEQYZTTUORGFEIPCL4UGWALO53OT4YHG4LWMHVZR",
+    "txHash": "614be63d899741cf8726d022b54018b04c11e0ed90d3c4e87de9130d5211e3dc"
+  }
+}

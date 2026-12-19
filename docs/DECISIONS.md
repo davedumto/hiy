@@ -30,6 +30,8 @@
 | D-020 | RP_ID is the root of trust; the verifier checks neither origin nor rpIdHash | Accepted | §3.2, §8 |
 | D-021 | Relay transaction protocol is prepare / submit | Accepted | §4.1, §4.4 |
 | D-022 | The client rejects any auth entry that is not exactly the intended transfer | Accepted | §4.1, §8 |
+| D-023 | Soneso `stellar-ios-mac-sdk` 3.18.0 supplies the XDR types; the signing path stays our own | Accepted, CTO input requested | §2.2, §3.2 |
+| D-024 | The iOS engine is one local package, `HiyKit`, in three modules | Accepted | §2.2 |
 
 ---
 
@@ -216,3 +218,22 @@
 - **Decision:** Before signing, the client checks the entry returned by `prepare`: credentials are v2 for our own `C…` address; the root invocation is the canonical USDC SAC, function `transfer`, with `from` = our address, `to` and `amount` equal to what the user confirmed (amount as i128); and there are no sub-invocations. Any mismatch throws a typed error naming the field.
 - **Reason:** CTO. The relay is not trusted with what the user signs (D-010, D-006 "no blind signing").
 - **SPEC affected:** §4.1, §8.
+
+## D-023: Soneso 3.18.0 supplies the XDR types; the signing path stays our own
+
+- **Date:** 2026-12-19
+- **Decision:** `HiyStellar` depends on `Soneso/stellar-ios-mac-sdk` pinned exactly to 3.18.0, for XDR types and the XDR encoder only (credentials v2, the v2 host preimage, ScVal, `SorobanAuthorizationEntry`). The digest, the signature encoding and `InvocationGuard` are our own code, tested against `docs/vectors/auth-digest.json`. No XDR struct had to be written ourselves.
+- **Evidence:** `docs/spikes/D-soneso-v2.md`. The v2 types exist, ScVal maps and i128 encode byte-for-byte as the vectors, and the SDK compiles in Swift 6 language mode with 0 warnings and no `@preconcurrency`.
+- **Settles:** the open point in D-017 (whether the SDK covers `sorobanCredentialsAddressV2` and `envelopeTypeSorobanAuthorizationWithAddress`). It does.
+- **Open question for the CTO:** the SDK also ships an OpenZeppelin smart-account module (`smartaccount/oz/`, about 20,700 lines). Its `OZSmartAccountAuth.computeEntryAuthDigest(... scheme: .preimageV1)` produces the same digest as ours (a HiyStellar test asserts it). We keep our own signing path because it is small, fully covered by our vectors, and what the user's passkey signs should be code we read end to end (D-001, D-010, D-022). The OZ module is used in tests as an independent cross-check. Say so if you would rather depend on it.
+- **SPEC affected:** §2.2 (dependencies), §3.2.
+
+## D-024: The iOS engine is one local package, HiyKit, in three modules
+
+- **Date:** 2026-12-19
+- **Decision:** `ios/Packages/HiyKit` is a local Swift package with three library modules and no import cycle: `HiyCore` (money, addresses, network configuration) <- `HiyPasskey` (CBOR, COSE, DER, `PasskeySigner` and its two implementations) <- `HiyStellar` (auth digest, signature encoding, `InvocationGuard`, `AuthEntrySigner`, `RelayClient`). The app target links all three. Every target builds in Swift 6 language mode with warnings as errors, so zero warnings is enforced by the build.
+- **Where things moved:** the Spike B files left `ios/HiyApp/Passkey/` for `HiyKit/Sources/HiyPasskey/` (D-011's CBOR decoder is now `ios/Packages/HiyKit/Sources/HiyPasskey/CBOR.swift`), the hex and base64url helpers went to `HiyCore`, and `ios/Package.swift` is gone. Run the tests with `cd ios/Packages/HiyKit && swift test`.
+- **Network configuration:** `HiyCore` bundles a byte-identical copy of `contracts/deployments/testnet.json`; a test fails if the two drift. That file has no USDC entry, so the Circle testnet issuer and its Stellar Asset Contract are constants in `NetworkConfig`, with a test that re-derives the contract from the issuer with Soneso. `NetworkConfig` refuses the mainnet USDC issuer on testnet.
+- **Rename:** the old `WebAuthnAssertion` namespace became `WebAuthnVerifier`, so `WebAuthnAssertion` can be the value a signer returns. Holding one proves a 64-byte low-S signature.
+- **Test-only code:** `Tests/HiyTestSupport` finds the vectors and the deployments file from the test's own path, so tests read the real files and keep no copies.
+- **SPEC affected:** §2.2 (repo layout).

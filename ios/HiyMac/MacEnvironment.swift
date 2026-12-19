@@ -83,6 +83,20 @@ enum MacEnvironment {
                 verifier: network.webauthnVerifier, publicKey65: descriptor.publicKey65, credentialID: descriptor.credentialID)
             return AuthEntrySigner(network: network, signer: signer, passkey: LoggingPasskeySigner(wrapped: passkey))
         }
+        // One session per wallet, shared by asks and voice notes, so one Touch ID covers both.
+        let keepers = Locked<[String: SessionKeeper]>([:])
+        let sessionKeeper: @Sendable (WalletDescriptor) -> SessionKeeper = { descriptor in
+            keepers.withLock { all in
+                if let existing = all[descriptor.cAddress.string] { return existing }
+                let made = SessionKeeper(relay: relay, makeSigner: {
+                    RequestSigner(
+                        address: descriptor.cAddress, credentialID: descriptor.credentialID, publicKey65: descriptor.publicKey65,
+                        passkey: LoggingPasskeySigner(wrapped: try await passkey(descriptor)))
+                })
+                all[descriptor.cAddress.string] = made
+                return made
+            }
+        }
         let services = MacServices(
             balance: USDCBalanceReader(network: network),
             makeSendService: { descriptor in
@@ -96,13 +110,8 @@ enum MacEnvironment {
                     makeSigner: { try await authSigner(descriptor) })
             },
             hiyNotes: FileHiyNotes(url: directory.appendingPathComponent("hiy-notes.json")),
-            makeAsks: { descriptor in
-                RelayAsks(relay: relay, sessions: SessionKeeper(relay: relay, makeSigner: {
-                    RequestSigner(
-                        address: descriptor.cAddress, credentialID: descriptor.credentialID, publicKey65: descriptor.publicKey65,
-                        passkey: LoggingPasskeySigner(wrapped: try await passkey(descriptor)))
-                }))
-            },
+            makeAsks: { descriptor in RelayAsks(relay: relay, sessions: sessionKeeper(descriptor)) },
+            makeVoice: { descriptor in RelayVoice(relay: relay, sessions: sessionKeeper(descriptor)) },
             makeDirectory: { descriptor in
                 RelayDirectory(relay: relay, address: descriptor.cAddress, makeSigner: {
                     RequestSigner(

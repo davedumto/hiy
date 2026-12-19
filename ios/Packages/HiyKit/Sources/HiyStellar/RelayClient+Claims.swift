@@ -348,6 +348,16 @@ private struct ClaimsResponse: Decodable { let claims: [ClaimRecord] }
 private struct DirectHiysResponse: Decodable { let hiys: [DirectHiyRecord] }
 
 /// One direct hiy as the relay lists it: money that went straight from one account to another, with no escrow.
+/// A voice note riding on a hiy: its id and its length.
+public struct VoiceInfo: Sendable, Equatable, Decodable {
+    public let id: String
+    public let durationMs: Int
+    public init(id: String, durationMs: Int) {
+        self.id = id
+        self.durationMs = durationMs
+    }
+}
+
 public struct DirectHiyRecord: Sendable, Equatable, Decodable {
     public enum State: String, Sendable, Decodable { case pending, success }
 
@@ -362,13 +372,15 @@ public struct DirectHiyRecord: Sendable, Equatable, Decodable {
     public let txHash: String?
     /// Unix seconds.
     public let createdAt: UInt64
+    public let voice: VoiceInfo?
 
-    private enum CodingKeys: String, CodingKey { case preparedId, idempotencyKey, from, to, amount, reason, state, txHash, createdAt }
+    private enum CodingKeys: String, CodingKey { case preparedId, idempotencyKey, from, to, amount, reason, state, txHash, createdAt, voice }
 
     public init(
         preparedID: String, idempotencyKey: String, from: StellarAddress, to: StellarAddress, amount: USDCAmount, reason: String,
-        state: State, txHash: String?, createdAt: UInt64
+        state: State, txHash: String?, createdAt: UInt64, voice: VoiceInfo? = nil
     ) {
+        self.voice = voice
         self.preparedID = preparedID
         self.idempotencyKey = idempotencyKey
         self.from = from
@@ -399,5 +411,8 @@ public struct DirectHiyRecord: Sendable, Equatable, Decodable {
             throw DecodingError.dataCorruptedError(forKey: .txHash, in: c, debugDescription: "not 64 lowercase hex characters")
         }
         createdAt = try c.decode(UInt64.self, forKey: .createdAt)
+        let voice = try c.decodeIfPresent(VoiceInfo.self, forKey: .voice)
+        if let voice, !RelayClient.isVoiceID(voice.id) { throw DecodingError.dataCorruptedError(forKey: .voice, in: c, debugDescription: "not a voice note id") }
+        self.voice = voice
     }
 }

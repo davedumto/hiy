@@ -16,6 +16,14 @@ public final class SendFlow {
         case failed(SendFailure)
     }
 
+    /// The voice note on the sheet: nothing, being recorded while the button is held, ready to send, or why it could not be recorded.
+    public enum Recording: Equatable, Sendable {
+        case none
+        case recording
+        case ready(VoiceClip)
+        case failed(VoiceFailure)
+    }
+
     public enum Problem: Equatable, Sendable {
         case noAmount
         case reasonRequired
@@ -47,10 +55,19 @@ public final class SendFlow {
     public let payingAsk: Ask?
     /// The ask made in `.ask` mode, once the relay has it.
     public private(set) var madeAsk: Ask?
+    public private(set) var recording: Recording = .none
+    /// The voice note once the relay has it. It stays across a retry, so a retry never uploads it twice.
+    public private(set) var uploadedVoice: VoiceNote?
 
     private let from: StellarAddress
     private let service: any SendService
     private let asks: any AsksRepository
+    private let recorder: any VoiceRecorder
+    private let voices: any VoiceRepository
+    private let onVoiceUploaded: @MainActor (VoiceNote, VoiceClip) -> Void
+    private var holding = false
+    private var recorderStarted = false
+    private var recordTask: Task<Void, Never>?
     private let onAsked: @MainActor (Ask) -> Void
     /// Called when the hiy's state changes, so the thread's card follows it.
     private let onProgress: @MainActor (HiyCard.Status) -> Void
@@ -59,12 +76,17 @@ public final class SendFlow {
     public init(
         recipient: Person, from: StellarAddress, service: any SendService, knownBalance: USDCAmount?,
         mode: Mode = .hiy, payingAsk: Ask? = nil, asks: any AsksRepository = NoAsks(), onAsked: @escaping @MainActor (Ask) -> Void = { _ in },
+        recorder: any VoiceRecorder = AVVoiceRecorder(), voices: any VoiceRepository = NoVoice(),
+        onVoiceUploaded: @escaping @MainActor (VoiceNote, VoiceClip) -> Void = { _, _ in },
         onProgress: @escaping @MainActor (HiyCard.Status) -> Void = { _ in }
     ) {
         self.mode = mode
         self.payingAsk = payingAsk
         self.asks = asks
         self.onAsked = onAsked
+        self.recorder = recorder
+        self.voices = voices
+        self.onVoiceUploaded = onVoiceUploaded
         self.recipient = recipient
         self.from = from
         self.service = service
@@ -130,7 +152,7 @@ public final class SendFlow {
         return HiyCard(
             id: cardID, direction: .sent, counterpart: recipient.name, amount: amount, reason: trimmedReason,
             status: status, isSample: false, claimID: escrow ? claimID : nil, createdAt: createdAt,
-            counterpartAddress: recipient.address, txHash: receiptHash)
+            counterpartAddress: recipient.address, txHash: receiptHash, voice: uploadedVoice)
     }
 
     private var receiptHash: String? { if case .sent(let receipt) = step { return receipt.txHash } else { return nil } }
@@ -143,13 +165,14 @@ public final class SendFlow {
     public func confirm() {
         guard step == .review || isFailed, task == nil, problemBeforeReview == nil, let amount, let route = recipient.route else { return }
         if mode == .ask { confirmAsk(amount: amount, route: route); return }
-        let hiy = OutgoingHiy(from: from, route: route, amount: amount, reason: trimmedReason, claimID: claimID, askID: payingAsk?.id)
         step = .sending
         onProgress(.sending)
         let key = idempotencyKey
         task = Task { [service] in
             let outcome: Result<SendReceipt, SendFailure>
             do throws(SendFailure) {
+                try await uploadVoiceIfNeeded(to: route)
+                let hiy = OutgoingHiy(from: from, route: route, amount: amount, reason: trimmedReason, claimID: claimID, askID: payingAsk?.id, voiceID: uploadedVoice?.id)
                 outcome = .success(try await service.send(hiy, idempotencyKey: key))
             } catch {
                 outcome = .failure(error)
@@ -158,6 +181,73 @@ public final class SendFlow {
             case .success(let receipt): self.finish(.sent(receipt), card: receipt.expiresAt.map { .waiting(expiresAt: $0) } ?? .sent)
             case .failure(let failure): self.finish(.failed(failure), card: .failed(failure.message))
             }
+        }
+    }
+
+    // MARK: Voice note
+
+    /// A voice note goes to a person on Hiy, with a hiy. Someone reached by phone number has no account to hear it with.
+    public var canAttachVoice: Bool {
+        guard mode == .hiy, case .hiyAccount = recipient.route else { return false }
+        return true
+    }
+
+    public var voiceClip: VoiceClip? { if case .ready(let clip) = recording { clip } else { nil } }
+
+    /// The button went down: start recording. Letting go before the recorder is ready (the first time, it asks for the
+    /// microphone) still ends the recording, as soon as it has started.
+    public func beginRecording() {
+        guard canAttachVoice, !holding, step == .amount || step == .reason || step == .review else { return }
+        holding = true
+        recorderStarted = false
+        recording = .recording
+        recordTask = Task { [weak self] in
+            guard let self else { return }
+            do throws(VoiceFailure) {
+                try await recorder.start { [weak self] in self?.endRecording() }
+                recorderStarted = true
+                if !holding { await finishRecording() }
+            } catch {
+                holding = false
+                recording = error == .denied || error == .recordFailed ? .failed(error) : .none
+            }
+        }
+    }
+
+    /// The button came up, or the 60 seconds ran out.
+    public func endRecording() {
+        guard holding else { return }
+        holding = false
+        guard recorderStarted else { return }
+        recordTask = Task { await finishRecording() }
+    }
+
+    private func finishRecording() async {
+        recorderStarted = false
+        do throws(VoiceFailure) {
+            recording = .ready(try await recorder.stop())
+        } catch {
+            recording = error == .tooShort ? .failed(.tooShort) : .failed(error)
+        }
+    }
+
+    public func removeVoice() {
+        if holding { holding = false; recorder.cancel() }
+        recording = .none
+        uploadedVoice = nil
+    }
+
+    /// Waits for a recording in progress to settle (tests).
+    public func waitForRecorder() async { await recordTask?.value }
+
+    private func uploadVoiceIfNeeded(to route: HiyRoute) async throws(SendFailure) {
+        guard uploadedVoice == nil, case .ready(let clip) = recording, case .hiyAccount(let to) = route else { return }
+        do throws(VoiceFailure) {
+            let note = try await voices.upload(clip, to: to)
+            uploadedVoice = note
+            onVoiceUploaded(note, clip)
+        } catch {
+            throw SendFailure(reason: error == .offline ? .offline : .other, message: error.message)
         }
     }
 

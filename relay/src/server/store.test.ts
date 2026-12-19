@@ -177,11 +177,11 @@ describe("Store", () => {
       assert.equal(c.getHiy("prep_1")?.failure?.message, "last");
     });
 
-    it("a new database is schema v6 and accepts the rejected state", () => {
+    it("a new database is the current schema and accepts the rejected state", () => {
       const path = join(tmp(), "fresh.sqlite");
       open(path).close();
       const raw = new Database(path);
-      assert.equal(raw.pragma("user_version", { simple: true }), 7);
+      assert.equal(raw.pragma("user_version", { simple: true }), 8);
       raw.close();
       const s = open(path);
       assert.doesNotThrow(() => s.insertHiy(transfer({ state: "rejected", strikes: MAX_STRIKES })));
@@ -233,9 +233,9 @@ describe("Store", () => {
         s.close();
 
         const raw = new Database(path);
-        assert.equal(raw.pragma("user_version", { simple: true }), 7);
+        assert.equal(raw.pragma("user_version", { simple: true }), 8);
         const tables = (raw.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all() as Array<{ name: string }>).map((r) => r.name);
-        assert.deepEqual(tables, ["accounts", "asks", "claim_calls", "claims", "deploy_requests", "faucet_grants", "phone_codes", "prepared_hiys", "released_tags", "sessions", "signed_nonces", "sponsored_txs", "tags"], "no leftover temporary table");
+        assert.deepEqual(tables, ["accounts", "asks", "claim_calls", "claims", "deploy_requests", "faucet_grants", "phone_codes", "prepared_hiys", "released_tags", "sessions", "signed_nonces", "sponsored_txs", "tags", "voice_notes"], "no leftover temporary table");
         raw.close();
       });
 
@@ -345,7 +345,7 @@ describe("Store", () => {
       s.close();
 
       const after = new Database(path);
-      assert.equal(after.pragma("user_version", { simple: true }), 7);
+      assert.equal(after.pragma("user_version", { simple: true }), 8);
       const names = (after.prepare("SELECT name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name").all() as Array<{ name: string }>).map((r) => r.name);
       assert.deepEqual(names.filter((n) => /drop|transfer/.test(n)), [], "no retired name is left in the schema");
       after.close();
@@ -439,7 +439,7 @@ describe("Store", () => {
       assert.equal(s.beginFaucetGrant("C1", 5n, 100), false);
       s.close();
       const after = new Database(path);
-      assert.equal(after.pragma("user_version", { simple: true }), 7);
+      assert.equal(after.pragma("user_version", { simple: true }), 8);
       after.close();
       open(path).close();
     });
@@ -455,7 +455,7 @@ describe("Store", () => {
       first.beginFaucetGrant("C1", 5n, 100);
       first.close();
       const raw = new Database(path);
-      raw.exec("DROP TABLE sessions; DROP TABLE asks;");
+      raw.exec("DROP TABLE sessions; DROP TABLE asks; DROP TABLE voice_notes;");
       raw.pragma("user_version = 6");
       raw.close();
 
@@ -471,7 +471,37 @@ describe("Store", () => {
       assert.equal(s.getSession("h1")?.address, "C1");
       s.close();
       const after = new Database(path);
-      assert.equal(after.pragma("user_version", { simple: true }), 7);
+      assert.equal(after.pragma("user_version", { simple: true }), 8);
+      after.close();
+      open(path).close();
+    });
+
+    it("migrates a v7 file to v8 (voice notes) and keeps every row, asks and sessions included", () => {
+      const path = join(tmp(), "v7.sqlite");
+      const first = open(path);
+      first.putAccount({ address: "C1", credentialId: "c", publicKey: "p", deployTxHash: null, createdAt: 1 });
+      first.insertAsk({ id: "a".repeat(32), idempotencyKey: "k", asker: "C1", payer: "C2", amount: 7n, reason: "", state: "open", createdAt: 1, updatedAt: 1, paidPreparedId: null, paidTxHash: null });
+      first.insertSession("h1", "C1", 1, 100);
+      first.close();
+      const raw = new Database(path);
+      raw.exec("DROP TABLE voice_notes;");
+      raw.pragma("user_version = 7");
+      raw.close();
+
+      const s = open(path);
+      assert.equal(s.getAccount("C1")?.address, "C1");
+      assert.equal(s.getAsk("a".repeat(32))?.amount, 7n);
+      assert.equal(s.getSession("h1")?.address, "C1");
+      const bytes = Buffer.from([1, 2, 3, 4]);
+      s.insertVoice({ id: "b".repeat(32), uploader: "C1", recipient: "C2", durationMs: 1500, size: 4, createdAt: 50 }, bytes);
+      assert.deepEqual(s.getVoiceMeta("b".repeat(32)), { id: "b".repeat(32), uploader: "C1", recipient: "C2", durationMs: 1500, size: 4, createdAt: 50 });
+      assert.deepEqual(s.getVoiceBytes("b".repeat(32)), bytes);
+      assert.equal(s.getVoiceMeta("c".repeat(32)), undefined);
+      assert.equal(s.countVoiceSince("C1", 50), 1);
+      assert.equal(s.countVoiceSince("C1", 51), 0);
+      s.close();
+      const after = new Database(path);
+      assert.equal(after.pragma("user_version", { simple: true }), 8);
       after.close();
       open(path).close();
     });

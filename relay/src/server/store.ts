@@ -98,7 +98,7 @@ export interface SponsoredRecord {
 /** Rejected submits one prepared transfer survives (D-028). */
 export const MAX_STRIKES = 3;
 
-const SCHEMA_VERSION = 7;
+const SCHEMA_VERSION = 8;
 
 // legacy-names:begin (older relays' databases; these statements keep the retired names on purpose)
 /** The prepared-transfers table. A function of the name so the v1 -> v2 migration can build the new table beside the old one. */
@@ -270,6 +270,18 @@ UPDATE sponsored_txs SET kind = 'accept' WHERE kind = 'claim';
  * v5 -> v6 (D-064): tags, the nonces of signed requests, and testnet faucet grants. Only new tables, so every old row is
  * untouched. A tag is stored lower case; one address has at most one tag; a tag given up is locked for 30 days.
  */
+const MIGRATE_V7_TO_V8 = `
+CREATE TABLE IF NOT EXISTS voice_notes (
+  id           TEXT PRIMARY KEY,
+  uploader     TEXT NOT NULL,
+  recipient    TEXT NOT NULL,
+  duration_ms  INTEGER NOT NULL,
+  bytes        BLOB NOT NULL,
+  created_at   INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS voice_notes_uploader ON voice_notes (uploader, created_at);
+`;
+
 const MIGRATE_V6_TO_V7 = `
 CREATE TABLE IF NOT EXISTS sessions (
   token_hash  TEXT PRIMARY KEY,
@@ -363,6 +375,16 @@ export interface AskRecord {
   paidTxHash: string | null;
 }
 
+/** A voice note without its bytes. */
+export interface VoiceMeta {
+  id: string;
+  uploader: string;
+  recipient: string;
+  durationMs: number;
+  size: number;
+  createdAt: number;
+}
+
 interface AskRow {
   id: string; idempotency_key: string; asker: string; payer: string; amount: string; reason: string; state: string;
   created_at: number; updated_at: number; paid_prepared_id: string | null; paid_tx_hash: string | null;
@@ -408,6 +430,7 @@ export class Store {
       if (from < 5) this.db.exec(MIGRATE_V4_TO_V5);
       if (from < 6) this.db.exec(MIGRATE_V5_TO_V6);
       if (from < 7) this.db.exec(MIGRATE_V6_TO_V7);
+      if (from < 8) this.db.exec(MIGRATE_V7_TO_V8);
       this.db.pragma(`user_version = ${SCHEMA_VERSION}`);
     })();
   }
@@ -723,6 +746,28 @@ export class Store {
 
   countLiveSessions(address: string, now: number): number {
     return (this.db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE address = ? AND revoked_at IS NULL AND expires_at > ?").get(address, now) as { n: number }).n;
+  }
+
+  // voice notes -----------------------------------------------------------------------
+
+  insertVoice(v: VoiceMeta, bytes: Buffer): void {
+    this.db.prepare("INSERT INTO voice_notes (id, uploader, recipient, duration_ms, bytes, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(v.id, v.uploader, v.recipient, v.durationMs, bytes, v.createdAt);
+  }
+
+  getVoiceMeta(id: string): VoiceMeta | undefined {
+    const r = this.db.prepare("SELECT id, uploader, recipient, duration_ms, length(bytes) AS size, created_at FROM voice_notes WHERE id = ?").get(id) as
+      | { id: string; uploader: string; recipient: string; duration_ms: number; size: number; created_at: number }
+      | undefined;
+    return r && { id: r.id, uploader: r.uploader, recipient: r.recipient, durationMs: r.duration_ms, size: r.size, createdAt: r.created_at };
+  }
+
+  getVoiceBytes(id: string): Buffer | undefined {
+    return (this.db.prepare("SELECT bytes FROM voice_notes WHERE id = ?").get(id) as { bytes: Buffer } | undefined)?.bytes;
+  }
+
+  countVoiceSince(uploader: string, since: number): number {
+    return (this.db.prepare("SELECT COUNT(*) AS n FROM voice_notes WHERE uploader = ? AND created_at >= ?").get(uploader, since) as { n: number }).n;
   }
 
   // asks ----------------------------------------------------------------------------

@@ -122,11 +122,11 @@ public struct RelayClient: Sendable {
     }
 
     /// `POST /v1/hiys/prepare`: the relay simulates the transfer and returns the entry to sign.
-    public func prepareHiy(intent: TransferIntent, reason: String? = nil, askID: String? = nil, idempotencyKey: String) async throws -> PreparedHiy {
+    public func prepareHiy(intent: TransferIntent, reason: String? = nil, askID: String? = nil, voiceID: String? = nil, idempotencyKey: String) async throws -> PreparedHiy {
         try Self.validate(idempotencyKey: idempotencyKey)
         let note = reason.flatMap { $0.isEmpty ? nil : $0 }
         let body = PrepareRequest(
-            from: intent.from.string, to: intent.to.string, amount: intent.amount.baseUnitsString, idempotencyKey: idempotencyKey, reason: note, askId: askID)
+            from: intent.from.string, to: intent.to.string, amount: intent.amount.baseUnitsString, idempotencyKey: idempotencyKey, reason: note, askId: askID, voiceId: voiceID)
         return try preparedHiy(from: try await post("/v1/hiys/prepare", body))
     }
 
@@ -236,6 +236,16 @@ public struct RelayClient: Sendable {
     }
 
     func send<Response: Decodable>(_ request: URLRequest) async throws -> Response {
+        let data = try await sendRaw(request)
+        do {
+            return try JSONDecoder().decode(Response.self, from: data)
+        } catch {
+            throw RelayError.invalidResponse(String(describing: error))
+        }
+    }
+
+    /// The body of a successful answer, undecoded. Errors are mapped exactly as for `send`.
+    func sendRaw(_ request: URLRequest) async throws -> Data {
         let data: Data
         let http: HTTPURLResponse
         do {
@@ -252,11 +262,7 @@ public struct RelayClient: Sendable {
             }
             throw RelayError.unexpectedStatus(http.statusCode)
         }
-        do {
-            return try JSONDecoder().decode(Response.self, from: data)
-        } catch {
-            throw RelayError.invalidResponse(String(describing: error))
-        }
+        return data
     }
 }
 
@@ -277,6 +283,8 @@ private struct PrepareRequest: Encodable {
     let reason: String?
     /// The ask this hiy pays (D-077). The relay checks the payer, the asker and the amount.
     let askId: String?
+    /// A voice note uploaded for this recipient (D-079). The relay checks the sender and the recipient.
+    let voiceId: String?
 }
 
 struct SubmitRequest: Encodable {

@@ -159,22 +159,84 @@ struct ThreadItemView: View {
     }
 }
 
+/// The waveform and the play button of a voice note. With a `playback` it is a real note (play, stop, progress); without one it is the
+/// plain sample bubble.
 struct VoiceNoteBubble: View {
     let seconds: Int
+    var peaks: [Float]?
+    var playback: VoicePlayback?
+    var onToggle: (() -> Void)?
+
+    /// What the bars show before this Mac has the sound.
+    static let placeholder: [Float] = [0.35, 0.7, 0.5, 0.9, 0.55, 0.8, 0.4, 0.7, 0.5]
+
     var body: some View {
         HStack(spacing: 12) {
-            Circle().fill(Theme.Action.primaryButtonBackground).frame(width: 34, height: 34)
-                .overlay(IconView(.play, size: 14).foregroundStyle(Theme.Action.primaryButtonText))
-            HStack(spacing: 3) {
-                ForEach([6, 12, 8, 14, 9, 12, 7, 11, 8], id: \.self) { h in
-                    Capsule().fill(Theme.Text.secondary).frame(width: 2, height: CGFloat(h))
-                }
+            Button { onToggle?() } label: {
+                Circle().fill(Theme.Action.primaryButtonBackground).frame(width: 34, height: 34)
+                    .overlay(playGlyph)
             }
-            Text("0:\(seconds < 10 ? "0" : "")\(seconds)").font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
+            .buttonStyle(.plain).disabled(onToggle == nil)
+            .accessibilityLabel(Copy.text(isPlaying ? "voice.note.stop" : "voice.note.play"))
+            waveform
+            Text(timeText).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
         .background(Theme.Surface.bubbleTheirs, in: Capsule())
-        .accessibilityLabel(Copy.text("home.thread.voice.label", ["count": "\(seconds)"]))
+        .accessibilityElement(children: .contain)
+    }
+
+    private var isPlaying: Bool { if case .playing = playback { true } else { false } }
+
+    /// Play, or a small square while it plays or loads (the design has no stop icon).
+    @ViewBuilder
+    private var playGlyph: some View {
+        if case .loading = playback {
+            ProgressView().controlSize(.small)
+        } else if isPlaying {
+            RoundedRectangle(cornerRadius: 2).fill(Theme.Action.primaryButtonText).frame(width: 11, height: 11)
+        } else {
+            IconView(.play, size: 14).foregroundStyle(Theme.Action.primaryButtonText)
+        }
+    }
+    private var timeText: String { VoiceTime.text(milliseconds: seconds * 1000) }
+
+    @ViewBuilder
+    private var waveform: some View {
+        let bars = (peaks?.isEmpty == false ? peaks : nil) ?? Self.placeholder
+        if case .playing(let since) = playback {
+            TimelineView(.animation(minimumInterval: 1.0 / 20)) { context in
+                barsView(bars, progress: min(1, max(0, context.date.timeIntervalSince(since) / Double(max(1, seconds)))))
+            }
+        } else {
+            barsView(bars, progress: nil)
+        }
+    }
+
+    private func barsView(_ bars: [Float], progress: Double?) -> some View {
+        HStack(spacing: 3) {
+            ForEach(Array(bars.enumerated()), id: \.offset) { index, peak in
+                let played = progress.map { Double(index) / Double(bars.count) < $0 } ?? false
+                Capsule().fill(played ? Theme.Text.primary : Theme.Text.secondary).frame(width: 2, height: 4 + CGFloat(peak) * 14)
+            }
+        }
+        .frame(height: 20)
+    }
+}
+
+/// A voice note on a hiy card: the bubble wired to the model's playback.
+struct VoiceNoteCard: View {
+    let note: VoiceNote
+    let model: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            VoiceNoteBubble(seconds: note.seconds, peaks: model.voicePeaks(for: note.id), playback: model.voicePlayback[note.id]) { model.toggleVoice(note) }
+                .accessibilityLabel(Copy.text("voice.card.label", ["duration": VoiceTime.text(milliseconds: note.durationMs)]))
+            if case .failed(let message) = model.voicePlayback[note.id] {
+                Text(message).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Action.destructiveText)
+            }
+        }
     }
 }
 
@@ -193,6 +255,7 @@ struct HiyCardView: View {
             if !card.reason.isEmpty {
                 Text(card.reason).font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.primary)
             }
+            if let voice = card.voice { VoiceNoteCard(note: voice, model: model).padding(.top, 6) }
             HStack(alignment: .center, spacing: 8) {
                 footer
                 Spacer(minLength: 8)

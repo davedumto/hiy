@@ -7,6 +7,8 @@
 	<true/>
 	<key>CFBundleDisplayName</key>
 	<string>Hiy</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Hiy listens only while you hold the button to record a voice note.</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.finance</string>
 	<!-- The test relay runs on this Mac over plain HTTP. Local networking only; nothing else is exempt from ATS. -->

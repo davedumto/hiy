@@ -20,6 +20,7 @@ import type { Policy } from "./policy.js";
 import { FaucetService } from "./faucet.js";
 import { RateLimiter, enforceLimit } from "./rateLimit.js";
 import { AskService, SessionService } from "./asks.js";
+import { MAX_VOICE_BYTES, VoiceService } from "./voice.js";
 import { TagService } from "./tags.js";
 import * as schemas from "./schemas.js";
 import type { Store } from "./store.js";
@@ -88,6 +89,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const faucet = new FaucetService({ store, chain, mutex, now, config: config.faucet });
   const sessions = new SessionService({ store, chain, now });
   const asks = new AskService({ store, chain, now, limitAccount });
+  const voice = new VoiceService({ store, now, limitAccount });
 
   // Claims (D-041): present only when an escrow is deployed.
   const escrow = deps.escrow;
@@ -198,6 +200,20 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     const me = sessions.authenticate(request.headers.authorization);
     return schemas.askView.parse(asks.decline(me, parseWith(schemas.askParams, request.params).askId));
   });
+  // Voice notes (D-079): an m4a of at most 1 MB, fetched only by the two wallets.
+  app.addContentTypeParser("audio/mp4", { parseAs: "buffer", bodyLimit: MAX_VOICE_BYTES + 1 }, (_request, body, done) => done(null, body));
+  app.post("/v1/voice", { bodyLimit: MAX_VOICE_BYTES + 1 }, async (request) => {
+    const me = sessions.authenticate(request.headers.authorization);
+    const { to } = parseWith(schemas.voiceUploadQuery, request.query);
+    const meta = voice.upload(me, to, request.body);
+    return schemas.voiceView.parse({ id: meta.id, durationMs: meta.durationMs, size: meta.size });
+  });
+  app.get("/v1/voice/:voiceId", async (request, reply) => {
+    const me = sessions.authenticate(request.headers.authorization);
+    const { voiceId } = parseWith(schemas.voiceParams, request.params);
+    const found = voice.fetch(me, voiceId);
+    return reply.header("content-type", "audio/mp4").header("cache-control", "private, no-store").send(found.bytes);
+  });
   app.post("/v1/faucet", async (request) => {
     const { account } = parseWith(schemas.faucetRequest, request.body);
     return schemas.faucetResponse.parse(await faucet.grant(account, request.ip));
@@ -215,7 +231,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     }
     // Framework-level client errors: malformed JSON, wrong content type, body too large.
     if (typeof error.statusCode === "number" && error.statusCode >= 400 && error.statusCode < 500) {
-      const apiError = new ApiError("invalid_request", error.message);
+      const apiError = new ApiError(error.statusCode === 413 && request.url.startsWith("/v1/voice") ? "too_large" : "invalid_request", error.message);
       return reply.code(apiError.status).send(apiError.toBody());
     }
     request.log.error({ err: error }, "unhandled error");

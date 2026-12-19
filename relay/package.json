@@ -17,6 +17,7 @@
     "e2e:escrow": "tsx scripts/e2e-escrow.ts",
     "e2e:tags": "tsx scripts/e2e-tags.ts",
     "e2e:asks": "tsx scripts/e2e-asks.ts",
+    "e2e:voice": "tsx scripts/e2e-voice.ts",
     "e2e": "tsx scripts/e2e-smart-account.ts",
     "vectors:address": "tsx scripts/address-vectors.ts",
     "fund:wallet": "tsx scripts/fund-wallet.ts"

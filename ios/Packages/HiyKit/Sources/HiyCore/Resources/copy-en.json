@@ -277,5 +277,16 @@
   "error.ask.cancelled": "Touch ID was cancelled.",
   "error.ask.closed": "This ask is already closed.",
   "error.ask.tooMany": "Too many open asks. Cancel some first.",
-  "ask.sheet.title": "Ask {name}"
+  "ask.sheet.title": "Ask {name}",
+  "voice.record.status": "Recording… let go to stop",
+  "voice.chip.label": "Voice note · {duration}",
+  "voice.chip.remove": "Remove voice note",
+  "voice.mic.denied": "Hiy can't use the microphone. Turn it on in System Settings.",
+  "voice.record.short": "Hold a little longer to record.",
+  "voice.error.record": "Couldn't record. Try again.",
+  "voice.error.send": "Couldn't send the voice note. Try again.",
+  "voice.error.play": "Couldn't play that voice note.",
+  "voice.note.play": "Play voice note",
+  "voice.note.stop": "Stop voice note",
+  "voice.card.label": "Voice note, {duration}"
 }

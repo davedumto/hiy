@@ -2,6 +2,7 @@
 
 export type ErrorCode =
   | "invalid_request"
+  | "too_large"
   | "attestation_required"
   | "session_required"
   | "policy_denied"
@@ -19,6 +20,7 @@ export type ErrorCode =
 
 export const HTTP_STATUS: Record<ErrorCode, number> = {
   invalid_request: 400,
+  too_large: 413,
   attestation_required: 401,
   session_required: 401,
   policy_denied: 403,

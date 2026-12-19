@@ -19,6 +19,11 @@ public struct MacServices: Sendable {
     /// The wallet's escrowed hiys: listing from the relay, accepting and declining with the passkey.
     public var makeHiys: @Sendable (WalletDescriptor) -> any HiysRepository
     public var hiyNotes: any HiyNotesStore
+    /// Voice notes, under the same session as asks (D-079).
+    public var makeVoice: @Sendable (WalletDescriptor) -> any VoiceRepository
+    /// The microphone and the speaker. Replaceable so tests need neither.
+    public var makeVoiceRecorder: @MainActor @Sendable () -> any VoiceRecorder
+    public var makeVoicePlayer: @MainActor @Sendable () -> any VoicePlayer
     /// Asks, under a session the wallet's passkey opens (D-077, D-078).
     public var makeAsks: @Sendable (WalletDescriptor) -> any AsksRepository
     /// Tags and test money (D-064).
@@ -46,6 +51,9 @@ public struct MacServices: Sendable {
         makeHiys: @escaping @Sendable (WalletDescriptor) -> any HiysRepository = { _ in NoHiys() },
         hiyNotes: any HiyNotesStore = MemoryHiyNotes(),
         makeAsks: @escaping @Sendable (WalletDescriptor) -> any AsksRepository = { _ in NoAsks() },
+        makeVoice: @escaping @Sendable (WalletDescriptor) -> any VoiceRepository = { _ in NoVoice() },
+        makeVoiceRecorder: @escaping @MainActor @Sendable () -> any VoiceRecorder = { AVVoiceRecorder() },
+        makeVoicePlayer: @escaping @MainActor @Sendable () -> any VoicePlayer = { AVVoicePlayer() },
         makeDirectory: @escaping @Sendable (WalletDescriptor) -> any DirectoryService = { _ in NoDirectory() },
         preferences: any PreferencesStore = MemoryPreferences(),
         faces: any FacesStore = MemoryFaces(),
@@ -63,6 +71,9 @@ public struct MacServices: Sendable {
         self.makeHiys = makeHiys
         self.hiyNotes = hiyNotes
         self.makeAsks = makeAsks
+        self.makeVoice = makeVoice
+        self.makeVoiceRecorder = makeVoiceRecorder
+        self.makeVoicePlayer = makeVoicePlayer
         self.makeDirectory = makeDirectory
         self.preferences = preferences
         self.faces = faces
@@ -159,6 +170,13 @@ public final class AppModel {
     private var repository: (any HiysRepository)?
     var directoryService: (any DirectoryService)?
     var asksService: (any AsksRepository)?
+    var voiceService: (any VoiceRepository)?
+    var voicePlayer: (any VoicePlayer)?
+    var voicePlayTask: Task<Void, Never>?
+    /// Voice notes this Mac has the sound of (recorded here, or played and kept for this run), by id.
+    var voiceSounds: [String: VoiceSound] = [:]
+    /// What each voice note is doing: loading, playing, or why it could not play. Absent: idle.
+    public internal(set) var voicePlayback: [String: VoicePlayback] = [:]
     var asksTask: Task<Void, Never>?
     var askActionTasks: [String: Task<Void, Never>] = [:]
     /// The asks as last read from the relay, newest first.
@@ -331,9 +349,9 @@ public final class AppModel {
         let conversationID = conversationID(for: person)
         let flow = SendFlow(
             recipient: person, from: from, service: LazySendService(services: services, descriptor: descriptor), knownBalance: displayedBalance,
-            mode: mode, payingAsk: ask, asks: asksRepository(), onAsked: { [weak self] in self?.askWasMade($0) }) {
-            [weak self] status in self?.hiyProgressed(person: person, conversationID: conversationID, status: status)
-        }
+            mode: mode, payingAsk: ask, asks: asksRepository(), onAsked: { [weak self] in self?.askWasMade($0) },
+            recorder: voiceRecorder(), voices: voiceRepository(), onVoiceUploaded: { [weak self] note, clip in self?.voiceUploaded(note, clip: clip) },
+            onProgress: { [weak self] status in self?.hiyProgressed(person: person, conversationID: conversationID, status: status) })
         send = flow
         pendingConversationID = conversationID
         if path.last != .send { path.append(.send) }
@@ -374,6 +392,7 @@ public final class AppModel {
 
     /// Leaves the send screens ("Done" or closing a failed hiy).
     public func finishSend() {
+        send?.removeVoice()
         let conversationID = pendingConversationID
         path.removeAll()
         if threads[conversationID] != nil, SampleData.conversations.contains(where: { $0.id == conversationID }) {
@@ -548,7 +567,7 @@ public final class AppModel {
                 let card = HiyCard(
                     id: hiy.id, direction: hiy.direction == .sent ? .sent : .received, counterpart: person.name, amount: hiy.amount,
                     reason: hiy.reason, status: hiy.cardStatus, isSample: false, claimID: nil, heldForNonUser: false,
-                    createdAt: hiy.createdAt, counterpartAddress: hiy.counterpart, txHash: hiy.txHash)
+                    createdAt: hiy.createdAt, counterpartAddress: hiy.counterpart, txHash: hiy.txHash, voice: hiy.voice)
                 items.append(.day(id: "day-\(hiy.id)", label: DayLabel.text(for: hiy.createdAt, now: now)))
                 items.append(.hiy(card))
                 threads[conversationID] = items

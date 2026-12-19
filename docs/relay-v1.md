@@ -122,6 +122,15 @@ ask       { "id": "<32 hex>", "asker", "payer", "amount", "reason", "state": "op
 - Someone who is neither side of an ask gets `404`, the same as for an ask that does not exist. Cancelling twice is `200`; closing a closed ask the other way is `409`.
 - Tests: `relay/src/server/asks.http.test.ts`. Live: `npm run e2e:asks`.
 
+## Voice notes (D-079)
+
+A voice note is a short m4a that rides along with a hiy. The relay stores it; only the two people in the hiy can fetch it. It is **not end-to-end encrypted**: the relay can hear it (testnet only for now).
+
+- `POST /v1/voice?to=<recipient address>`: Bearer session token, `content-type: audio/mp4`, the raw m4a as the body. Answers `{ "id": "<32 hex>", "durationMs": n, "bytes": n }`. The id is 128 random bits.
+- `GET /v1/voice/:voiceId`: Bearer session token. Only the uploader and the recipient get the bytes (`audio/mp4`); anyone else gets the same 404 as for a note that does not exist.
+- `POST /v1/hiys/prepare` takes an optional `voiceId`. It must exist (else 404) and must have been uploaded by the payer for this recipient (else 403). The direct-hiy list (`GET /v1/hiys`) then carries `voice: { id, durationMs }` (or `null`).
+- Limits: 1 MB, 60 seconds (read from the file's own header, 500 ms of slack), 100 uploads a day per uploader. Over the size is 413 `too_large`; a file that is not an m4a, or too long, is 400 `invalid_request`; over the daily count is 429 `rate_limited`.
+
 ## Errors
 
 Every non-2xx response has this body:
@@ -137,6 +146,7 @@ Every non-2xx response has this body:
 | 400 | `invalid_request` | the body or path fails validation (`message` names the field) |
 | 401 | `attestation_required` | attestation missing or invalid |
 | 403 | `policy_denied` | a contract or function outside the allowlist, or an account the factory did not deploy |
+| 413 | `too_large` | a voice note over 1 MB |
 | 401 | `session_required` | an ask route without a live session token (missing, malformed, unknown, expired or signed out) |
 | 404 | `not_found` | unknown `preparedId`, or an ask you are not a side of |
 | 409 | `conflict` | an idempotency key reused with a different body; a transfer that was already submitted with a different signed entry; any submit for a `rejected` transfer |

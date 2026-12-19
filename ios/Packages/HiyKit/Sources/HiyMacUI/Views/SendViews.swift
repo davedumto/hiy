@@ -171,6 +171,7 @@ private struct AmountSheet: View {
                 .font(Theme.font(Theme.Size.body)).foregroundStyle(problemText == nil ? Theme.Text.tertiary : Theme.Action.destructiveText)
             Field(placeholder: Copy.text("amount.sheet.reason"), text: $flow.reason) { confirm() }
                 .padding(.horizontal, 16).padding(.top, 8)
+            if flow.canAttachVoice { VoiceButton(flow: flow).padding(.horizontal, 16).padding(.top, 8) }
             if flow.payingAsk == nil { Keypad { flow.entry.press($0) }.padding(.horizontal, 16).padding(.top, 10) }
             if !model.isOnline {
                 Text(Copy.text("error.offline")).font(Theme.font(Theme.Size.small)).foregroundStyle(Theme.Text.tertiary).padding(.top, 8)
@@ -211,6 +212,63 @@ private struct AmountSheet: View {
         case .noAddress, .cannotAsk: return Copy.text("hiy.send.amount.cannotReceive")
         default: return nil
         }
+    }
+}
+
+/// The voice note on the amount sheet (D-079): hold to record up to a minute, let go to keep it, the cross takes it away.
+private struct VoiceButton: View {
+    @Bindable var flow: SendFlow
+
+    var body: some View {
+        VStack(spacing: 4) {
+            switch flow.recording {
+            case .ready(let clip): ready(clip)
+            case .recording: pill(Copy.text("voice.record.status"), highlighted: true)
+            case .none, .failed: pill(Copy.text("amount.sheet.voice"), highlighted: false).gesture(hold)
+            }
+            if case .failed(let failure) = flow.recording {
+                Text(failure.message).font(Theme.font(Theme.Size.small)).foregroundStyle(failure == .tooShort ? Theme.Text.tertiary : Theme.Action.destructiveText)
+            }
+        }
+    }
+
+    /// Down starts, up stops. No minimum time: the recorder decides when it was too short.
+    private var hold: some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { _ in flow.beginRecording() }
+            .onEnded { _ in flow.endRecording() }
+    }
+
+    private func pill(_ text: String, highlighted: Bool) -> some View {
+        HStack(spacing: 8) {
+            IconView(.voiceNote, size: 16)
+            Text(text).font(Theme.font(Theme.Size.body, Theme.Weight.button))
+        }
+        .foregroundStyle(highlighted ? Theme.Action.primaryButtonText : Theme.Text.secondary)
+        .frame(maxWidth: .infinity).frame(height: 38)
+        .background(highlighted ? Theme.Action.primaryButtonBackground : Theme.Surface.fill3, in: Capsule())
+        .contentShape(Capsule())
+        .accessibilityLabel(text)
+    }
+
+    private func ready(_ clip: VoiceClip) -> some View {
+        HStack(spacing: 10) {
+            IconView(.voiceNote, size: 16).foregroundStyle(Theme.Text.secondary)
+            Text(Copy.text("voice.chip.label", ["duration": VoiceTime.text(milliseconds: clip.durationMs)]))
+                .font(Theme.font(Theme.Size.body, Theme.Weight.button)).foregroundStyle(Theme.Text.primary)
+            Spacer(minLength: 4)
+            HStack(spacing: 2) {
+                ForEach(Array(clip.peaks.prefix(24).enumerated()), id: \.offset) { _, peak in
+                    Capsule().fill(Theme.Text.secondary).frame(width: 2, height: 4 + CGFloat(peak) * 12)
+                }
+            }
+            Button { flow.removeVoice() } label: {
+                Text("×").font(Theme.font(20)).foregroundStyle(Theme.Text.secondary).frame(width: 28, height: 28)
+            }
+            .buttonStyle(.plain).accessibilityLabel(Copy.text("voice.chip.remove"))
+        }
+        .padding(.horizontal, 14).frame(height: 38)
+        .background(Theme.Surface.fill3, in: Capsule())
     }
 }
 

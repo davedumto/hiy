@@ -10,6 +10,8 @@
 		1A0000000000000000000010 /* HiyCore in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0000000000000000000013 /* HiyCore */; };
 		1A0000000000000000000011 /* HiyPasskey in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0000000000000000000014 /* HiyPasskey */; };
 		1A0000000000000000000012 /* HiyStellar in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0000000000000000000015 /* HiyStellar */; };
+		1A0000000000000000000017 /* HiyOnboarding in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0000000000000000000018 /* HiyOnboarding */; };
+		1A0000000000000000000019 /* HiyOnboardingUI in Frameworks */ = {isa = PBXBuildFile; productRef = 1A000000000000000000001A /* HiyOnboardingUI */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -32,6 +34,8 @@
 				1A0000000000000000000010 /* HiyCore in Frameworks */,
 				1A0000000000000000000011 /* HiyPasskey in Frameworks */,
 				1A0000000000000000000012 /* HiyStellar in Frameworks */,
+				1A0000000000000000000017 /* HiyOnboarding in Frameworks */,
+				1A0000000000000000000019 /* HiyOnboardingUI in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -77,6 +81,8 @@
 				1A0000000000000000000013 /* HiyCore */,
 				1A0000000000000000000014 /* HiyPasskey */,
 				1A0000000000000000000015 /* HiyStellar */,
+				1A0000000000000000000018 /* HiyOnboarding */,
+				1A000000000000000000001A /* HiyOnboardingUI */,
 			);
 			productName = HiyApp;
 			productReference = 1A0000000000000000000005 /* HiyApp.app */;
@@ -268,6 +274,14 @@
 		1A0000000000000000000015 /* HiyStellar */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = HiyStellar;
+		};
+		1A0000000000000000000018 /* HiyOnboarding */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = HiyOnboarding;
+		};
+		1A000000000000000000001A /* HiyOnboardingUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = HiyOnboardingUI;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

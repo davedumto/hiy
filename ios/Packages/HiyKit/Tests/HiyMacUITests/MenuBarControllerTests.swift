@@ -41,6 +41,9 @@ final class MenuBarControllerTests: XCTestCase {
         XCTAssertFalse(panel.isOpaque, "the panel is see-through so the glass shows what is behind")
         XCTAssertEqual(panel.backgroundColor, .clear)
         XCTAssertTrue(Glass.isGlass(panel.contentView), "the panel's content sits on glass")
+        if #available(macOS 26.0, *), let glass = panel.contentView as? NSGlassEffectView {
+            XCTAssertNotNil(glass.tintColor, "the glass carries the tint, so it reaches the edge band")
+        }
         XCTAssertTrue(panel.canBecomeKey, "a text field in it needs the keyboard")
     }
 

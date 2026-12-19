@@ -34,7 +34,7 @@ public final class MenuBarController: NSObject, NSWindowDelegate {
         let size = NSSize(width: PopoverMetrics.width, height: model.popoverHeight)
         host.frame = NSRect(origin: .zero, size: size)
         host.autoresizingMask = [.width, .height]
-        let glass = Glass.container(wrapping: host, cornerRadius: Theme.Radius.popover)
+        let glass = Glass.container(wrapping: host, cornerRadius: Theme.Radius.popover, tint: NSColor(Theme.Surface.glassTint))
         glass.frame = NSRect(origin: .zero, size: size)
         panel.contentView = glass
         panel.setContentSize(size)

@@ -5,12 +5,14 @@ import AppKit
 /// blurred window material before that. Both let what is behind the window show through; the SwiftUI content sits
 /// on top with only a faint tint, so the panel reads as glass and not as a painted surface.
 enum Glass {
-    /// Puts `content` inside a glass view whose corners are rounded by `cornerRadius`.
+    /// Puts `content` inside a glass view whose corners are rounded by `cornerRadius`. `tint` darkens the glass itself, edge
+    /// band included. A tint drawn by the SwiftUI content stops short of that band and shows as a darker square inside it.
     @MainActor
-    static func container(wrapping content: NSView, cornerRadius: CGFloat) -> NSView {
+    static func container(wrapping content: NSView, cornerRadius: CGFloat, tint: NSColor? = nil) -> NSView {
         if #available(macOS 26.0, *) {
             let glass = NSGlassEffectView()
             glass.style = .regular
+            glass.tintColor = tint
             glass.cornerRadius = cornerRadius
             glass.contentView = content
             return glass

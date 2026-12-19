@@ -4,8 +4,12 @@ import SwiftUI
 // Shared pieces of the Mac screens. Every colour, radius and size comes from `Theme`.
 
 /// The panel's background: a faint tint over the glass, so what is behind the panel shows through (D-037).
+/// The popover's tint. Where the system has Liquid Glass the glass view carries the tint (see `Glass.container`), so it
+/// reaches the panel's edge band; the older blurred material has no tint of its own and takes it here.
 struct PopoverBackground: View {
-    var body: some View { Theme.Surface.glassTint.ignoresSafeArea() }
+    var body: some View {
+        if #available(macOS 26.0, *) { Color.clear } else { Theme.Surface.glassTint.ignoresSafeArea() }
+    }
 }
 
 struct PrimaryButton: View {

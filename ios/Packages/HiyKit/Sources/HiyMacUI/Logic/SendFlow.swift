@@ -1,0 +1,139 @@
+import Foundation
+import HiyCore
+import HiyStellar
+import Observation
+
+/// One payment from "who" to "done": the state behind the amount, reason, review and result screens.
+/// It owns no network code; `SendService` does the sending, and the flow only decides what the screens show.
+@MainActor @Observable
+public final class SendFlow {
+    public enum Step: Equatable, Sendable {
+        case amount
+        case reason
+        case review
+        case sending
+        case sent(SendReceipt)
+        case failed(SendFailure)
+    }
+
+    public enum Problem: Equatable, Sendable {
+        case noAmount
+        case reasonRequired
+        case notEnoughMoney
+        case noAddress
+        case sendingToYourself
+    }
+
+    public let recipient: Person
+    public private(set) var step: Step = .amount
+    public var entry = AmountEntry()
+    public var reason = ""
+    /// Stable for the life of the flow: it names the payment's card in the thread. The idempotency key may change on a retry; this never does.
+    public let paymentID = UUID().uuidString
+    public private(set) var idempotencyKey = RelayClient.newIdempotencyKey()
+    /// What the wallet holds, when known. `nil` (unknown, offline) never blocks a send: the network decides.
+    public var knownBalance: USDCAmount?
+
+    private let from: StellarAddress
+    private let service: any SendService
+    /// Called when the payment's state changes, so the thread's card follows it.
+    private let onProgress: @MainActor (PaymentCard.Status) -> Void
+    private var task: Task<Void, Never>?
+
+    public init(
+        recipient: Person, from: StellarAddress, service: any SendService, knownBalance: USDCAmount?,
+        onProgress: @escaping @MainActor (PaymentCard.Status) -> Void = { _ in }
+    ) {
+        self.recipient = recipient
+        self.from = from
+        self.service = service
+        self.knownBalance = knownBalance
+        self.onProgress = onProgress
+    }
+
+    public var trimmedReason: String { reason.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    // MARK: Validation
+
+    /// The first thing wrong with the payment as typed, or nil when it can be reviewed.
+    public var problemBeforeReview: Problem? {
+        guard let amount = entry.amount else { return .noAmount }
+        if recipient.address == nil { return .noAddress }
+        if recipient.address == from { return .sendingToYourself }
+        if let knownBalance, amount > knownBalance { return .notEnoughMoney }
+        if trimmedReason.isEmpty { return .reasonRequired }
+        return nil
+    }
+
+    // MARK: Navigation
+
+    public func amountNext() {
+        guard entry.amount != nil, step == .amount else { return }
+        step = .reason
+    }
+
+    public func reasonNext() {
+        guard step == .reason, problemBeforeReview == nil else { return }
+        step = .review
+    }
+
+    public func back() {
+        switch step {
+        case .reason: step = .amount
+        case .review: step = .reason
+        case .failed: step = .review
+        default: break
+        }
+    }
+
+    // MARK: Sending
+
+    /// The card the thread shows for this payment.
+    public func card(status: PaymentCard.Status) -> PaymentCard? {
+        guard let amount = entry.amount else { return nil }
+        return PaymentCard(
+            id: "send-\(paymentID)", direction: .sent, counterpart: recipient.name, amount: amount, reason: trimmedReason,
+            status: status, isSample: false)
+    }
+
+    /// Sends the reviewed payment. Does nothing unless the flow is on review (or a failed attempt being retried).
+    public func confirm() {
+        guard step == .review || isFailed, task == nil, problemBeforeReview == nil, let amount = entry.amount, let to = recipient.address else { return }
+        let intent: TransferIntent
+        do { intent = try TransferIntent(from: from, to: to, amount: amount) } catch { return }
+        step = .sending
+        onProgress(.sending)
+        let key = idempotencyKey
+        task = Task { [service] in
+            let outcome: Result<SendReceipt, SendFailure>
+            do throws(SendFailure) {
+                outcome = .success(try await service.send(intent: intent, idempotencyKey: key))
+            } catch {
+                outcome = .failure(error)
+            }
+            switch outcome {
+            case .success(let receipt): self.finish(.sent(receipt), card: .sent)
+            case .failure(let failure): self.finish(.failed(failure), card: .failed(failure.message))
+            }
+        }
+    }
+
+    /// Sending the same payment again. A closed transfer gets a new key; every other failure keeps the key.
+    public func retry() {
+        guard case .failed(let failure) = step else { return }
+        if failure.needsNewIdempotencyKey { idempotencyKey = RelayClient.newIdempotencyKey() }
+        step = .review
+        confirm()
+    }
+
+    private var isFailed: Bool { if case .failed = step { return true } else { return false } }
+
+    private func finish(_ step: Step, card status: PaymentCard.Status) {
+        self.step = step
+        task = nil
+        onProgress(status)
+    }
+
+    /// Waits for the send in progress (tests, and a clean shutdown).
+    public func waitUntilSettled() async { await task?.value }
+}

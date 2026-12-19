@@ -1,0 +1,134 @@
+import SwiftUI
+
+extension Color {
+    init(_ rgba: DesignTokens.RGBA) {
+        self.init(.sRGB, red: rgba.red, green: rgba.green, blue: rgba.blue, opacity: rgba.alpha)
+    }
+}
+
+/// The design tokens as SwiftUI values. A missing or unparseable token is a build defect, caught by
+/// `ThemeTests` (which touches every value here), so the lookups trap with the token's name instead of
+/// falling back to a made-up colour.
+public enum Theme {
+    private static let tokens: DesignTokens = {
+        do { return try DesignTokens.bundled() } catch { fatalError("Hiy design tokens: \(error)") }
+    }()
+
+    private static func resolve<T>(_ read: () throws -> T) -> T {
+        do { return try read() } catch { fatalError("Hiy design token: \(error)") }
+    }
+
+    private static func color(_ read: (DesignTokens) throws -> DesignTokens.RGBA) -> Color {
+        Color(resolve { try read(tokens) })
+    }
+
+    // MARK: Surfaces
+
+    public enum Surface {
+        public static let macWindowDetail = Theme.color { try $0.surface("macWindowDetail") }
+        public static let macWindowSidebar = Theme.color { try $0.surface("macWindowSidebar") }
+        public static let frameRim = Theme.color { try $0.surface("frameRim") }
+        public static let fill1 = Theme.color { try $0.surface("fill1") }
+        public static let fill2 = Theme.color { try $0.surface("fill2") }
+        public static let fill3 = Theme.color { try $0.surface("fill3") }
+        public static let bubbleMine = Theme.color { try $0.surface("bubbleMine") }
+        public static let bubbleTheirs = Theme.color { try $0.surface("bubbleTheirs") }
+        public static let divider = Theme.color { try $0.surface("divider") }
+
+        /// The popover's vertical gradient.
+        public static var menuBarPopover: LinearGradient {
+            let stops = Theme.resolve { try Theme.tokens.surfaceGradient("menuBarPopover") }
+            return LinearGradient(
+                stops: stops.map { Gradient.Stop(color: Color($0.color), location: $0.location) },
+                startPoint: .top, endPoint: .bottom)
+        }
+    }
+
+    // MARK: Text
+
+    public enum Text {
+        public static let primary = Theme.color { try $0.text("primary") }
+        public static let secondary = Theme.color { try $0.text("secondary") }
+        public static let tertiary = Theme.color { try $0.text("tertiary") }
+        public static let timeLabel = Theme.color { try $0.text("timeLabel") }
+        public static let disabled = Theme.color { try $0.text("disabled") }
+    }
+
+    // MARK: Actions
+
+    public enum Action {
+        public static let primaryButtonBackground = Theme.color { try $0.action("primaryButtonBg") }
+        public static let primaryButtonText = Theme.color { try $0.action("primaryButtonText") }
+        public static let secondaryButtonBackground = Theme.color { try $0.action("secondaryButtonBg") }
+        public static let error = Theme.color { try $0.action("error") }
+        public static let destructiveText = Theme.color { try $0.action("destructiveText") }
+    }
+
+    // MARK: Avatars
+
+    /// The tint of a named avatar in the design (`Me / Kemi`, `Tobi`, ...).
+    public static func avatarTint(_ name: String) -> Color { color { try $0.avatarTint(name) } }
+
+    // MARK: Shape
+
+    public enum Radius {
+        public static let popover = Theme.resolve { try Theme.tokens.radius("popover") }
+        public static let macWindow = Theme.resolve { try Theme.tokens.radius("macWindow") }
+        public static let bubble = Theme.resolve { try Theme.tokens.radius("bubble") }
+        public static let paymentCard = Theme.resolve { try Theme.tokens.radius("paymentCard") }
+        public static let groupedList = Theme.resolve { try Theme.tokens.radius("groupedList") }
+        public static let field = Theme.resolve { try Theme.tokens.radius("field") }
+        public static let button = Theme.resolve { try Theme.tokens.radius("button") }
+        public static let composer = Theme.resolve { try Theme.tokens.radius("composer") }
+        public static let pill = Theme.resolve { try Theme.tokens.radius("pill") }
+    }
+
+    // MARK: Type
+
+    public enum Size {
+        public static let amountLarge = Theme.resolve { try Theme.tokens.size("amountLarge") }
+        public static let onboardingHeadline = Theme.resolve { try Theme.tokens.size("onboardingHeadline") }
+        public static let screenTitle = Theme.resolve { try Theme.tokens.size("screenTitle") }
+        public static let sidebarTitleMac = Theme.resolve { try Theme.tokens.size("sidebarTitleMac") }
+        public static let body = Theme.resolve { try Theme.tokens.size("body") }
+        public static let small = Theme.resolve { try Theme.tokens.size("small") }
+        public static let label = Theme.resolve { try Theme.tokens.size("label") }
+    }
+
+    public enum Weight {
+        public static let headline = fontWeight(Theme.resolve { try Theme.tokens.weight("headline") })
+        public static let button = fontWeight(Theme.resolve { try Theme.tokens.weight("button") })
+        public static let wordmark = fontWeight(Theme.resolve { try Theme.tokens.weight("wordmark") })
+    }
+
+    public static let minimumTapTarget = tokens.minimumTapTarget
+
+    /// CSS weights to SwiftUI's. Only the three the design uses (600, 700, 800) plus the neighbours.
+    static func fontWeight(_ css: Double) -> Font.Weight {
+        switch css {
+        case ..<450: return .regular
+        case ..<550: return .medium
+        case ..<650: return .semibold
+        case ..<750: return .bold
+        case ..<850: return .heavy
+        default: return .black
+        }
+    }
+
+    /// System font (SF Pro) at a token size.
+    public static func font(_ size: Double, _ weight: Font.Weight = .regular) -> Font { .system(size: size, weight: weight) }
+
+    /// Touches every token the module reads, for `ThemeTests`.
+    static func touchEverything() {
+        _ = [Surface.macWindowDetail, Surface.macWindowSidebar, Surface.frameRim, Surface.fill1, Surface.fill2, Surface.fill3,
+             Surface.bubbleMine, Surface.bubbleTheirs, Surface.divider, Text.primary, Text.secondary, Text.tertiary,
+             Text.timeLabel, Text.disabled, Action.primaryButtonBackground, Action.primaryButtonText,
+             Action.secondaryButtonBackground, Action.error, Action.destructiveText]
+        _ = Surface.menuBarPopover
+        _ = [Radius.popover, Radius.macWindow, Radius.bubble, Radius.paymentCard, Radius.groupedList, Radius.field, Radius.button,
+             Radius.composer, Radius.pill]
+        _ = [Size.amountLarge, Size.onboardingHeadline, Size.screenTitle, Size.sidebarTitleMac, Size.body, Size.small, Size.label]
+        _ = [Weight.headline, Weight.button, Weight.wordmark]
+        _ = minimumTapTarget
+    }
+}

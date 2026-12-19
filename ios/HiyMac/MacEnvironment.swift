@@ -1,0 +1,78 @@
+import AppKit
+import AuthenticationServices
+import HiyCore
+import HiyMacUI
+import HiyOnboarding
+import HiyPasskey
+import HiyStellar
+
+/// Wires the Mac app to the real parts (D-034, D-035): a real wallet and balance and a real testnet send through
+/// the relay, with the software passkey from `SoftwarePasskeyVault`.
+///
+/// NOT RUN with Touch ID: the platform passkey needs RP_ID and a paid team's Associated Domains entitlement,
+/// both still blank. The vault is the stand-in, and the Settings screen says so.
+@MainActor
+enum MacEnvironment {
+    /// The relay the send goes through. `HIY_RELAY_URL` (environment) or the `HIYRelayURL` default, else the local one.
+    static func relayURL() -> URL {
+        if let text = ProcessInfo.processInfo.environment["HIY_RELAY_URL"] ?? UserDefaults.standard.string(forKey: "HIYRelayURL"),
+           let url = URL(string: text) { return url }
+        return URL(string: "http://127.0.0.1:8787")!
+    }
+
+    /// Where the wallet descriptor and the software key live: this app's own container.
+    static func dataDirectory() -> URL { URL.applicationSupportDirectory.appendingPathComponent("hiy", isDirectory: true) }
+
+    /// The relying party for real Apple passkeys on the Mac. Blank until the domain is chosen (RP_ID), as on iPhone.
+    /// With it set, onboarding and sending use Touch ID and iCloud Keychain instead of the software key.
+    /// NOT RUN: that also needs a paid team's Associated Domains entitlement. Compiled only.
+    static let rpID: String? = nil
+
+    private static func anchor() -> ASPresentationAnchor { NSApp.keyWindow ?? NSApp.windows.first ?? ASPresentationAnchor() }
+
+    static func makeModel() throws -> AppModel {
+        let network = try NetworkConfig.bundledTestnet()
+        let relay = RelayClient(baseURL: relayURL(), network: network)
+        let directory = dataDirectory()
+        let vault = SoftwarePasskeyVault(directory: directory)
+        let deriver = LocalAddressDeriver(network: network, relay: relay)
+        let log: OnboardingLog = { NSLog("[onboarding] %@", $0) }
+        let configuration = OnboardingConfiguration(networkName: network.name)
+        let machine: OnboardingMachine
+        if let rpID {
+            machine = OnboardingMachine(
+                probe: PlatformCredentialProbe(rpID: rpID, presentationAnchor: anchor),
+                registrar: PlatformPasskeyRegistrar(rpID: rpID, presentationAnchor: anchor), store: KeychainDescriptorStore(),
+                deriver: deriver, profile: UserDefaultsProfileStore(), configuration: configuration, log: log)
+        } else {
+            machine = OnboardingMachine(
+                probe: vault, registrar: vault, store: FileDescriptorStore(url: directory.appendingPathComponent("wallet-descriptor.json")),
+                deriver: deriver, profile: UserDefaultsProfileStore(), configuration: configuration, log: log)
+        }
+
+        let rpID = Self.rpID
+        let services = MacServices(
+            balance: USDCBalanceReader(network: network),
+            makeSendService: { descriptor in
+                let passkey: any PasskeySigner
+                if let rpID {
+                    passkey = await PlatformPasskeySigner(rpID: rpID, credentialID: descriptor.credentialID, presentationAnchor: { Self.anchor() })
+                } else {
+                    passkey = try await vault.passkeySigner()
+                }
+                let signer = try WebAuthnSigner(
+                    verifier: network.webauthnVerifier, publicKey65: descriptor.publicKey65, credentialID: descriptor.credentialID)
+                return RelaySendService(
+                    relay: relay, signer: AuthEntrySigner(network: network, signer: signer, passkey: passkey),
+                    account: .init(credentialID: descriptor.credentialID, publicKey65: descriptor.publicKey65))
+            },
+            copyToPasteboard: { text in
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(text, forType: .string)
+            },
+            openSystemSettings: {
+                if let url = URL(string: "x-apple.systempreferences:") { NSWorkspace.shared.open(url) }
+            })
+        return AppModel(machine: machine, services: services)
+    }
+}

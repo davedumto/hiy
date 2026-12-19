@@ -1,0 +1,203 @@
+import SwiftUI
+
+// Shared pieces of the Mac screens. Every colour, radius and size comes from `Theme`.
+
+/// The popover's background: the design's vertical gradient.
+struct PopoverBackground: View {
+    var body: some View { Theme.Surface.menuBarPopover.ignoresSafeArea() }
+}
+
+struct PrimaryButton: View {
+    let title: String
+    var isEnabled = true
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(Theme.font(17, Theme.Weight.button))
+                .foregroundStyle(isEnabled ? Theme.Action.primaryButtonText : Theme.Text.disabled)
+                .frame(maxWidth: .infinity, minHeight: 52)
+                .background(isEnabled ? Theme.Action.primaryButtonBackground : Theme.Surface.fill3, in: RoundedRectangle(cornerRadius: Theme.Radius.button))
+        }
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
+        .frame(minHeight: Theme.minimumTapTarget)
+    }
+}
+
+struct SecondaryButton: View {
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(Theme.font(17, Theme.Weight.button))
+                .foregroundStyle(Theme.Text.primary)
+                .frame(maxWidth: .infinity, minHeight: 52)
+                .background(Theme.Action.secondaryButtonBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.button))
+        }
+        .buttonStyle(.plain)
+        .frame(minHeight: Theme.minimumTapTarget)
+    }
+}
+
+/// A round avatar (a person) or a rounded square (a group), with the person's initial.
+struct AvatarView: View {
+    let initial: String
+    let tintKey: String
+    var size: CGFloat = 46
+    var isGroup = false
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: isGroup ? size * 0.3 : size / 2)
+        Text(initial)
+            .font(Theme.font(size * 0.38, Theme.Weight.headline))
+            .foregroundStyle(Theme.Text.primary)
+            .frame(width: size, height: size)
+            .background(Theme.avatarTint(tintKey), in: shape)
+            .accessibilityHidden(true)
+    }
+}
+
+/// A back / cancel bar with a centred title.
+struct NavBar: View {
+    let title: String
+    var leading = "Back"
+    var showsChevron = true
+    let onLeading: () -> Void
+
+    var body: some View {
+        ZStack {
+            Text(title).font(Theme.font(Theme.Size.body + 2, Theme.Weight.headline)).foregroundStyle(Theme.Text.primary)
+            HStack {
+                Button(action: onLeading) {
+                    HStack(spacing: 4) {
+                        if showsChevron { Text("‹").font(Theme.font(22)) }
+                        Text(leading).font(Theme.font(Theme.Size.body + 2))
+                    }
+                    .foregroundStyle(Theme.Text.primary)
+                    .frame(minHeight: Theme.minimumTapTarget)
+                }
+                .buttonStyle(.plain)
+                Spacer()
+            }
+        }
+        .padding(.horizontal, 16)
+        .frame(height: 56)
+    }
+}
+
+/// A rounded container for rows, as in the grouped lists of the frames.
+struct GroupedList<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(spacing: 0) { content }
+            .background(Theme.Surface.fill2, in: RoundedRectangle(cornerRadius: Theme.Radius.groupedList))
+    }
+}
+
+struct RowDivider: View {
+    var body: some View { Theme.Surface.divider.frame(height: 1).padding(.horizontal, 16) }
+}
+
+struct Pill<Content: View>: View {
+    @ViewBuilder var content: Content
+    var body: some View {
+        content
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .background(Theme.Surface.fill3, in: Capsule())
+    }
+}
+
+/// "Sample data" label: shown wherever a screen is made of local sample data (D-034).
+struct SampleDataNote: View {
+    var text = SampleData.label
+
+    var body: some View {
+        Text(text)
+            .font(Theme.font(Theme.Size.label))
+            .foregroundStyle(Theme.Text.timeLabel)
+            .padding(.horizontal, 10).padding(.vertical, 4)
+            .background(Theme.Surface.fill1, in: Capsule())
+            .accessibilityLabel("Sample data")
+    }
+}
+
+struct Field: View {
+    let placeholder: String
+    @Binding var text: String
+    var onSubmit: () -> Void = {}
+
+    var body: some View {
+        TextField("", text: $text, prompt: Text(placeholder).foregroundStyle(Theme.Text.disabled))
+            .textFieldStyle(.plain)
+            .font(Theme.font(Theme.Size.body + 2))
+            .foregroundStyle(Theme.Text.primary)
+            .padding(.horizontal, 16)
+            .frame(height: 50)
+            .background(Theme.Surface.fill2, in: RoundedRectangle(cornerRadius: Theme.Radius.field))
+            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.field).stroke(Theme.Surface.frameRim, lineWidth: 1))
+            .onSubmit(onSubmit)
+    }
+}
+
+/// An amount in the large type of the design.
+struct AmountText: View {
+    let text: String
+    var size = Theme.Size.amountLarge
+
+    var body: some View {
+        Text(text)
+            .font(Theme.font(size, Theme.Weight.headline))
+            .foregroundStyle(Theme.Text.primary)
+            .minimumScaleFactor(0.5).lineLimit(1)
+    }
+}
+
+/// The Apple-system-sheet placeholder tile the design uses where the system draws its own UI.
+struct PlaceholderTile: View {
+    let word: String
+    var body: some View {
+        Text(word)
+            .font(Theme.font(Theme.Size.body, Theme.Weight.button))
+            .foregroundStyle(Theme.Text.primary)
+            .frame(width: 76, height: 76)
+            .background(Theme.Surface.fill2, in: RoundedRectangle(cornerRadius: 24))
+            .overlay(RoundedRectangle(cornerRadius: 24).stroke(Theme.Surface.frameRim, lineWidth: 1))
+    }
+}
+
+struct Keypad: View {
+    let onKey: (AmountEntry.Key) -> Void
+    private let rows: [[String]] = [["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"], [".", "0", "⌫"]]
+
+    var body: some View {
+        VStack(spacing: 6) {
+            ForEach(rows, id: \.self) { row in
+                HStack(spacing: 6) {
+                    ForEach(row, id: \.self) { key in
+                        Button { onKey(Self.key(key)) } label: {
+                            Text(key == "⌫" ? "⌫" : key)
+                                .font(Theme.font(24)).foregroundStyle(Theme.Text.primary)
+                                .frame(maxWidth: .infinity, minHeight: 46)
+                                .background(Theme.Surface.fill3, in: RoundedRectangle(cornerRadius: 14))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(key == "⌫" ? "Delete" : key == "." ? "Decimal point" : key)
+                    }
+                }
+            }
+        }
+    }
+
+    static func key(_ text: String) -> AmountEntry.Key {
+        switch text {
+        case ".": return .point
+        case "⌫": return .delete
+        default: return .digit(Int(text) ?? 0)
+        }
+    }
+}

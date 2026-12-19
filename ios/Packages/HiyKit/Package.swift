@@ -6,6 +6,7 @@
 //   HiyStellar    auth digest, WebAuthn signature encoding, InvocationGuard, RelayClient, local address derivation
 //   HiyOnboarding the first-launch state machine and its injected dependencies (no UI)
 //   HiyOnboardingUI the SwiftUI screens, driven only by the machine's state
+//   HiyMacUI      the Mac menu bar app: design tokens, icons, popover and window screens, the send flow
 //
 // Every target is Swift 6 language mode and treats warnings as errors, so "zero warnings in our
 // modules" is enforced by the build, not by review. Run the tests with:  cd ios/Packages/HiyKit && swift test
@@ -25,6 +26,7 @@ let package = Package(
         .library(name: "HiyStellar", targets: ["HiyStellar"]),
         .library(name: "HiyOnboarding", targets: ["HiyOnboarding"]),
         .library(name: "HiyOnboardingUI", targets: ["HiyOnboardingUI"]),
+        .library(name: "HiyMacUI", targets: ["HiyMacUI"]),
     ],
     dependencies: [
         // XDR types (credentials v2, the v2 host preimage, ScVal) and the XDR encoder. Pinned exactly:
@@ -48,6 +50,12 @@ let package = Package(
         ),
         .target(name: "HiyOnboarding", dependencies: ["HiyCore", "HiyPasskey", "HiyStellar"], swiftSettings: strict),
         .target(name: "HiyOnboardingUI", dependencies: ["HiyOnboarding", "HiyCore"], swiftSettings: strict),
+        .target(
+            name: "HiyMacUI",
+            dependencies: ["HiyCore", "HiyPasskey", "HiyStellar", "HiyOnboarding", "HiyOnboardingUI"],
+            resources: [.copy("Resources/colors.json"), .copy("Resources/Icons")],
+            swiftSettings: strict
+        ),
         // Test-only helper that finds the repo's golden vectors and deployments file.
         .target(name: "HiyTestSupport", path: "Tests/HiyTestSupport", swiftSettings: strict),
         .testTarget(name: "HiyCoreTests", dependencies: ["HiyCore", "HiyTestSupport"], swiftSettings: strict),
@@ -58,6 +66,11 @@ let package = Package(
             swiftSettings: strict
         ),
         .testTarget(name: "HiyOnboardingUITests", dependencies: ["HiyOnboardingUI", "HiyOnboarding", "HiyCore"], swiftSettings: strict),
+        .testTarget(
+            name: "HiyMacUITests",
+            dependencies: ["HiyMacUI", "HiyOnboarding", "HiyStellar", "HiyPasskey", "HiyCore", "HiyTestSupport"],
+            swiftSettings: strict
+        ),
         .testTarget(
             name: "HiyStellarTests",
             dependencies: [

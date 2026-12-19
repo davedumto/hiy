@@ -1,0 +1,127 @@
+import AppKit
+import CryptoKit
+import HiyCore
+import HiyOnboarding
+import HiyStellar
+import SwiftUI
+import XCTest
+@testable import HiyMacUI
+
+private struct ZeroBalance: BalanceReading {
+    func balance(of holder: StellarAddress) async throws -> USDCAmount { try USDCAmount(parsing: "112") }
+}
+
+private struct NoSend: SendService {
+    func send(intent: TransferIntent, idempotencyKey: String) async throws(SendFailure) -> SendReceipt {
+        throw SendFailure(reason: .offline, message: "You're offline. Hiy will send when you're back.")
+    }
+}
+
+/// Renders screens offscreen to PNG so they can be compared with the design frames without capturing the user's
+/// screen. Runs only when HIY_SNAPSHOT_DIR is set; it also asserts that each render is not blank.
+@MainActor
+final class SnapshotTests: XCTestCase {
+    private func model(name: String? = "Kemi") async throws -> AppModel {
+        let address = try StellarAddress(kind: .contract, payload: Data(SHA256.hash(data: Data("snap".utf8))))
+        let descriptor = try WalletDescriptor(
+            credentialID: Data([1, 2, 3]), publicKey65: P256.Signing.PrivateKey().publicKey.x963Representation, cAddress: address,
+            network: "testnet", createdAt: Date(timeIntervalSince1970: 1_766_000_000))
+        let machine = OnboardingMachine(
+            probe: FakeCredentialProbe([], then: .found(credentialID: Data([1, 2, 3]))), registrar: FakePasskeyRegistrar([]),
+            store: FakeDescriptorStore(descriptor), deriver: FakeAddressDeriver(derived: address), profile: InMemoryProfileStore(name: name),
+            configuration: OnboardingConfiguration(networkName: "testnet"))
+        await machine.start()
+        let model = AppModel(machine: machine, services: MacServices(
+            balance: ZeroBalance(), makeSendService: { _ in NoSend() }, copyToPasteboard: { _ in }, openSystemSettings: {}))
+        model.refreshBalance()
+        await model.waitForBalance()
+        return model
+    }
+
+    private func render<V: View>(_ view: V, size: CGSize, name: String) throws {
+        let dir = ProcessInfo.processInfo.environment["HIY_SNAPSHOT_DIR"]
+        // A real AppKit hosting view, so scroll views, text fields and menus draw as they do on screen.
+        let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height))
+        host.frame = NSRect(origin: .zero, size: size)
+        let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.appearance = NSAppearance(named: .darkAqua)
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.15))
+        host.layoutSubtreeIfNeeded()
+        let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds), name)
+        host.cacheDisplay(in: host.bounds, to: rep)
+        XCTAssertEqual(rep.pixelsWide % Int(size.width), 0, name)
+        var seen = Set<UInt32>()
+        outer: for y in stride(from: 0, to: rep.pixelsHigh, by: 17) { for x in stride(from: 0, to: rep.pixelsWide, by: 17) {
+            guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+            seen.insert(UInt32(c.redComponent * 255) << 16 | UInt32(c.greenComponent * 255) << 8 | UInt32(c.blueComponent * 255))
+            if seen.count > 3 { break outer }
+        } }
+        XCTAssertGreaterThan(seen.count, 3, "\(name) rendered blank")
+        guard let dir, let png = rep.representation(using: .png, properties: [:]) else { return }
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
+    }
+
+    func testPopoverScreens() async throws {
+        let m = try await model()
+        let size = PopoverRootView.size
+        try render(PopoverRootView(model: m), size: size, name: "popover-home-ready")
+        m.sampleDataOn = true
+        try render(PopoverRootView(model: m), size: size, name: "popover-me-incoming")
+        m.select(SampleData.tobiChannel)
+        try render(PopoverRootView(model: m), size: size, name: "popover-tobi-thread")
+        m.select(SampleData.sundayLunch)
+        try render(PopoverRootView(model: m), size: size, name: "popover-sunday-split")
+        m.select(SampleData.tobiChannel)
+        m.setOnline(false)
+        try render(PopoverRootView(model: m), size: size, name: "popover-offline")
+        m.setOnline(true)
+        m.push(.wallet); try render(PopoverRootView(model: m), size: size, name: "popover-wallet")
+        m.popToRoot(); m.push(.settings); try render(PopoverRootView(model: m), size: size, name: "popover-settings")
+        m.popToRoot(); m.push(.receive); try render(PopoverRootView(model: m), size: size, name: "popover-receive")
+        m.popToRoot(); m.push(.choosePayee); try render(PopoverRootView(model: m), size: size, name: "popover-choose")
+        m.popToRoot()
+        XCTAssertTrue(m.beginPayment(to: SampleData.tobi))
+        let flow = try XCTUnwrap(m.send)
+        try render(PopoverRootView(model: m), size: size, name: "popover-amount")
+        for c in "12" { flow.entry.press(.digit(Int(String(c))!)) }
+        flow.amountNext(); flow.reason = "Taxi from the airport"
+        try render(PopoverRootView(model: m), size: size, name: "popover-reason")
+        flow.reasonNext()
+        try render(PopoverRootView(model: m), size: size, name: "popover-review")
+        flow.confirm(); await flow.waitUntilSettled()
+        try render(PopoverRootView(model: m), size: size, name: "popover-failed")
+    }
+
+    func testExpandedWindow() async throws {
+        let m = try await model()
+        m.sampleDataOn = true
+        m.select(SampleData.tobiChannel)
+        try render(ExpandedRootView(model: m), size: ExpandedRootView.size, name: "window-tobi")
+    }
+
+    func testOnboardingScreens() async throws {
+        let address = try StellarAddress(kind: .contract, payload: Data(repeating: 9, count: 32))
+        for (name, state) in [
+            ("onb-welcome", OnboardingState.offerCreate(problem: nil)),
+            ("onb-welcome-error", .offerCreate(problem: .registrationFailed("x"))),
+            ("onb-keychain", .iCloudKeychainOff), ("onb-passcode", .passcodeRequired),
+            ("onb-syncing", .waitingForICloud(credentialID: Data([1]), stalled: true)), ("onb-name", .askName),
+            ("onb-busy", .registering), ("onb-stop", .fatalAddressMismatch(local: address, other: address, source: .relay)),
+        ] {
+            // Draw the screen for a state without running a machine: the flow view reads the machine, so use the copy model through a stub machine.
+            let stub = OnboardingStub(state: state)
+            try render(stub, size: PopoverRootView.size, name: name)
+        }
+    }
+}
+
+/// Draws one onboarding state's screen directly, for the snapshot only.
+private struct OnboardingStub: View {
+    let state: OnboardingState
+    var body: some View {
+        ZStack { PopoverBackground(); OnboardingScreenContent(screen: MacOnboardingScreen.screen(for: state), perform: { _, _ in }) }
+    }
+}

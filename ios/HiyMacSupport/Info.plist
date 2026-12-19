@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- A menu bar app: no Dock icon and no window at launch. -->
+	<key>LSUIElement</key>
+	<true/>
+	<key>CFBundleDisplayName</key>
+	<string>Hiy</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.finance</string>
+	<!-- The test relay runs on this Mac over plain HTTP. Local networking only; nothing else is exempt from ATS. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+</dict>
+</plist>

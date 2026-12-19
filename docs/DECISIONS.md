@@ -41,6 +41,8 @@
 | D-031 | Existing-wallet check before creation | Accepted | §3.4 |
 | D-032 | Wallet descriptor in a synchronizable Keychain item | Accepted | §3.4 |
 | D-033 | The client derives its own `C…` address; the relay only cross-checks | Accepted | §3.2 step 5 |
+| D-034 | Mac pass: real money, local sample data for the rest | Accepted | §3, §4 |
+| D-035 | Mac pass runs on the software passkey; real Touch ID sign-in is UNVERIFIED | Accepted | §3.1 |
 
 ---
 
@@ -319,3 +321,17 @@
 - **Decision:** The client computes the account address locally from the factory, the verifier, the network, the 65-byte public key, the credential id and the fixed salt 0 (formula in D-015). The relay's `/predict` is a cross-check. A mismatch is a hard error: the wallet is blocked from sending and the client never adopts an address it did not compute itself.
 - **Reason:** CTO. The relay is not trusted with where the user's money lives (D-010, D-022).
 - **SPEC affected:** §3.2 step 5.
+
+## D-034: Mac pass: real money, local sample data for the rest
+
+- **Date:** 2026-12-19
+- **Decision:** The macOS menu bar app (popover and expanded window, from `Hiy-design-assets`) is built with real wallet creation, real balance and a real testnet USDC send through the relay. Channels, threads, voice notes, pins, contacts, groups, bills, add money, cash out, recovery and trusted people have no backend and no decision records yet. They run on local sample data that is labelled as such in the code and in the interface, so every frame in the Mac layouts can be built and navigated. No server or sync is added in this pass. Receive is real for the address and the balance only.
+- **Reason:** CTO. The alternatives were to design a channel backend now (a much larger pass with new decisions first) or to build every screen from fixtures with no real send.
+- **SPEC affected:** §3, §4 (nothing changes in the spec; the sample data is replaced when the backend is decided).
+
+## D-035: The Mac pass runs on the software passkey; real Touch ID sign-in is UNVERIFIED
+
+- **Date:** 2026-12-19
+- **Decision:** `RP_ID` and a paid-team Associated Domains entitlement do not exist yet, so real passkey sign-in cannot run. The Mac app compiles the platform passkey code for macOS and runs on this Mac with the software signer. Real Touch ID sign-in on the Mac is reported UNVERIFIED, as the iPhone build's Face ID path is.
+- **Reason:** CTO. Blocking the whole pass on a domain and a paid team was the alternative.
+- **SPEC affected:** §3.1.

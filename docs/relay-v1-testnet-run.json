@@ -1,0 +1,113 @@
+{
+  "description": "Output of `npm run test:integration` (relay/integration/http-e2e.test.ts). Testnet, software passkey. Public data only.",
+  "network": "Test SDF Network ; September 2015",
+  "account": "CCEP7KPBLCMONWDX6P3LNEFD2QYWNCSZPGA4D5SCACUVDCIK3NRKWSN3",
+  "deployTxHash": "e39dda25014cad6fa1b50e22396a5c6e0df35a896e7d2042b701def681e58cf1",
+  "transferTxHash": "56916e0646b3d1759d20d1235554375685694ee9fa86312a6636d1532ceec4b1",
+  "recipient": "GCSP5EKH3TI6SKMQRAKC4EN5C7ZWNZIX2VMA6TQ26FHWLGU5345F6IUT",
+  "cases": [
+    {
+      "id": "main",
+      "description": "valid passkey-signed 2.5 USDC transfer through /prepare and /submit",
+      "rejected": false,
+      "where": "accepted",
+      "httpStatus": 200,
+      "txHash": "56916e0646b3d1759d20d1235554375685694ee9fa86312a6636d1532ceec4b1"
+    },
+    {
+      "id": "a",
+      "description": "signed entry of an earlier transfer presented for a new, identical transfer",
+      "rejected": true,
+      "where": "relay",
+      "httpStatus": 422,
+      "code": "entry_mismatch",
+      "message": "the signed entry differs from the prepared entry in: nonce"
+    },
+    {
+      "id": "a2",
+      "description": "signature of an earlier transfer transplanted into a new transfer's entry",
+      "rejected": true,
+      "where": "simulation",
+      "httpStatus": 422,
+      "code": "simulation_failed",
+      "message": "simulation failed",
+      "cause": "HostError: Error(Auth, InvalidAction) | Error(Contract, #3114) [ChallengeInvalid]"
+    },
+    {
+      "id": "b",
+      "description": "valid signature in its high-S form",
+      "rejected": true,
+      "where": "simulation",
+      "httpStatus": 422,
+      "code": "simulation_failed",
+      "message": "simulation failed",
+      "cause": "HostError: Error(Auth, InvalidAction) | not normalized to low form"
+    },
+    {
+      "id": "c",
+      "description": "valid signature for 2.5 USDC, invocation changed to 2.6 USDC after signing",
+      "rejected": true,
+      "where": "relay",
+      "httpStatus": 422,
+      "code": "entry_mismatch",
+      "message": "the signed entry differs from the prepared entry in: rootInvocation"
+    },
+    {
+      "id": "c2",
+      "description": "signature made for 2.5 USDC placed into the prepared entry for 2.6 USDC",
+      "rejected": true,
+      "where": "simulation",
+      "httpStatus": 422,
+      "code": "simulation_failed",
+      "message": "simulation failed",
+      "cause": "HostError: Error(Auth, InvalidAction) | Error(Contract, #3114) [ChallengeInvalid]"
+    },
+    {
+      "id": "d",
+      "description": "signature made by a different P-256 key, presented as the registered signer",
+      "rejected": true,
+      "where": "simulation",
+      "httpStatus": 422,
+      "code": "simulation_failed",
+      "message": "simulation failed",
+      "cause": "HostError: Error(Auth, InvalidAction) | failed secp256r1 verification"
+    },
+    {
+      "id": "d2",
+      "description": "attacker's own key presented as signer (not registered on the account)",
+      "rejected": true,
+      "where": "simulation",
+      "httpStatus": 422,
+      "code": "simulation_failed",
+      "message": "simulation failed",
+      "cause": "HostError: Error(Auth, InvalidAction) | Error(Contract, #3002) [UnvalidatedContext]"
+    },
+    {
+      "id": "e",
+      "description": "signature expiration ledger is in the past",
+      "rejected": true,
+      "where": "relay",
+      "httpStatus": 422,
+      "code": "expired_signature",
+      "message": "signatureExpirationLedger 6324746 is not after the current ledger 6324747"
+    },
+    {
+      "id": "f",
+      "description": "authenticator flags UP only (user verification bit clear)",
+      "rejected": true,
+      "where": "simulation",
+      "httpStatus": 422,
+      "code": "simulation_failed",
+      "message": "simulation failed",
+      "cause": "HostError: Error(Auth, InvalidAction) | Error(Contract, #3117) [VerifiedBitNotSet]"
+    },
+    {
+      "id": "sweep",
+      "description": "remaining balance sent back to the relay's own account",
+      "rejected": false,
+      "where": "accepted",
+      "httpStatus": 200,
+      "txHash": "4362dabe89bf0a37761622dd489734a26587ddedf6eb4017de916aea2ae2ad77"
+    }
+  ]
+}

@@ -84,13 +84,18 @@ export function jsonReplacer(_key: string, value: unknown): unknown {
   return typeof value === "bigint" ? value.toString() : value;
 }
 
-/** Exact failure text, including Horizon result codes when present. */
+/** Exact failure text, including Horizon result codes when present. Plain-object errors (the RPC client throws `{code, message}`) are rendered, not "[object Object]". */
 export function describeError(e: unknown): string {
   if (e && typeof e === "object") {
     const resp = (e as { response?: { data?: { extras?: { result_codes?: unknown }; detail?: string } } }).response;
     const codes = resp?.data?.extras?.result_codes;
     if (codes) return `${(e as Error).message} result_codes=${JSON.stringify(codes)}`;
     if (resp?.data?.detail) return `${(e as Error).message} detail=${resp.data.detail}`;
+    if (!(e instanceof Error)) {
+      const { code, message } = e as { code?: unknown; message?: unknown };
+      if (typeof message === "string") return code === undefined ? message : `${message} (code ${String(code)})`;
+      return JSON.stringify(e, jsonReplacer);
+    }
   }
   return e instanceof Error ? e.message : String(e);
 }

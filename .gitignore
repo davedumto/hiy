@@ -7,6 +7,12 @@
 node_modules/
 dist/
 
+# Relay local database
+relay/data/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+
 # Rust
 target/
 

@@ -28,6 +28,8 @@ public struct MacServices: Sendable {
     public var accountPicture: @MainActor @Sendable () -> NSImage?
     /// The name of this Mac's user account, or nil. When there is one, onboarding uses it and does not ask (D-045).
     public var accountName: @MainActor @Sendable () -> String?
+    /// Where this Mac's wallet key lives, for the Settings text (D-047).
+    public var passkeyKind: PasskeyKind
     /// How long "Your wallet is ready" stays up before the name question (or the home, when the name is already known).
     public var readyScreenDuration: Duration
 
@@ -42,6 +44,7 @@ public struct MacServices: Sendable {
         openSystemSettings: @escaping @MainActor @Sendable () -> Void,
         accountPicture: @escaping @MainActor @Sendable () -> NSImage? = { nil },
         accountName: @escaping @MainActor @Sendable () -> String? = { nil },
+        passkeyKind: PasskeyKind = .software,
         readyScreenDuration: Duration = .milliseconds(1400)
     ) {
         self.balance = balance
@@ -54,6 +57,7 @@ public struct MacServices: Sendable {
         self.openSystemSettings = openSystemSettings
         self.accountPicture = accountPicture
         self.accountName = accountName
+        self.passkeyKind = passkeyKind
         self.readyScreenDuration = readyScreenDuration
     }
 }
@@ -147,6 +151,7 @@ public final class AppModel {
 
     public var descriptor: WalletDescriptor? { machine.state.descriptor }
     public var address: StellarAddress? { descriptor?.cAddress }
+    public var passkeyKind: PasskeyKind { services.passkeyKind }
     public var displayName: String { machine.displayName ?? "Me" }
     public var avatarInitial: String { machine.displayName?.first.map { String($0).uppercased() } ?? "M" }
 

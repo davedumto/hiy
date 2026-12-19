@@ -84,7 +84,7 @@ public struct SoftwarePasskeySigner: PasskeySigner {
 
     /// The JSON is assembled by hand to match the e2e script byte for byte, so the strings that go
     /// into it must need no escaping: printable ASCII without a quote or a backslash.
-    private static func requireEmbeddable(_ value: String, field: String) throws {
+    static func requireEmbeddable(_ value: String, field: String) throws {
         let ok = !value.isEmpty && value.utf8.allSatisfy { $0 >= 0x20 && $0 < 0x7f && $0 != 0x22 && $0 != 0x5c }
         guard ok else { throw SoftwarePasskeyError.unsupportedCharacters(field: field) }
     }

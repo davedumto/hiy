@@ -17,7 +17,10 @@ public enum VaultError: Error, Equatable, Sendable {
 /// The key survives a relaunch, unlike `SoftwareCredentialStore`, because a wallet whose key is lost on quit
 /// could never send again. The probe answers `found` only when a descriptor exists as well: a key whose
 /// wallet was never saved (the app quit mid-setup) is not a wallet, and creating a new one is correct.
-public actor SoftwarePasskeyVault: CredentialProbe, PasskeyRegistrar {
+public actor SoftwarePasskeyVault: PasskeyVault {
+    public static let fileName = "software-passkey.json"
+    public nonisolated let kind = PasskeyKind.software
+
     private struct Stored: Codable {
         let credentialId: String
         let privateKey: String
@@ -32,7 +35,7 @@ public actor SoftwarePasskeyVault: CredentialProbe, PasskeyRegistrar {
     /// - Parameters:
     ///   - directory: holds `software-passkey.json` and the descriptor file.
     public init(directory: URL, descriptorFileName: String = "wallet-descriptor.json", rpID: String = "rp.hiy.invalid", origin: String = "https://rp.hiy.invalid") {
-        keyURL = directory.appendingPathComponent("software-passkey.json")
+        keyURL = directory.appendingPathComponent(Self.fileName)
         descriptorURL = directory.appendingPathComponent(descriptorFileName)
         self.rpID = rpID
         self.origin = origin
@@ -75,6 +78,8 @@ public actor SoftwarePasskeyVault: CredentialProbe, PasskeyRegistrar {
     /// The signer for the stored credential, for the send flow. Throws `noKey` when none exists.
     public func passkeySigner() throws -> SoftwarePasskeySigner { try loadSigner() }
 
+    public func currentSigner() async throws -> any PasskeySigner { try loadSigner() }
+
     // MARK: Storage
 
     private func loadSigner() throws -> SoftwarePasskeySigner {
@@ -97,14 +102,6 @@ public actor SoftwarePasskeyVault: CredentialProbe, PasskeyRegistrar {
     }
 
     private func persist(_ stored: Stored) throws {
-        let directory = keyURL.deletingLastPathComponent()
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let data = try JSONEncoder().encode(stored)
-        // Create with 0600 from the start, so the key is never readable by others, even briefly.
-        let temp = directory.appendingPathComponent(".software-passkey.\(UUID().uuidString).tmp")
-        guard FileManager.default.createFile(atPath: temp.path, contents: data, attributes: [.posixPermissions: 0o600]) else {
-            throw VaultError.unreadable("cannot write the key file")
-        }
-        _ = try FileManager.default.replaceItemAt(keyURL, withItemAt: temp)
+        try PrivateFile.write(try JSONEncoder().encode(stored), to: keyURL)
     }
 }

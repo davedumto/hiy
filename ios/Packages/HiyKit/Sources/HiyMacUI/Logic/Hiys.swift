@@ -12,9 +12,12 @@ public struct OutgoingHiy: Equatable, Sendable {
     public let claimID: ClaimID
     /// The ask this hiy pays, when it does (D-077).
     public let askID: String?
+    /// A voice note already uploaded for this recipient (D-079).
+    public let voiceID: String?
 
-    public init(from: StellarAddress, route: HiyRoute, amount: USDCAmount, reason: String, claimID: ClaimID, askID: String? = nil) {
+    public init(from: StellarAddress, route: HiyRoute, amount: USDCAmount, reason: String, claimID: ClaimID, askID: String? = nil, voiceID: String? = nil) {
         self.askID = askID
+        self.voiceID = voiceID
         self.from = from
         self.route = route
         self.amount = amount
@@ -100,8 +103,10 @@ public struct DirectHiy: Identifiable, Equatable, Sendable {
     /// False while the transaction is still being confirmed.
     public let settled: Bool
     public let txHash: String?
+    public let voice: VoiceNote?
 
-    public init(id: String, direction: Hiy.Direction, counterpart: StellarAddress, amount: USDCAmount, reason: String, createdAt: Date, settled: Bool, txHash: String?) {
+    public init(id: String, direction: Hiy.Direction, counterpart: StellarAddress, amount: USDCAmount, reason: String, createdAt: Date, settled: Bool, txHash: String?, voice: VoiceNote? = nil) {
+        self.voice = voice
         self.id = id
         self.direction = direction
         self.counterpart = counterpart
@@ -121,7 +126,8 @@ public struct DirectHiy: Identifiable, Equatable, Sendable {
         if record.from == account { direction = .sent; counterpart = record.to } else if record.to == account { direction = .received; counterpart = record.from } else { return nil }
         self.init(
             id: Self.cardID(forKey: record.idempotencyKey), direction: direction, counterpart: counterpart, amount: record.amount, reason: record.reason,
-            createdAt: Date(timeIntervalSince1970: TimeInterval(record.createdAt)), settled: record.state == .success, txHash: record.txHash)
+            createdAt: Date(timeIntervalSince1970: TimeInterval(record.createdAt)), settled: record.state == .success, txHash: record.txHash,
+            voice: record.voice.map { VoiceNote(id: $0.id, durationMs: $0.durationMs) })
     }
 
     public var cardStatus: HiyCard.Status {

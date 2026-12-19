@@ -127,14 +127,17 @@ public struct HiyCard: Identifiable, Equatable, Sendable {
     /// What the Details row shows: the other side's account and the transaction. Both optional.
     public let counterpartAddress: StellarAddress?
     public let txHash: String?
+    /// The voice note that came with the hiy, if any (D-079).
+    public var voice: VoiceNote?
 
     /// The card id of an escrow hiy: the same in the sender's thread, the recipient's thread and the relay's list.
     public static func id(for claimID: ClaimID) -> String { "claim-\(claimID.hex)" }
 
     public init(
         id: String, direction: Direction, counterpart: String, amount: USDCAmount, reason: String, status: Status, isSample: Bool,
-        claimID: ClaimID? = nil, heldForNonUser: Bool = false, createdAt: Date? = nil, counterpartAddress: StellarAddress? = nil, txHash: String? = nil
+        claimID: ClaimID? = nil, heldForNonUser: Bool = false, createdAt: Date? = nil, counterpartAddress: StellarAddress? = nil, txHash: String? = nil, voice: VoiceNote? = nil
     ) {
+        self.voice = voice
         self.createdAt = createdAt
         self.counterpartAddress = counterpartAddress
         self.txHash = txHash

@@ -1,6 +1,5 @@
 [
   "amount.sheet.placeholder",
-  "amount.sheet.voice",
   "hiy.receive.cta",
   "hiy.receive.voice",
   "hiy.send.confirm.newFace",
@@ -20,6 +19,7 @@
   "hiyve.settled.title",
   "home.actions.share",
   "home.empty.title",
+  "home.thread.voice.label",
   "onboarding.ready.body",
   "onboarding.ready.title",
   "web.join.cta",

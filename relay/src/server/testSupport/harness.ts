@@ -92,11 +92,11 @@ export class Harness {
   }
 
   /** Prepare a transfer from a (new or given) deployed account. */
-  async prepare(over: { from?: string; to?: string; amount?: string; idempotencyKey?: string; reason?: string; askId?: string } = {}): Promise<{ from: string; to: string; amount: string; reply: Reply; preparedId: string }> {
+  async prepare(over: { from?: string; to?: string; amount?: string; idempotencyKey?: string; reason?: string; askId?: string; voiceId?: string } = {}): Promise<{ from: string; to: string; amount: string; reply: Reply; preparedId: string }> {
     const from = over.from ?? (await this.deployAccount());
     const to = over.to ?? accountAddress("recipient");
     const amount = over.amount ?? "25000000";
-    const reply = await this.post("/v1/hiys/prepare", { from, to, amount, idempotencyKey: over.idempotencyKey ?? this.uniqueKey("prepare"), ...(over.reason === undefined ? {} : { reason: over.reason }), ...(over.askId === undefined ? {} : { askId: over.askId }) });
+    const reply = await this.post("/v1/hiys/prepare", { from, to, amount, idempotencyKey: over.idempotencyKey ?? this.uniqueKey("prepare"), ...(over.reason === undefined ? {} : { reason: over.reason }), ...(over.askId === undefined ? {} : { askId: over.askId }), ...(over.voiceId === undefined ? {} : { voiceId: over.voiceId }) });
     return { from, to, amount, reply, preparedId: reply.body?.preparedId as string };
   }
 

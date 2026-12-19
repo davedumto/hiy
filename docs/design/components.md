@@ -80,3 +80,12 @@ Source: `ios/Packages/HiyKit/Sources/HiyMacUI/Views/` unless a path is given.
 ## AmountSheet (ask modes)
 
 `Views/SendViews.swift`. The same sheet as a hiy, in two more forms. **Ask mode:** title "Ask", the picker, "Ask {name}" pill, no fee line, the button "Ask {name}" (no Touch ID on this button: a session opens once a day, see D-078). **Paying an ask:** the amount is the ask's and the keypad is gone, the note starts as the ask's note, the button is "Hiy with Touch ID". Screens: `popover-amount-sheet-ask`, `popover-pay-ask`.
+
+## VoiceButton (hold to record)
+
+`Views/SendViews.swift`. Shown on the amount sheet in hiy mode when the recipient is on Hiy (`flow.canAttachVoice`). Hold (a zero-distance drag) to record, let go to keep the clip. **States:** idle (a pill "Hold to add a voice note"); recording (the pill turns filled with "Recording... let go to stop"); ready (a chip: waveform glyph, "Voice note · 0:14", the clip's waveform, a remove ×); failed (the reason in `Theme.Action.destructiveText`: microphone off, too short, could not record). Letting go early, or closing the sheet, cancels cleanly. **Tokens:** as the note bar. **Accessibility:** the chip is one element; the × is labelled "Remove voice note". **Screens:** `popover-amount-sheet-voice-idle`, `-recording`, `-ready`.
+
+## VoiceNoteBubble / VoiceNoteCard (play with waveform)
+
+`Views/ThreadViews.swift`. A play button, a waveform (`WaveformPeaks.count` bars) and the length. Playing fills the bars left to right (a `TimelineView`, no animation when Reduce Motion is on) and the button becomes a square stop. A note this Mac recorded draws its real waveform; one it has not heard yet draws a plain one until it is played (the file is fetched once, then kept). `VoiceNoteCard` is the same control inside a hiy card (`HiyCard.voice`). One note plays at a time. Failures say "Couldn't play that voice note." **Accessibility:** "Play voice note" / "Stop voice note"; the card is labelled "Voice note, {duration}". **Screens:** `popover-thread-voice`.
+

@@ -56,8 +56,9 @@ export const noteText = z
   .refine((v) => !/[\u0000-\u001f\u007f]/.test(v) && v.trim().length > 0, "must be text without control characters");
 /** 128 random bits as lower-case hex: an ask's id. */
 export const askIdText = lowerHex({ min: 16, max: 16 });
+export const voiceIdText = lowerHex({ min: 16, max: 16 });
 export const prepareRequest = z
-  .object({ from: contractAddress, to: anyAddress, amount: baseUnits, idempotencyKey: identifier, reason: noteText.optional(), askId: askIdText.optional() })
+  .object({ from: contractAddress, to: anyAddress, amount: baseUnits, idempotencyKey: identifier, reason: noteText.optional(), askId: askIdText.optional(), voiceId: voiceIdText.optional() })
   .strict();
 export const prepareResponse = z
   .object({ preparedId: identifier, authEntryXdr: base64, latestLedger: ledger, networkPassphrase: z.string().min(1) })
@@ -83,6 +84,7 @@ export const directHiyView = z
   .object({
     preparedId: identifier, idempotencyKey: identifier, from: contractAddress, to: anyAddress, amount: z.string(), reason: z.string(),
     state: z.enum(["pending", "success"]), txHash: txHash.nullable(), createdAt: z.number().int().min(0), askId: askIdText.nullable(),
+    voice: z.object({ id: voiceIdText, durationMs: z.number().int().min(0) }).strict().nullable(),
   })
   .strict();
 export const directHiysResponse = z.object({ hiys: z.array(directHiyView) }).strict();
@@ -194,6 +196,9 @@ export const askView = z
   .strict();
 export const asksQuery = z.object({ since: z.coerce.number().int().min(0).optional() }).strict();
 export const asksResponse = z.object({ asks: z.array(askView) }).strict();
+export const voiceUploadQuery = z.object({ to: contractAddress }).strict();
+export const voiceParams = z.object({ voiceId: voiceIdText }).strict();
+export const voiceView = z.object({ id: voiceIdText, durationMs: z.number().int().min(0), size: z.number().int().min(1) }).strict();
 export const askParams = z.object({ askId: askIdText }).strict();
 export type AskView = z.infer<typeof askView>;
 export type AskCreateRequest = z.infer<typeof askCreateRequest>;

@@ -117,6 +117,30 @@ final class SnapshotTests: XCTestCase {
         m.finishSend()
     }
 
+    func testVoiceScreens() async throws {
+        let clip = VoiceClip(data: Data([1, 2, 3]), durationMs: 14_000, peaks: (0..<WaveformPeaks.count).map { 0.15 + 0.8 * abs(Float(sin(Double($0) * 0.45))) * Float(($0 % 5 + 3)) / 7 })
+        let m = try await ModelFixture.model(balance: ScriptedBalance([.value("1234.5678")]), voiceRecorder: { StillRecorder(clip: clip) })
+        m.sampleDataOn = true
+        m.select(SampleData.tobiConversation)
+        let person = try XCTUnwrap(SampleData.tobiConversation.person)
+        let tobi = try XCTUnwrap(person.address)
+        let when = Date(timeIntervalSince1970: 1_766_000_000)
+        let note = VoiceNote(id: String(repeating: "e", count: 32), durationMs: 14_000)
+        m.voiceUploaded(note, clip: clip)
+        m.applyDirectHiys([DirectHiy(id: "voice-hiy", direction: .received, counterpart: tobi, amount: try USDCAmount(parsing: "20"), reason: "Lunch", createdAt: when, settled: true, txHash: String(repeating: "f", count: 64), voice: note)], now: when)
+        try render(PopoverRootView(model: m), size: PopoverRootView.size, name: "popover-thread-voice")
+        let onHiy = Person(id: person.id, name: person.name, tintKey: person.tintKey, address: tobi, isOnHiy: true, tag: "tobi")
+        XCTAssertTrue(m.beginHiy(to: onHiy))
+        let flow = try XCTUnwrap(m.send)
+        flow.entry.press(.digit(2)); flow.entry.press(.digit(0))
+        try render(PopoverRootView(model: m), size: PopoverRootView.size, name: "popover-amount-sheet-voice-idle")
+        flow.beginRecording(); await flow.waitForRecorder()
+        try render(PopoverRootView(model: m), size: PopoverRootView.size, name: "popover-amount-sheet-voice-recording")
+        flow.endRecording(); await flow.waitForRecorder()
+        try render(PopoverRootView(model: m), size: PopoverRootView.size, name: "popover-amount-sheet-voice-ready")
+        m.finishSend()
+    }
+
     func testBalanceStatesAreDrawn() async throws {
         let first = try await ModelFixture.model(balance: ScriptedBalance([.hold]), readInitialBalance: false)
         first.sampleDataOn = true
@@ -247,4 +271,14 @@ private struct OnboardingStub: View {
     var body: some View {
         ZStack { PopoverBackground(); OnboardingScreenContent(screen: MacOnboardingScreen.screen(for: state), perform: { _, _ in }) }
     }
+}
+
+/// A recorder that records nothing and hands back a fixed clip, for drawing the recording states.
+@MainActor
+private final class StillRecorder: VoiceRecorder {
+    let clip: VoiceClip
+    init(clip: VoiceClip) { self.clip = clip }
+    func start(onLimit: @escaping @MainActor () -> Void) async throws(VoiceFailure) {}
+    func stop() async throws(VoiceFailure) -> VoiceClip { clip }
+    func cancel() {}
 }

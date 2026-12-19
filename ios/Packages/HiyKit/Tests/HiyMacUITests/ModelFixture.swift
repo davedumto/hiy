@@ -20,7 +20,8 @@ struct NoSend: SendService {
 enum ModelFixture {
     static func model(
         name: String? = "Kemi", tagStepDone: Bool = true, balance: any BalanceReading = ZeroBalance(),
-        preferences: any PreferencesStore = MemoryPreferences(), now: @escaping @Sendable () -> Date = { Date() }, readInitialBalance: Bool = true
+        preferences: any PreferencesStore = MemoryPreferences(), now: @escaping @Sendable () -> Date = { Date() }, readInitialBalance: Bool = true,
+        voiceRecorder: (@MainActor @Sendable () -> any VoiceRecorder)? = nil
     ) async throws -> AppModel {
         let address = try StellarAddress(kind: .contract, payload: Data(SHA256.hash(data: Data("snap".utf8))))
         let descriptor = try WalletDescriptor(
@@ -32,7 +33,7 @@ enum ModelFixture {
             configuration: OnboardingConfiguration(networkName: "testnet"))
         await machine.start()
         let model = AppModel(machine: machine, services: MacServices(
-            balance: balance, makeSendService: { _ in NoSend() }, preferences: preferences, now: now, copyToPasteboard: { _ in }, openSystemSettings: {}))
+            balance: balance, makeSendService: { _ in NoSend() }, makeVoiceRecorder: voiceRecorder ?? { AVVoiceRecorder() }, preferences: preferences, now: now, copyToPasteboard: { _ in }, openSystemSettings: {}))
         if tagStepDone { model.skipTagStep() }
         if readInitialBalance {
             model.refreshBalance()

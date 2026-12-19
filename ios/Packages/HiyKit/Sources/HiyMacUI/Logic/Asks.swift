@@ -123,23 +123,33 @@ public actor SessionKeeper {
     }
 }
 
-/// The real asks: the relay, with a session opened by the wallet's own passkey.
-public struct RelayAsks: AsksRepository {
-    private let relay: RelayClient
+/// Runs a relay call with a live session token. If the relay says the session is over, one new session is opened and the call runs again.
+public struct SessionAuthorizer: Sendable {
     private let sessions: SessionKeeper
 
-    public init(relay: RelayClient, sessions: SessionKeeper) {
-        self.relay = relay
-        self.sessions = sessions
-    }
+    public init(sessions: SessionKeeper) { self.sessions = sessions }
 
-    /// Runs `call` with a live token. If the relay says the session is over, one new session is opened and the call runs again.
-    private func authorized<T: Sendable>(userInitiated: Bool, _ call: @Sendable (String) async throws -> T) async throws -> T {
+    func run<T: Sendable>(userInitiated: Bool, _ call: @Sendable (String) async throws -> T) async throws -> T {
         let token = try await sessions.token(userInitiated: userInitiated)
         do { return try await call(token) } catch RelayError.server(_, "session_required", _, _) {
             await sessions.forget(token)
             return try await call(try await sessions.token(userInitiated: userInitiated))
         }
+    }
+}
+
+/// The real asks: the relay, with a session opened by the wallet's own passkey.
+public struct RelayAsks: AsksRepository {
+    private let relay: RelayClient
+    private let auth: SessionAuthorizer
+
+    public init(relay: RelayClient, sessions: SessionKeeper) {
+        self.relay = relay
+        self.auth = SessionAuthorizer(sessions: sessions)
+    }
+
+    private func authorized<T: Sendable>(userInitiated: Bool, _ call: @Sendable (String) async throws -> T) async throws -> T {
+        try await auth.run(userInitiated: userInitiated, call)
     }
 
     public func asks(for account: StellarAddress) async throws -> [Ask] {

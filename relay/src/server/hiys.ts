@@ -26,7 +26,10 @@ export class HiyStrategy implements CallStrategy<PrepareRequest> {
   account = (req: PrepareRequest): string => req.from;
   kindOf = (): string => "hiy";
   hashParts = (req: PrepareRequest): string[] => [
-    req.from, req.to, req.amount, ...(req.reason === undefined && req.askId === undefined ? [] : [req.reason ?? ""]), ...(req.askId === undefined ? [] : [req.askId]),
+    req.from, req.to, req.amount,
+    ...(req.reason === undefined && req.askId === undefined && req.voiceId === undefined ? [] : [req.reason ?? ""]),
+    ...(req.askId === undefined && req.voiceId === undefined ? [] : [req.askId ?? ""]),
+    ...(req.voiceId === undefined ? [] : [req.voiceId]),
   ];
 
   /**
@@ -34,6 +37,7 @@ export class HiyStrategy implements CallStrategy<PrepareRequest> {
    * nothing else is paying it. Anything else is refused before a transaction exists.
    */
   precheck = async (req: PrepareRequest): Promise<void> => {
+    this.checkVoice(req);
     if (req.askId === undefined) return;
     const ask = this.asks?.store.getAsk(req.askId);
     if (!ask) throw new ApiError("not_found", "no such ask");
@@ -42,15 +46,27 @@ export class HiyStrategy implements CallStrategy<PrepareRequest> {
     if (req.to !== ask.asker) throw new ApiError("policy_denied", "an ask is paid to the person who asked");
     if (BigInt(req.amount) !== ask.amount) throw new ApiError("policy_denied", "the amount is not the amount that was asked");
   };
-  describe = (req: PrepareRequest): { from: string; to: string; amount: bigint; params: string | null } => ({
-    from: req.from, to: req.to, amount: BigInt(req.amount),
-    params: req.reason === undefined && req.askId === undefined ? null : JSON.stringify({ ...(req.reason === undefined ? {} : { reason: req.reason }), ...(req.askId === undefined ? {} : { askId: req.askId }) }),
-  });
+  /** A voice note can only ride on a hiy from the wallet that recorded it to the wallet it was recorded for. */
+  private checkVoice(req: PrepareRequest): void {
+    if (req.voiceId === undefined) return;
+    const voice = this.asks?.store.getVoiceMeta(req.voiceId);
+    if (!voice) throw new ApiError("not_found", "no such voice note");
+    if (voice.uploader !== req.from || voice.recipient !== req.to) throw new ApiError("policy_denied", "that voice note is not for this hiy");
+  }
+
+  describe = (req: PrepareRequest): { from: string; to: string; amount: bigint; params: string | null } => {
+    const params = {
+      ...(req.reason === undefined ? {} : { reason: req.reason }), ...(req.askId === undefined ? {} : { askId: req.askId }),
+      ...(req.voiceId === undefined ? {} : { voiceId: req.voiceId }),
+    };
+    return { from: req.from, to: req.to, amount: BigInt(req.amount), params: Object.keys(params).length === 0 ? null : JSON.stringify(params) };
+  };
   record = (req: PrepareRequest): Promise<{ entryXdr: string; latestLedger: number }> => this.chain.recordTransfer(this.transfer(req));
   expected = (req: PrepareRequest): ExpectedInvocation => ({ call: this.policy.transferCall(this.transfer(req)) });
   fromRecord = (t: { from: string; to: string; amount: bigint; idempotencyKey: string; params?: string | null }): PrepareRequest & { amount: string } => {
-    const askId = askIdOf(t.params);
-    return { from: t.from, to: t.to, amount: t.amount.toString(), idempotencyKey: t.idempotencyKey, ...(askId === null ? {} : { askId }) };
+    const askId = paramOf(t.params, "askId");
+    const voiceId = paramOf(t.params, "voiceId");
+    return { from: t.from, to: t.to, amount: t.amount.toString(), idempotencyKey: t.idempotencyKey, ...(askId === null ? {} : { askId }), ...(voiceId === null ? {} : { voiceId }) };
   };
   /** A hiy that pays an ask is sent one at a time per ask, and only if no other hiy already pays it. */
   send: CallStrategy<PrepareRequest>["send"] = (req, signedEntryXdr, onSent) => {
@@ -73,7 +89,7 @@ export class HiyStrategy implements CallStrategy<PrepareRequest> {
    */
   finished: NonNullable<CallStrategy<PrepareRequest>["finished"]> = (t, outcome, txHash) => {
     this.sponsor?.record("hiy", t.from, null, txHash);
-    const askId = askIdOf(t.params);
+    const askId = paramOf(t.params, "askId");
     if (outcome !== "success" || askId === null || !this.asks) return;
     const ask = this.asks.store.getAsk(askId);
     if (!ask || t.from !== ask.payer || t.to !== ask.asker || t.amount !== ask.amount) return;
@@ -92,27 +108,23 @@ export class HiyService extends PreparedCallService<PrepareRequest> {
 
   /** The direct hiys this account sent or received, newest first. Only sent ones (pending or settled) are listed. */
   list(account: string): DirectHiyView[] {
-    return this.d.store.listDirectHiys(account, LIST_LIMIT).map((t) => ({
-      preparedId: t.preparedId, idempotencyKey: t.idempotencyKey, from: t.from, to: t.to, amount: t.amount.toString(), reason: reasonOf(t.params),
-      state: t.state === "success" ? "success" : "pending", txHash: t.txHash, createdAt: t.createdAt, askId: askIdOf(t.params),
-    }));
+    return this.d.store.listDirectHiys(account, LIST_LIMIT).map((t) => {
+      const voiceId = paramOf(t.params, "voiceId");
+      const voice = voiceId === null ? undefined : this.d.store.getVoiceMeta(voiceId);
+      return {
+        preparedId: t.preparedId, idempotencyKey: t.idempotencyKey, from: t.from, to: t.to, amount: t.amount.toString(), reason: paramOf(t.params, "reason") ?? "",
+        state: t.state === "success" ? "success" : "pending", txHash: t.txHash, createdAt: t.createdAt, askId: paramOf(t.params, "askId"),
+        voice: voice ? { id: voice.id, durationMs: voice.durationMs } : null,
+      } as const;
+    });
   }
 }
 
-function reasonOf(params: string | null | undefined): string {
-  if (!params) return "";
-  try {
-    const value = (JSON.parse(params) as { reason?: unknown }).reason;
-    return typeof value === "string" ? value : "";
-  } catch {
-    return "";
-  }
-}
-
-function askIdOf(params: string | null | undefined): string | null {
+/** One text field of a hiy's stored parameters, or `null` when it is not there. */
+function paramOf(params: string | null | undefined, key: "reason" | "askId" | "voiceId"): string | null {
   if (!params) return null;
   try {
-    const value = (JSON.parse(params) as { askId?: unknown }).askId;
+    const value = (JSON.parse(params) as Record<string, unknown>)[key];
     return typeof value === "string" ? value : null;
   } catch {
     return null;

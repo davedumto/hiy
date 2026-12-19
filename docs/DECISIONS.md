@@ -54,7 +54,7 @@
 | D-044 | Mac dropdown 424 wide, 194 to 652 tall by content, grows from the menu bar item | Accepted | none |
 | D-045 | Onboarding uses the Mac account's name and asks only when there is none | Accepted | §3 |
 | D-046 | Passkey relying party is hiy-passkey.vercel.app, a static file on Vercel | Accepted (testnet) | §3.2 |
-| D-047 | New Mac wallets use a Secure Enclave key behind Touch ID; older wallets keep the software key | Accepted (Touch ID signing UNVERIFIED) | §3.1 |
+| D-047 | New Mac wallets use a Secure Enclave key behind Touch ID; older wallets keep the software key | Accepted; Touch ID signing verified on testnet | §3.1 |
 
 ---
 
@@ -431,7 +431,7 @@
 - **Why this works with no contract change:** the verifier checks the P-256 signature over `authenticatorData || SHA256(clientDataJSON)` and neither origin nor rpIdHash (D-020). `EnclavePasskeySigner` builds the same authenticatorData and clientDataJSON as the software signer, so a signature from the Enclave takes the same path.
 - **Which key a Mac uses (`MacPasskeyVault.choose`):** a key file already on disk wins (Enclave first, then software), so an existing wallet is never moved to a new key, which would be a new address. With neither, a Mac with an Enclave uses it; otherwise the software key.
 - **Costs:** no iCloud sync or backup (lose the Mac or the file, lose the wallet's key); no entry in Passwords; a Touch ID prompt for each payment, accept and decline. Listing, polling and balance reads do not sign.
-- **Verified:** the signer and vault with a software stand-in key; the real Enclave creating a key and reopening it from its handle (unit test run on this Mac). **UNVERIFIED:** a real Touch ID signature through the whole app, which needs a person at the sensor.
+- **Verified:** the signer and vault with a software stand-in key; the real Enclave creating a key and reopening it from its handle (unit test run on this Mac). **Verified 2026-12-19:** a real Touch ID signature through the whole app: a create_drop of 20.00 USDC to a phone number signed with the Enclave key, confirmed successful on testnet (ledger 6332873) and logged as sponsored. Not yet exercised with the Enclave key: accept, decline and refund (they use the same signing path).
 - **Later:** with a paid team, switch to a real passkey (D-046 domain, Associated Domains) and the Enclave path can go.
 - **SPEC affected:** §3.1 says the passkey is an Apple passkey synced through iCloud Keychain; on the Mac this is a device-bound hardware key for now.
 

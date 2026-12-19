@@ -35,7 +35,7 @@ public final class MenuBarController: NSObject, NSWindowDelegate {
         let size = NSSize(width: PopoverMetrics.width, height: model.popoverHeight)
         host.frame = NSRect(origin: .zero, size: size)
         host.autoresizingMask = [.width, .height]
-        let glass = Glass.container(wrapping: host, cornerRadius: Theme.Radius.popover, tint: NSColor(Theme.Surface.glassTint))
+        let glass = Glass.container(wrapping: host, cornerRadius: Theme.Radius.popover, tint: Theme.Surface.glassTintNS)
         glass.frame = NSRect(origin: .zero, size: size)
         panel.contentView = glass
         panel.setContentSize(size)
@@ -215,7 +215,6 @@ public final class MenuBarController: NSObject, NSWindowDelegate {
         window.isReleasedWhenClosed = false
         window.isOpaque = false
         window.backgroundColor = .clear
-        window.appearance = NSAppearance(named: .darkAqua)
         let host = NSHostingView(rootView: ExpandedRootView(model: model))
         host.sizingOptions = []
         // The window's own rounded corners shape the glass, so the container adds none.

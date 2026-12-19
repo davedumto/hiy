@@ -66,7 +66,7 @@ struct AvatarView: View {
             } else {
                 Text(initial)
                     .font(Theme.font(size * 0.38, Theme.Weight.headline))
-                    .foregroundStyle(Theme.Text.primary)
+                    .foregroundStyle(Theme.Text.onTint)
             }
         }
         .frame(width: size, height: size)

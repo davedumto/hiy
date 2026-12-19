@@ -128,7 +128,7 @@ struct ProgressRing: View {
             Circle().stroke(Theme.Surface.fill2, lineWidth: 1).frame(width: 124, height: 124)
             Circle().stroke(Theme.Surface.fill3, lineWidth: 2).frame(width: 96, height: 96)
             Circle().fill(Theme.Surface.fill3).frame(width: 68, height: 68)
-            ProgressView().controlSize(.small).colorScheme(.dark)
+            ProgressView().controlSize(.small)
         }
     }
 }

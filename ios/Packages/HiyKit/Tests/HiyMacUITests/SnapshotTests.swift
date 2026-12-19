@@ -13,14 +13,14 @@ import XCTest
 final class SnapshotTests: XCTestCase {
     private func model(name: String? = "Kemi") async throws -> AppModel { try await ModelFixture.model(name: name) }
 
-    private func render<V: View>(_ view: V, size: CGSize, name: String) throws {
+    private func render<V: View>(_ view: V, size: CGSize, name: String, light: Bool = false) throws {
         let dir = ProcessInfo.processInfo.environment["HIY_SNAPSHOT_DIR"]
         // A real AppKit hosting view, so scroll views, text fields and menus draw as they do on screen.
         // The real panel is glass over the desktop; offscreen there is no desktop, so a dark backing stands in for it.
-        let host = NSHostingView(rootView: ZStack { Color(red: 0.10, green: 0.10, blue: 0.12); view }.frame(width: size.width, height: size.height))
+        let host = NSHostingView(rootView: ZStack { light ? Color(red: 0.72, green: 0.72, blue: 0.74) : Color(red: 0.10, green: 0.10, blue: 0.12); view }.frame(width: size.width, height: size.height))
         host.frame = NSRect(origin: .zero, size: size)
         let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
-        window.appearance = NSAppearance(named: .darkAqua)
+        window.appearance = NSAppearance(named: light ? .aqua : .darkAqua)
         window.contentView = host
         host.layoutSubtreeIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.15))
@@ -139,6 +139,15 @@ final class SnapshotTests: XCTestCase {
         flow.endRecording(); await flow.waitForRecorder()
         try render(PopoverRootView(model: m), size: PopoverRootView.size, name: "popover-amount-sheet-voice-ready")
         m.finishSend()
+    }
+
+    func testLightScreens() async throws {
+        let m = try await ModelFixture.model(balance: ScriptedBalance([.value("1234.5678")]))
+        m.sampleDataOn = true
+        try render(PopoverRootView(model: m), size: PopoverRootView.size, name: "popover-home-light", light: true)
+        m.select(SampleData.tobiConversation)
+        try render(PopoverRootView(model: m), size: PopoverRootView.size, name: "popover-thread-light", light: true)
+        try render(ExpandedRootView(model: m), size: ExpandedRootView.size, name: "window-thread-light", light: true)
     }
 
     func testBalanceStatesAreDrawn() async throws {

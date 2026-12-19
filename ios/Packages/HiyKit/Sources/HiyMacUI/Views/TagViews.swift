@@ -19,7 +19,7 @@ struct TagStepView: View {
                 Text(message).font(Theme.font(Theme.Size.small)).foregroundStyle(Theme.Action.destructiveText).multilineTextAlignment(.center)
             }
             if model.tagStatus == .working {
-                ProgressView().controlSize(.small).colorScheme(.dark)
+                ProgressView().controlSize(.small)
             } else {
                 PrimaryButton(title: Copy.text("onboarding.tag.cta", ["tag": tag ?? ""]), isEnabled: tag != nil) { reserve() }
             }

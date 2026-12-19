@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 extension Color {
@@ -22,24 +23,43 @@ public enum Theme {
         Color(resolve { try read(tokens) })
     }
 
+    /// A colour that follows the system appearance. The design canvas is dark only, so its tokens are the dark values and
+    /// the light values are written here, in the same family: ink and glass swap, the layout does not change.
+    private static func adaptive(dark: Color, light: Color) -> Color {
+        Color(nsColor: adaptiveNS(dark: NSColor(dark), light: NSColor(light)))
+    }
+
+    static func adaptiveNS(dark: NSColor, light: NSColor) -> NSColor {
+        NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.darkAqua, .aqua]) == .aqua ? light : dark
+        }
+    }
+
+    private static func color(_ read: (DesignTokens) throws -> DesignTokens.RGBA, light: Color) -> Color {
+        adaptive(dark: color(read), light: light)
+    }
+
+    private static func ink(_ white: Double, _ alpha: Double = 1) -> Color { Color(.sRGB, white: white, opacity: alpha) }
+
     // MARK: Surfaces
 
     public enum Surface {
-        public static let macWindowDetail = Theme.color { try $0.surface("macWindowDetail") }
-        public static let macWindowSidebar = Theme.color { try $0.surface("macWindowSidebar") }
-        public static let frameRim = Theme.color { try $0.surface("frameRim") }
-        public static let fill1 = Theme.color { try $0.surface("fill1") }
-        public static let fill2 = Theme.color { try $0.surface("fill2") }
-        public static let fill3 = Theme.color { try $0.surface("fill3") }
-        public static let bubbleMine = Theme.color { try $0.surface("bubbleMine") }
-        public static let bubbleTheirs = Theme.color { try $0.surface("bubbleTheirs") }
-        public static let divider = Theme.color { try $0.surface("divider") }
+        public static let macWindowDetail = Theme.color({ try $0.surface("macWindowDetail") }, light: Theme.ink(0.96))
+        public static let macWindowSidebar = Theme.color({ try $0.surface("macWindowSidebar") }, light: Theme.ink(0.92))
+        public static let frameRim = Theme.color({ try $0.surface("frameRim") }, light: Theme.ink(0, 0.10))
+        public static let fill1 = Theme.color({ try $0.surface("fill1") }, light: Theme.ink(0, 0.04))
+        public static let fill2 = Theme.color({ try $0.surface("fill2") }, light: Theme.ink(0, 0.06))
+        public static let fill3 = Theme.color({ try $0.surface("fill3") }, light: Theme.ink(0, 0.10))
+        public static let bubbleMine = Theme.color({ try $0.surface("bubbleMine") }, light: Theme.ink(1, 0.78))
+        public static let bubbleTheirs = Theme.color({ try $0.surface("bubbleTheirs") }, light: Theme.ink(1, 0.62))
+        public static let divider = Theme.color({ try $0.surface("divider") }, light: Theme.ink(0, 0.10))
 
         /// The faint darkening laid over the glass so text stays readable on a bright wallpaper (D-037). Not a design token:
         /// the frames paint opaque surfaces; on glass those become these translucent tints.
-        public static let glassTint = Color.black.opacity(0.22)
+        public static let glassTint = Color(nsColor: glassTintNS)
+        public static let glassTintNS = Theme.adaptiveNS(dark: NSColor.black.withAlphaComponent(0.22), light: NSColor.white.withAlphaComponent(0.20))
         /// The sidebar sits a little darker than the detail pane, as the opaque frames do.
-        public static let glassSidebarTint = Color.black.opacity(0.18)
+        public static let glassSidebarTint = Theme.adaptive(dark: Color.black.opacity(0.18), light: Color.black.opacity(0.05))
 
         /// The popover's vertical gradient.
         public static var menuBarPopover: LinearGradient {
@@ -53,11 +73,13 @@ public enum Theme {
     // MARK: Text
 
     public enum Text {
-        public static let primary = Theme.color { try $0.text("primary") }
-        public static let secondary = Theme.color { try $0.text("secondary") }
-        public static let tertiary = Theme.color { try $0.text("tertiary") }
-        public static let timeLabel = Theme.color { try $0.text("timeLabel") }
-        public static let disabled = Theme.color { try $0.text("disabled") }
+        public static let primary = Theme.color({ try $0.text("primary") }, light: Theme.ink(0.11))
+        public static let secondary = Theme.color({ try $0.text("secondary") }, light: Theme.ink(0.33))
+        public static let tertiary = Theme.color({ try $0.text("tertiary") }, light: Theme.ink(0.40))
+        public static let timeLabel = Theme.color({ try $0.text("timeLabel") }, light: Theme.ink(0.40))
+        /// Text on an avatar's tint, which is a mid-tone in both appearances.
+        public static let onTint = Theme.ink(0.95)
+        public static let disabled = Theme.color({ try $0.text("disabled") }, light: Theme.ink(0.50))
     }
 
     // MARK: Actions
@@ -69,11 +91,11 @@ public enum Theme {
     }
 
     public enum Action {
-        public static let primaryButtonBackground = Theme.color { try $0.action("primaryButtonBg") }
-        public static let primaryButtonText = Theme.color { try $0.action("primaryButtonText") }
-        public static let secondaryButtonBackground = Theme.color { try $0.action("secondaryButtonBg") }
+        public static let primaryButtonBackground = Theme.color({ try $0.action("primaryButtonBg") }, light: Theme.ink(0.11))
+        public static let primaryButtonText = Theme.color({ try $0.action("primaryButtonText") }, light: Theme.ink(0.95))
+        public static let secondaryButtonBackground = Theme.color({ try $0.action("secondaryButtonBg") }, light: Theme.ink(0, 0.08))
         public static let error = Theme.color { try $0.action("error") }
-        public static let destructiveText = Theme.color { try $0.action("destructiveText") }
+        public static let destructiveText = Theme.color({ try $0.action("destructiveText") }, light: Color(.sRGB, red: 0.78, green: 0.17, blue: 0.15, opacity: 1))
     }
 
     // MARK: Avatars
@@ -136,7 +158,7 @@ public enum Theme {
     static func touchEverything() {
         _ = [Surface.macWindowDetail, Surface.macWindowSidebar, Surface.frameRim, Surface.fill1, Surface.fill2, Surface.fill3,
              Surface.bubbleMine, Surface.bubbleTheirs, Surface.divider, Text.primary, Text.secondary, Text.tertiary,
-             Text.timeLabel, Text.disabled, Action.primaryButtonBackground, Action.primaryButtonText,
+             Text.timeLabel, Text.onTint, Text.disabled, Action.primaryButtonBackground, Action.primaryButtonText,
              Action.secondaryButtonBackground, Action.error, Action.destructiveText]
         _ = Surface.menuBarPopover
         _ = [Radius.popover, Radius.macWindow, Radius.bubble, Radius.hiyCard, Radius.groupedList, Radius.field, Radius.button,

@@ -120,7 +120,7 @@
   "home.balance.failed": "Couldn't read your balance",
   "details.card.title": "Details",
   "details.card.transaction": "Transaction",
-  "details.card.account": "Account",
+  "details.card.tag": "Hiy tag",
   "home.new.body": "You can receive money right away.",
   "debug.home.sample": "Debug: show sample data",
   "home.toolbar.search": "Search",

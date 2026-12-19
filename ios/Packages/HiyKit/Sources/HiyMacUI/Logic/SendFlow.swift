@@ -152,7 +152,7 @@ public final class SendFlow {
         return HiyCard(
             id: cardID, direction: .sent, counterpart: recipient.name, amount: amount, reason: trimmedReason,
             status: status, isSample: false, claimID: escrow ? claimID : nil, createdAt: createdAt,
-            counterpartAddress: recipient.address, txHash: receiptHash, voice: uploadedVoice)
+            counterpartTag: recipient.tag, txHash: receiptHash, voice: uploadedVoice)
     }
 
     private var receiptHash: String? { if case .sent(let receipt) = step { return receipt.txHash } else { return nil } }

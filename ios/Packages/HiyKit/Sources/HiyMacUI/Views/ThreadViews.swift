@@ -418,13 +418,13 @@ struct StatusChip: View {
     }
 }
 
-/// "Details" under a card: the other side's account and the transaction, for the person who wants them. Hidden until asked for.
+/// "Details" under a card: the other side's Hiy tag and the transaction, for the person who wants them. Hidden until asked for.
 struct CardDetails: View {
     let card: HiyCard
     @State private var open = false
 
     var body: some View {
-        if card.counterpartAddress != nil || card.txHash != nil {
+        if card.counterpartTag != nil || card.txHash != nil {
             VStack(alignment: .leading, spacing: 6) {
                 Button { open.toggle() } label: {
                     HStack(spacing: 4) {
@@ -433,7 +433,7 @@ struct CardDetails: View {
                     }.foregroundStyle(Theme.Text.timeLabel)
                 }.buttonStyle(.plain)
                 if open {
-                    if let address = card.counterpartAddress { line(Copy.text("details.card.account"), address.string) }
+                    if let tag = card.counterpartTag { line(Copy.text("details.card.tag"), Copy.text("home.thread.subtitle.tag", ["tag": tag])) }
                     if let hash = card.txHash { line(Copy.text("details.card.transaction"), hash) }
                 }
             }.padding(.top, 6)

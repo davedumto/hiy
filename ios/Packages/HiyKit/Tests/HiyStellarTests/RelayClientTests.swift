@@ -5,9 +5,9 @@ import XCTest
 @testable import HiyStellar
 
 /// Replies from a queue and records every request the client makes.
-private struct UnexpectedRequest: Error { let path: String }
+struct UnexpectedRequest: Error { let path: String }
 
-private actor MockTransport: HTTPTransport {
+actor MockTransport: HTTPTransport {
     struct Reply {
         var status = 200
         var body: Data
@@ -32,13 +32,13 @@ private actor MockTransport: HTTPTransport {
     }
 }
 
-/// `docs/vectors/relay-v1/<name>.json`: `{ "request": ..., "response": ... }`, shared with the relay's tests.
-private struct RelayFixture {
+/// `docs/vectors/<directory>/<name>.json`: `{ "request": ..., "response": ... }`, shared with the relay's tests.
+struct RelayFixture {
     let request: [String: Any]?
     let response: Data
 
-    init(_ name: String) throws {
-        let data = try Data(contentsOf: RepoFiles.repoFile("docs/vectors/relay-v1/\(name).json"))
+    init(_ name: String, directory: String = "relay-v1") throws {
+        let data = try Data(contentsOf: RepoFiles.repoFile("docs/vectors/\(directory)/\(name).json"))
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
         request = object["request"] as? [String: Any]
         response = try JSONSerialization.data(withJSONObject: try XCTUnwrap(object["response"]))

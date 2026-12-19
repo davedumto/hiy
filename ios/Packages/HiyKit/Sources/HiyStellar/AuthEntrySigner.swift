@@ -25,7 +25,8 @@ public struct SignedAuthEntry: Sendable, Equatable {
 
 /// Signs the authorization entry the relay prepared, in the only order that is safe:
 ///
-///     1. InvocationGuard   the entry is exactly the transfer the user approved (D-022)
+///     1. guard             the entry is exactly what the user approved (D-022): `InvocationGuard` for a
+///                          transfer, `EscrowInvocationGuard` for an escrow call
 ///     2. AuthDigest        entry + expiration ledger -> the 32-byte challenge
 ///     3. passkey           the user verifies with Face ID; the Secure Enclave signs
 ///     4. local check       the assertion verifies against the signer's key and the OZ verifier's rules
@@ -40,13 +41,16 @@ public struct AuthEntrySigner: Sendable {
     public let network: NetworkConfig
     public let signer: WebAuthnSigner
     public let passkey: any PasskeySigner
-    public let contextRuleIDs: [UInt32]
+    /// An explicit list of context rule ids, for tests. `nil` (the default) uses the default rule for every
+    /// authorization context in the entry: the smart account needs exactly one id per context, and a call
+    /// with a sub-invocation (an escrow `create_drop` plus its USDC transfer) has two.
+    public let contextRuleIDs: [UInt32]?
 
     public init(
         network: NetworkConfig,
         signer: WebAuthnSigner,
         passkey: any PasskeySigner,
-        contextRuleIDs: [UInt32] = AuthDigest.defaultContextRuleIDs
+        contextRuleIDs: [UInt32]? = nil
     ) {
         self.network = network
         self.signer = signer
@@ -61,10 +65,35 @@ public struct AuthEntrySigner: Sendable {
         return sum
     }
 
+    /// A plain USDC transfer: the entry must be exactly `intent` (`InvocationGuard`).
     public func sign(
         authEntryXDR: String,
         intent: TransferIntent,
         signatureExpirationLedger: UInt32
+    ) async throws -> SignedAuthEntry {
+        try await sign(authEntryXDR: authEntryXDR, signatureExpirationLedger: signatureExpirationLedger) {
+            try InvocationGuard(network: network).verify($0, intent: intent)
+        }
+    }
+
+    /// An escrow call: the entry must be exactly `escrowIntent` (`EscrowInvocationGuard`). Throws before
+    /// the passkey is asked when the network has no escrow configured.
+    public func sign(
+        authEntryXDR: String,
+        escrowIntent: EscrowIntent,
+        signatureExpirationLedger: UInt32
+    ) async throws -> SignedAuthEntry {
+        try await sign(authEntryXDR: authEntryXDR, signatureExpirationLedger: signatureExpirationLedger) {
+            try EscrowInvocationGuard(network: network).verify($0, intent: escrowIntent)
+        }
+    }
+
+    /// The signing primitive. `verify` is the guard for what the user approved: it runs first and
+    /// anything it throws propagates before the passkey is touched. Callers pass a guard, never a no-op.
+    public func sign(
+        authEntryXDR: String,
+        signatureExpirationLedger: UInt32,
+        verify: (SorobanAuthorizationEntryXDR) throws -> Void
     ) async throws -> SignedAuthEntry {
         let entry: SorobanAuthorizationEntryXDR
         do {
@@ -73,7 +102,8 @@ public struct AuthEntrySigner: Sendable {
             throw AuthEntrySignerError.invalidEntryXDR(String(describing: error))
         }
 
-        try InvocationGuard(network: network).verify(entry, intent: intent)
+        try verify(entry)
+        let contextRuleIDs = self.contextRuleIDs ?? Self.defaultContextRuleIDs(for: entry)
         let digest = try AuthDigest(
             entry: entry,
             signatureExpirationLedger: signatureExpirationLedger,
@@ -92,6 +122,15 @@ public struct AuthEntrySigner: Sendable {
             digest: digest,
             assertion: assertion
         )
+    }
+
+    /// The default rule id for each context of `entry`: the root call and every sub-invocation, depth first.
+    /// The account rejects a payload whose length differs (OZ `ContextRuleIdsLengthMismatch`, 3014).
+    static func defaultContextRuleIDs(for entry: SorobanAuthorizationEntryXDR) -> [UInt32] {
+        func count(_ invocation: SorobanAuthorizedInvocationXDR) -> Int {
+            1 + invocation.subInvocations.reduce(0) { $0 + count($1) }
+        }
+        return Array(repeating: AuthDigest.defaultContextRuleIDs[0], count: count(entry.rootInvocation))
     }
 
     private func check(_ assertion: WebAuthnAssertion, against digest: AuthDigest) throws {

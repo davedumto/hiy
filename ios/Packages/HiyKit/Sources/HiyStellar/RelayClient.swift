@@ -126,7 +126,27 @@ public struct RelayClient: Sendable {
         try Self.validate(idempotencyKey: idempotencyKey)
         let body = PrepareRequest(
             from: intent.from.string, to: intent.to.string, amount: intent.amount.baseUnitsString, idempotencyKey: idempotencyKey)
-        let response: PrepareResponse = try await post("/v1/transfers/prepare", body)
+        return try preparedTransfer(from: try await post("/v1/transfers/prepare", body))
+    }
+
+    /// `POST /v1/transfers/submit`: the relay re-checks the entry, simulates in enforcing mode,
+    /// submits and waits for the result.
+    public func submitTransfer(preparedID: String, signed: SignedAuthEntry) async throws -> SubmittedTransfer {
+        try Self.validate(preparedID: preparedID)
+        let body = SubmitRequest(
+            preparedId: preparedID, signedAuthEntryXdr: signed.entryXDR, signatureExpirationLedger: signed.signatureExpirationLedger)
+        return try submittedTransfer(from: try await post("/v1/transfers/submit", body))
+    }
+
+    /// `GET /v1/transfers/:preparedId`
+    public func transferStatus(preparedID: String) async throws -> TransferStatus {
+        try Self.validate(preparedID: preparedID)
+        return try transferStatus(from: try await send(request(method: "GET", path: "/v1/transfers/\(preparedID)", body: nil)), expecting: preparedID)
+    }
+
+    // MARK: Shared response handling (v1 transfers and v2 drops answer with the same bodies)
+
+    func preparedTransfer(from response: PrepareResponse) throws -> PreparedTransfer {
         guard response.networkPassphrase == network.passphrase else {
             throw RelayError.networkMismatch(expected: network.passphrase, actual: response.networkPassphrase)
         }
@@ -137,20 +157,11 @@ public struct RelayClient: Sendable {
             latestLedger: response.latestLedger, networkPassphrase: response.networkPassphrase)
     }
 
-    /// `POST /v1/transfers/submit`: the relay re-checks the entry, simulates in enforcing mode,
-    /// submits and waits for the result.
-    public func submitTransfer(preparedID: String, signed: SignedAuthEntry) async throws -> SubmittedTransfer {
-        try Self.validate(preparedID: preparedID)
-        let body = SubmitRequest(
-            preparedId: preparedID, signedAuthEntryXdr: signed.entryXDR, signatureExpirationLedger: signed.signatureExpirationLedger)
-        let response: SubmitResponse = try await post("/v1/transfers/submit", body)
-        return SubmittedTransfer(txHash: try transactionHash(response.txHash), status: response.status)
+    func submittedTransfer(from response: SubmitResponse) throws -> SubmittedTransfer {
+        SubmittedTransfer(txHash: try transactionHash(response.txHash), status: response.status)
     }
 
-    /// `GET /v1/transfers/:preparedId`
-    public func transferStatus(preparedID: String) async throws -> TransferStatus {
-        try Self.validate(preparedID: preparedID)
-        let response: StatusResponse = try await send(request(method: "GET", path: "/v1/transfers/\(preparedID)", body: nil))
+    func transferStatus(from response: StatusResponse, expecting preparedID: String) throws -> TransferStatus {
         guard response.preparedId == preparedID else { throw RelayError.invalidResponse("preparedId does not match the request") }
         return TransferStatus(
             preparedID: response.preparedId, status: response.status,
@@ -182,7 +193,7 @@ public struct RelayClient: Sendable {
             || (byte >= UInt8(ascii: "0") && byte <= UInt8(ascii: "9"))
     }
 
-    private func contractAddress(_ text: String, field: String) throws -> StellarAddress {
+    func contractAddress(_ text: String, field: String) throws -> StellarAddress {
         do {
             return try StellarAddress(text, expecting: .contract)
         } catch {
@@ -190,20 +201,28 @@ public struct RelayClient: Sendable {
         }
     }
 
-    private func transactionHash(_ text: String) throws -> String {
-        let valid = text.utf8.count == 64 && text.utf8.allSatisfy { ($0 >= 0x30 && $0 <= 0x39) || ($0 >= 0x61 && $0 <= 0x66) }
-        guard valid else { throw RelayError.invalidResponse("txHash is not 64 lowercase hex characters") }
+    func transactionHash(_ text: String) throws -> String {
+        guard Self.isTransactionHash(text) else { throw RelayError.invalidResponse("txHash is not 64 lowercase hex characters") }
         return text
+    }
+
+    static func isTransactionHash(_ text: String) -> Bool {
+        text.utf8.count == 64 && text.utf8.allSatisfy { ($0 >= 0x30 && $0 <= 0x39) || ($0 >= 0x61 && $0 <= 0x66) }
     }
 
     // MARK: HTTP
 
-    private func post<Body: Encodable, Response: Decodable>(_ path: String, _ body: Body) async throws -> Response {
+    func post<Body: Encodable, Response: Decodable>(_ path: String, _ body: Body) async throws -> Response {
         try await send(request(method: "POST", path: path, body: try JSONEncoder().encode(body)))
     }
 
-    private func request(method: String, path: String, body: Data?) -> URLRequest {
-        var request = URLRequest(url: baseURL.appendingPathComponent(path))
+    func request(method: String, path: String, body: Data?, query: [URLQueryItem] = []) -> URLRequest {
+        var url = baseURL.appendingPathComponent(path)
+        if !query.isEmpty, var components = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+            components.queryItems = query
+            url = components.url ?? url
+        }
+        var request = URLRequest(url: url)
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         if let body {
@@ -215,7 +234,7 @@ public struct RelayClient: Sendable {
         return request
     }
 
-    private func send<Response: Decodable>(_ request: URLRequest) async throws -> Response {
+    func send<Response: Decodable>(_ request: URLRequest) async throws -> Response {
         let data: Data
         let http: HTTPURLResponse
         do {
@@ -255,7 +274,7 @@ private struct PrepareRequest: Encodable {
     let idempotencyKey: String
 }
 
-private struct SubmitRequest: Encodable {
+struct SubmitRequest: Encodable {
     let preparedId: String
     let signedAuthEntryXdr: String
     let signatureExpirationLedger: UInt32
@@ -264,16 +283,16 @@ private struct SubmitRequest: Encodable {
 private struct PredictResponse: Decodable { let address: String }
 private struct DeployResponse: Decodable { let address: String; let txHash: String? }
 
-private struct PrepareResponse: Decodable {
+struct PrepareResponse: Decodable {
     let preparedId: String
     let authEntryXdr: String
     let latestLedger: UInt32
     let networkPassphrase: String
 }
 
-private struct SubmitResponse: Decodable { let txHash: String; let status: TransferState }
+struct SubmitResponse: Decodable { let txHash: String; let status: TransferState }
 
-private struct StatusResponse: Decodable {
+struct StatusResponse: Decodable {
     let preparedId: String
     let status: TransferState
     let txHash: String?

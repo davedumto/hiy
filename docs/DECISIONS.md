@@ -4,6 +4,7 @@
 
 - IDs here (`D-001`…) are separate from the SPEC's own §11 IDs (`D1`…`D7`, `P1`…`P3`). Cross-references name the SPEC ID explicitly.
 - Status values: **Accepted** (in force), **Accepted, not built** (decided, deliberately not implemented yet), **Pending input** (blocked on a value we do not have), **Correction** (the SPEC is wrong; source-verified).
+- **Superseded by D-xxx** (or **superseded in part by D-xxx**): the entry is kept for history, but the named decision is now the one in force for what it covers. Superseded entries are never deleted.
 - Sources: "CTO" means a decision given in the session prompts. "Spike A/B/C" means `docs/spikes/`.
 
 | ID | Decision | Status | SPEC sections affected |
@@ -12,16 +13,16 @@
 | D-002 | No fee-bump; the relay is tx source and fee payer | Accepted | §1 diagram, §4.1, §4.4 |
 | D-003 | No inbox `G…` key | Accepted | §3.3, §11 D4 |
 | D-004 | Escrow claim uses a claim public key | Accepted, not built | §4.3, §4.5 |
-| D-005 | No CloudKit for the hackathon; the relay carries notifications | Accepted | §1, §3.1, §4.1, §6 |
+| D-005 | No CloudKit for the hackathon; the relay carries notifications | Accepted; widened by D-065 (no CloudKit at all) | §1, §3.1, §4.1, §6 |
 | D-006 | Security invariants stand | Accepted | §7, §8, §4.1 |
-| D-007 | `RP_ID` and `TEAM_ID` not yet supplied; the iPad is the test device | Pending input | §3.2 |
+| D-007 | `RP_ID` and `TEAM_ID` not yet supplied; the iPad is the test device | Pending input; superseded by D-065 and D-066 | §3.2 |
 | D-008 | `soroban-sdk` 28.0.0 and `stellar-accounts` 0.8.0 | Accepted | §3.2 |
 | D-009 | OpenZeppelin `stellar-contracts` tag v0.8.0; no release candidates | Accepted | §3.2 |
 | D-010 | Client builds the auth digest and challenge; relay only simulates | Accepted | §3.2, §4.1, §4.4 |
 | D-011 | Keep the hand-written CBOR decoder | Accepted | §2.2 |
-| D-012 | VISION and SPEC frozen; §3.1 edit reverted | Accepted | §3.1 |
+| D-012 | VISION and SPEC frozen; §3.1 edit reverted | Accepted; superseded in part by D-065 (the freeze is lifted for the sections it lists) | §3.1 |
 | D-013 | Git repository; `/docs` is the source of truth; no remote yet | Accepted | none |
-| D-014 | Address recovery design recorded | Accepted; client half built (D-032), relay index not built | §3.4 |
+| D-014 | Address recovery design recorded | Accepted; client half built (D-032), relay index not built; superseded in part by D-066 and D-068 | §3.4 |
 | D-015 | Smart account address derives from the full signer set | Correction | §3.2 step 5, §11 P3 |
 | D-016 | The passkey signs the auth digest, not the host payload hash | Correction | §3.2, §4.1 |
 | D-017 | The host payload depends on the credentials version; testnet records v2 | Correction | §3.2, §4.1 |
@@ -32,27 +33,27 @@
 | D-022 | The client rejects any auth entry that is not exactly the intended transfer | Accepted | §4.1, §8 |
 | D-023 | Soneso `stellar-ios-mac-sdk` 3.18.0 supplies the XDR types; the signing path stays our own | Accepted; open question closed by D-026 | §2.2, §3.2 |
 | D-024 | The iOS engine is one local package, `HiyKit`, in three modules | Accepted | §2.2 |
-| D-025 | Relay v1 server behaviour where D-021 and SPEC 4.4 leave room | Accepted; confirmed by D-027 | §4.4 |
+| D-025 | Relay v1 server behaviour where D-021 and SPEC 4.4 leave room | Accepted; confirmed by D-027; the App Attest stub is superseded by D-065 | §4.4 |
 | D-026 | Keep our own signing path; Soneso's OZ module is only a test oracle | Accepted | §2.2, §3.2 |
 | D-027 | The D-025 choices are confirmed | Accepted | §4.4 |
 | D-028 | Three-strike rule: a prepared transfer closes after 3 rejected submits | Accepted | §4.4, §8 |
 | D-029 | One relay source account for now; channel accounts next session | Accepted | §4.4 |
-| D-030 | Onboarding model: no account, the Apple ID is the account, lazy deployment | Accepted | §3.1, §3.4, VISION Act 1 and Act 7 |
-| D-031 | Existing-wallet check before creation | Accepted | §3.4 |
-| D-032 | Wallet descriptor in a synchronizable Keychain item | Accepted | §3.4 |
+| D-030 | Onboarding model: no account, the Apple ID is the account, lazy deployment | Accepted; superseded by D-066 | §3.1, §3.4, VISION Act 1 and Act 7 |
+| D-031 | Existing-wallet check before creation | Accepted; superseded in part by D-066 (applies to Hiy web only) | §3.4 |
+| D-032 | Wallet descriptor in a synchronizable Keychain item | Accepted; superseded in part by D-066 (applies to Hiy web only) | §3.4 |
 | D-033 | The client derives its own `C…` address; the relay only cross-checks | Accepted | §3.2 step 5 |
 | D-034 | Mac pass: real money, local sample data for the rest | Accepted | §3, §4 |
-| D-035 | Mac pass runs on the software passkey; real Touch ID sign-in is UNVERIFIED | Accepted | §3.1 |
+| D-035 | Mac pass runs on the software passkey; real Touch ID sign-in is UNVERIFIED | Accepted; superseded by D-047 and D-066 | §3.1 |
 | D-036 | Mac popover 400 x 652 and window 860 x 752, following the reference app | Accepted | none |
 | D-037 | Mac popover is a borderless glass panel; the window is translucent glass | Accepted | none |
-| D-038 | Fee sponsorship: managed OpenZeppelin Relayer behind a `RelayerClient` interface | Accepted | §0, §4.4 |
+| D-038 | Fee sponsorship: managed OpenZeppelin Relayer behind a `RelayerClient` interface | Accepted; the App Attest part is superseded by D-065 | §0, §4.4 |
 | D-039 | Claim for people not yet on Hiy: relay-held claim bound to the recipient's phone (option A), as a signed attestation | Accepted | §4.5, D2 |
 | D-040 | Escrow expires 24 hours after creation (ledger time); refund after expiry, submitted by a scheduled job | Accepted | §4.3 |
 | D-041 | Escrow contract ABI: one drop per payment, optional recipient, permissionless refund | Accepted | §4.3 |
 | D-042 | The Hiy relay serves the sponsor interface until the managed relayer key exists | Accepted | §4.4 |
 | D-043 | One context rule id per authorization context when signing | Accepted (found on testnet) | §3, §4.3 |
 | D-044 | Mac dropdown 424 wide, 194 to 652 tall by content, grows from the menu bar item | Accepted | none |
-| D-045 | Onboarding uses the Mac account's name and asks only when there is none | Accepted | §3 |
+| D-045 | Onboarding uses the Mac account's name and asks only when there is none | Accepted; the iPhone paragraph is superseded by D-065 | §3 |
 | D-046 | Passkey relying party is hiy-passkey.vercel.app, a static file on Vercel | Accepted (testnet) | §3.2 |
 | D-047 | New Mac wallets use a Secure Enclave key behind Touch ID; older wallets keep the software key | Accepted; Touch ID signing verified on testnet | §3.1 |
 | D-048 | B1: the verb is hiy / hiys / hiying / hiy'd (never "hiyed"); a hiy is one payment | Accepted | Vision, §1 |
@@ -72,6 +73,14 @@
 | D-062 | A hiy card leads with the amount; the Mac account name only pre-fills the name screen, which is always shown | Accepted | D-045 |
 | D-063 | A hiy to a Hiy user is one direct transfer; the escrow is only for phone numbers not on Hiy; notes ride on the hiy | Accepted | D-041, D-060 |
 | D-064 | Hiy tags, passkey-signed relay requests, test-money faucet, saved faces, no addresses in primary flows | Accepted | D-063 |
+| D-065 | Platforms: the native Mac app (GitHub Releases, not notarized) and the Hiy web app (PWA); no native iOS or iPadOS app; no paid Apple Developer Program | Accepted; web app not built | D-005, D-007, D-012 |
+| D-066 | Wallet keys: Secure Enclave key behind Touch ID on the Mac, WebAuthn passkey on the web; both sign the same format | Accepted; web half not built | D-030, D-031, D-032, D-046, D-047 |
+| D-067 | Mac and web users share one relay, the same contracts, tags, faces, hiys, asks, claims, hiyves and bills | Accepted; web half not built | D-066 |
+| D-068 | One person on both platforms has two separate wallets; one device per person for the hackathon | Accepted | D-066 |
+| D-069 | Ramps: Linq and Koywe sit behind relay adapters shared by both platforms; mocked and shown as test mode for the hackathon | Accepted | D-038 |
+| D-070 | Invites are one https link; the page offers "Open in Hiy for Mac" or "Continue on the web" | Accepted, not built | D-065 |
+| D-071 | The relay must be hosted on the internet over https before anyone but the developer can use Hiy | Accepted, not built | D-065 |
+| D-072 | Android users are served through the web app | Accepted; web app not built | D-065 |
 
 ---
 
@@ -105,6 +114,8 @@
 
 ## D-005: No CloudKit for the hackathon
 
+> Widened by D-065: with no paid Apple Developer Program there is no CloudKit at all, not only for the hackathon.
+
 - **Date:** 2026-12-19
 - **Decision:** No CloudKit in the hackathon build. The relay carries notifications between clients.
 - **Reason:** CTO override, for scope.
@@ -123,6 +134,8 @@
 - **SPEC affected:** none. Testnet note: the mainnet USDC issuer in §4.1 must not be used on testnet. Spike A uses Circle's testnet issuer.
 
 ## D-007: `RP_ID` and `TEAM_ID` not yet supplied; the iPad is the test device
+
+> Superseded by D-065 and D-066. There is no native iOS or iPadOS app and no `TEAM_ID`. `RP_ID` is `hiy-passkey.vercel.app` (D-046), used by the web app only.
 
 - **Date:** 2026-12-19
 - **Decision:** `RP_ID` and `TEAM_ID` are blank for now. The attached iPad is an acceptable device for the passkey run. Until they are supplied, the on-device passkey work (Register and Sign on the iPad, hosting the AASA file, saving fixtures) is not done.
@@ -159,6 +172,8 @@
 
 ## D-012: VISION and SPEC are frozen; the §3.1 edit is reverted
 
+> Superseded in part by D-065 (19 Dec 2026): the CTO authorized rewriting the VISION and SPEC sections that the new platform direction made wrong. Each changed heading carries an "Updated 19 Dec 2026" line. Everything else in both documents stays frozen.
+
 - **Date:** 2026-12-19
 - **Decision:** `Hiy_Product_Vision.md` and `Hiy_Technical_Specification.md` are not edited again. The one exception is a single "Superseded where noted" line at the top of the SPEC. SPEC §3.1 had been edited earlier in the session to add a name-and-photo bullet; that edit is reverted in both copies (commit "docs: revert SPEC 3.1 identity edit").
 - **Reason:** CTO. The §3.1 claim was not verified, so it should not sit in the reference document.
@@ -172,6 +187,8 @@
 - **SPEC affected:** none.
 
 ## D-014: Address recovery design (recorded, not built)
+
+> Superseded in part by D-066 and D-068. The synced descriptor in option 1 applies only to Hiy web. The Mac key is device-bound and there is nothing to restore (D-047).
 
 - **Date:** 2026-12-19
 - **Decision:** A new device finds the user's smart account in one of two ways:
@@ -280,6 +297,8 @@
 
 ## D-025: How the relay v1 server behaves where D-021 and SPEC 4.4 leave room
 
+> The App Attest stub in this entry is superseded by D-065: App Attest is not used on any platform. The relay's abuse controls are in SPEC section 8.
+
 - **Date:** 2026-12-19
 - **Decision:** The relay is one Node process with Fastify, zod and SQLite (`better-sqlite3`). The API is `docs/relay-v1.md`. The choices that were not already decided:
   - **One account per passkey.** `predict` and `deploy` use a fixed factory salt of 0, so the same passkey always gives the same address, and a second deploy request for it answers with the existing account.
@@ -324,6 +343,8 @@
 
 ## D-030: Onboarding model: no account, the Apple ID is the account, lazy deployment
 
+> Superseded by D-066. There is still no sign-up and no server-side account, and deployment is still lazy. But the Apple ID is not the account: on the Mac the wallet key belongs to the Mac, and on the web it belongs to the browser's passkey provider.
+
 - **Date:** 2026-12-19
 - **Decision:** There is no sign-up and no server-side account. The Apple ID is the account. The first open asks for one Face ID to create the passkey. The wallet's `C…` address exists immediately and can receive money; deployment stays lazy and happens on the first send. A new device or a reinstall finds the existing wallet (D-031, D-032) and never creates a second one. The only optional question is "What should friends call you?".
 - **VISION edits authorized by the CTO for this session, and no others:** the body of section 5 "Act 1" and the body of "Act 7", replaced with the CTO's text. This is the one exception to D-012.
@@ -332,12 +353,16 @@
 
 ## D-031: Existing-wallet check before creation
 
+> Superseded in part by D-066. The existing-wallet check through iCloud Keychain applies to Hiy web only. A Mac has no synced key to look for.
+
 - **Date:** 2026-12-19
 - **Decision:** Before offering to create a wallet, the app asks iCloud Keychain for an existing Hiy passkey with an assertion request that uses `.preferImmediatelyAvailableCredentials` and a random challenge. If one exists the app restores that wallet; if the wallet descriptor (D-032) has not arrived yet it waits and retries, and never creates a new wallet.
 - **Reason:** CTO. Creating a second passkey for the same Apple ID would leave the user with two wallets and the first one's funds out of sight.
 - **SPEC affected:** §3.4.
 
 ## D-032: Wallet descriptor in a synchronizable Keychain item
+
+> Superseded in part by D-066. The synchronizable descriptor applies to Hiy web only. It cannot carry a Mac wallet to another device.
 
 - **Date:** 2026-12-19
 - **Decision:** The wallet descriptor `{version, credentialId, publicKey, cAddress, network, createdAt}` is stored when the wallet is created, as a generic-password Keychain item with `kSecAttrSynchronizable = true` and `kSecAttrAccessibleAfterFirstUnlock`. It is public data. This is the client half of D-014 (option 1). The relay index by `credentialId` (option 2) stays deferred.
@@ -360,6 +385,8 @@
 
 ## D-035: The Mac pass runs on the software passkey; real Touch ID sign-in is UNVERIFIED
 
+> Superseded by D-047 (a real Touch ID key now signs on the Mac) and D-066.
+
 - **Date:** 2026-12-19
 - **Decision:** `RP_ID` and a paid-team Associated Domains entitlement do not exist yet, so real passkey sign-in cannot run. The Mac app compiles the platform passkey code for macOS and runs on this Mac with the software signer. Real Touch ID sign-in on the Mac is reported UNVERIFIED, as the iPhone build's Face ID path is.
 - **Reason:** CTO. Blocking the whole pass on a domain and a paid team was the alternative.
@@ -381,6 +408,8 @@
 - **SPEC affected:** none.
 
 ## D-038: Fee sponsorship goes through a managed OpenZeppelin Relayer, behind `RelayerClient`
+
+> The App Attest part is superseded by D-065. The relay's own limits remain.
 
 - **Date:** 2026-12-19
 - **Decision:** CTO. For the hackathon the app uses OpenZeppelin's managed relayer service for fee-sponsored transactions (send, claim, refund). The app talks to a `RelayerClient` interface, so the service can be replaced by a self-hosted relayer without changing the app.
@@ -427,6 +456,8 @@
 - **SPEC affected:** none. Supersedes the 400 pt width in D-036.
 
 ## D-045: Onboarding uses the account's name and asks for one only when there is none
+
+> The iPhone paragraph is superseded by D-065: there is no native iPhone app. On the web the name is asked, because a browser does not know the person's name.
 
 - **Date:** 2026-12-19
 - **Decision:** CTO. On the Mac, after "Your wallet is ready", the display name is the full name of this Mac's user account (System Settings > Users & Groups), the same account the profile picture already comes from. The name question is shown only when the account has no full name (empty, or the same as the login short name). The name is trimmed, capped at the usual limit and kept for the next launch.
@@ -567,3 +598,71 @@
 - **Faces.** The Mac remembers people it has hiy'd (name and tag/phone) in `faces.json` and offers them first when choosing a payee. A pasted address is never remembered and exists only in DEBUG builds.
 - **Copy lint.** `address`, `testnet`, `mainnet` and `request` are now banned in screen text (keys under `debug.` are exempt). Schema version 6 adds `tags`, `released_tags`, `signed_nonces`, `faucet_grants`.
 - **Live check.** `npm run e2e:tags` passed, including a faucet transaction `f28b4fbe6c2d04e2539a15057be2020ed7fe3adb3e8f39e7c7a35effadb99aaf`.
+
+## D-065: Platforms: Hiy for Mac and Hiy web; no native iOS or iPadOS app
+
+- **Date:** 2026-12-19
+- **Decision:** CTO (platform direction, point 1). Hiy ships on two surfaces:
+  - **macOS:** the native Hiy app ("Hiy for Mac"), distributed through GitHub Releases. It is not notarized (no paid Apple Developer Program), so first launch needs System Settings > Privacy & Security > "Open Anyway".
+  - **iPhone, Android and any non-Mac computer:** the Hiy web app in the browser, installable as a PWA. iPhone uses Safari; Android uses Chrome.
+  - There is **no native iOS or iPadOS app**. Without the paid program there is no TestFlight, no APNs push, no CloudKit, no Associated Domains and no App Attest.
+- **Reason:** the paid program is not available. Everything on that list needs it, and the Mac app can live without it (D-047), but a distributable iPhone app cannot.
+- **Status:** the Mac app is built for testnet. It is not yet published on GitHub Releases. The web app is **not built**; only the static passkey-domain file exists (`web/passkey-domain`, D-046).
+- **Supersedes:** the iPad test device and `TEAM_ID` (D-007); the iPhone paragraph of D-045; the App Attest stub (D-025, D-038); the freeze on VISION and SPEC (D-012), for the sections listed under "Updated 19 Dec 2026". It widens D-005 to "no CloudKit at all".
+- **Not changed (code):** the `ios/HiyApp` target and the iOS-facing parts of `HiyKit` stay in the repository. This session changes documents only. They are not a shipped product. What to do with them is listed as a QUESTION.
+- **Documents:** `docs/PLATFORMS.md` is the source of truth for this and D-066 to D-072.
+- **SPEC affected:** 0, 1, 2.1, 2.3, 8, 10, 11. VISION 1, 7.
+
+## D-066: Wallet keys: a Touch ID key on the Mac, a passkey on the web
+
+- **Date:** 2026-12-19
+- **Decision:** CTO (point 2).
+  - **Mac:** a Secure Enclave P-256 key behind Touch ID, with the Mac's password as the fallback (D-047). It is device-bound: no iCloud sync and no restore on a new Mac. The onboarding headline is "No sign-up. Just your Touch ID."
+  - **Web:** a WebAuthn passkey: iCloud Keychain on iPhone, Google Password Manager on Android. The testnet relying party ID (`RP_ID`) is `hiy-passkey.vercel.app` (D-046). A permanent domain has to be chosen before real users, because a passkey is bound to its domain for good.
+  - Both produce the same signature format for the same smart-account contracts: P-256 over `authenticatorData || SHA256(clientDataJSON)`, which the verifier checks without looking at the origin or the rpIdHash (D-020).
+- **Words:** "passkey" means the web key. "Touch ID key" means the Secure Enclave key on the Mac. See GLOSSARY.
+- **Consequences:** the web app has to be served from `hiy-passkey.vercel.app` or a subdomain of it, because a WebAuthn `RP_ID` must be the page's own domain or a parent of it. Choosing the permanent domain is a blocker for real users, not for the hackathon.
+- **Supersedes:** D-030 (the Apple ID is the account), D-031 and D-032 for the Mac, D-035. D-047 is kept and is now the Mac rule, not a stopgap; its "Later" line (switch to a synced passkey with a paid team) only matters if a paid program ever exists, and is not planned.
+- **SPEC affected:** 3.1, 3.2, 3.4. VISION 5 Act 1 and Act 7.
+
+## D-067: Mac and web users share everything
+
+- **Date:** 2026-12-19
+- **Decision:** CTO (point 3). Both platforms talk to one relay and the same contracts. Tags, faces, hiys, asks, claims, hiyves and bills are the same objects on both. A Mac user can hiy, ask and share a hiyve with a web user and the other way round.
+- **Reason:** the smart account only sees a P-256 signature (D-066), so the platform of the signer does not matter to the chain or to the relay.
+- **Status:** the Mac half works against the relay today. The web half is not built, so cross-platform use is **UNVERIFIED** until it exists.
+- **SPEC affected:** 1.
+
+## D-068: Two wallets for one person on both platforms
+
+- **Date:** 2026-12-19
+- **Decision:** CTO (point 4). A person who uses Hiy on a Mac and on a phone gets two separate wallets, because the Mac key cannot sync to a phone. Hackathon guidance: one device per person.
+- **Future (planned, not decided in detail):** add a phone passkey as a second signer on the same smart account. D-015 already makes the address depend on the full signer set, so that needs a design for how the address stays one address. Not built.
+- **SPEC affected:** 3.4.
+
+## D-069: Ramps are relay adapters shared by both platforms; mocked for the hackathon
+
+- **Date:** 2026-12-19
+- **Decision:** CTO (point 5). Linq (Nigeria, NGN) and Koywe (Latin America) sit behind relay adapters that both platforms use. For the hackathon both are mocked and shown as test mode on both. Open items are unchanged: Koywe Stellar support (the blocker for real LatAm ramps), and Linq partner docs and rate card (SPEC 11 P1, P2, D5).
+- **SPEC affected:** 5, 10, 11 (no change to the open items).
+
+## D-070: One https invite link
+
+- **Date:** 2026-12-19
+- **Decision:** CTO (point 6). An invite is one https link. The page it opens offers "Open in Hiy for Mac" (the `hiy://` scheme) or "Continue on the web". This replaces Universal Links, `MFMessageComposeViewController` and iOS-only deferred links.
+- **Status:** not built. The Mac app does not register `hiy://` yet and no invite page exists.
+- **SPEC affected:** 6.1.
+
+## D-071: The relay must be hosted over https
+
+- **Date:** 2026-12-19
+- **Decision:** CTO (point 7). The relay has to run on the internet over https before anyone other than the developer can use Hiy. `127.0.0.1` is for development only. The web app cannot talk to a local relay at all.
+- **Status:** not built. The host, the domain and the production secrets handling are open (QUESTIONS).
+- **SPEC affected:** 1, 10.
+
+## D-072: Android is served through the web app
+
+- **Date:** 2026-12-19
+- **Decision:** CTO (point 8). Android users use Hiy web in Chrome, installed as a PWA. This replaces VISION's "Android users are not served in the first release" and SPEC 11 D1 ("Apple-only first").
+- **Status:** the web app is not built, so no Android user can use Hiy yet.
+- **VISION affected:** 3, 9 (item 1). **SPEC affected:** 11 D1.

@@ -1,6 +1,6 @@
 # Relay v1 API
 
-The HTTP contract between the iOS app (`HiyStellar/RelayClient.swift`) and the relay (`relay/src/server`). Both sides test against the same sample bodies in `docs/vectors/relay-v1/*.json`. Testnet only.
+The HTTP contract between the clients and the relay (`relay/src/server`). Today the client is the Mac app (`HiyStellar/RelayClient.swift`); the web app will use the same contract (D-067). Updated 19 Dec 2026: see D-065 and PLATFORMS.md. Both sides test against the same sample bodies in `docs/vectors/relay-v1/*.json`. Testnet only.
 
 Decisions behind it: D-002 (the relay is the transaction source and fee payer), D-010 (the client builds the digest), D-021 (prepare / submit), D-022 (the client checks what it signs).
 
@@ -23,7 +23,7 @@ The relay builds and pays for every transaction. It never holds a user key and n
 
 ## Authentication
 
-Every `/v1` request is gated by App Attest. In this build the check is a stub: with `HIY_DEV_SKIP_ATTEST=true` the relay accepts requests without attestation and logs a warning for each one. The relay refuses to start with that flag when `NODE_ENV=production`, and the middleware rejects every request in production because attestation is not implemented yet. The real header is not defined here.
+Every `/v1` request is gated by App Attest. (Updated 19 Dec 2026, D-065: App Attest is not used on any platform; there is no paid Apple Developer Program. The stub and the gate described here stay only until the replacement controls in SPEC section 8 are the gate. Read "App Attest" below as that gate.) In this build the check is a stub: with `HIY_DEV_SKIP_ATTEST=true` the relay accepts requests without attestation and logs a warning for each one. The relay refuses to start with that flag when `NODE_ENV=production`, and the middleware rejects every request in production because attestation is not implemented yet. The real header is not defined here.
 
 ## Endpoints
 

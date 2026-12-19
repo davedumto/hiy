@@ -1,4 +1,6 @@
-# Onboarding: "No sign-up. Just your iCloud."
+# Onboarding: "No sign-up. Just your Touch ID." (Mac) and the passkey flow (web)
+
+Updated 19 Dec 2026: see D-065, D-066 and PLATFORMS.md. **The iCloud model in this document is the web passkey model only.** On the Mac the wallet key is a Secure Enclave key behind Touch ID that stays on that Mac (D-047), so the Apple ID is not the account, there is no iCloud descriptor to wait for, and a new Mac starts a new wallet. The Mac headline is "No sign-up. Just your Touch ID." There is no iPhone app. The web app is planned and not built, so the states for iCloud Keychain and `waitingForICloud` below describe a design that no shipped client uses yet (what the current Mac build does with them: UNVERIFIED). Rule 1 ("One wallet per Apple ID") is the web rule; on a Mac it is one wallet per Mac.
 
 First launch, reinstall and new device in one flow. The Apple ID is the account. There is no server-side sign-up. The decisions behind it: D-026 (own signing path), D-031 (L5 model), D-032 (L6 existing-wallet check, L7 descriptor), D-033 (L8 local address derivation). Vision: `docs/Hiy_Product_Vision.md` section 5, Act 1 and Act 7.
 

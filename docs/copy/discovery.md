@@ -1,5 +1,7 @@
 # Copy and naming: discovery (Phase 1)
 
+Updated 19 Dec 2026: this file is a record of the copy as it was on that day. Its iPhone, iCloud and Face ID rows (for example section 2.7) describe screens for platforms the project no longer ships: there is no native iOS app and the Mac headline is now "No sign-up. Just your Touch ID." (D-065, D-066, PLATFORMS.md). The keys it lists are kept in `shared/copy/en.json`.
+
 Written 19 December 2026 on branch `docs/copy-discovery`. Nothing in the code was edited to produce this file.
 
 Brief: the "COPY AND NAMING FIX" session. Decisions B1 to B10 and the copy deck are in that brief; they are recorded in `DECISIONS.md` at the start of Phase 2, not here.

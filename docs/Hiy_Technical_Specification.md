@@ -127,8 +127,7 @@ Unverified: the builder names in v2 (`OZSmartAccountBuilders`, `SmartAccountUtil
 
 ### 3.1 Identity and contact discovery [CONFIRMED]
 
-- `CKContainer.default().fetchUserRecordID()` gives an app-scoped identifier with no sign-in screen. No login flow, no email box, no password.
-- **Name and profile photo:** CloudKit surfaces the user's name and avatar from their Apple ID with no additional sign-in. Hoy (gethoy.app) confirms this works on iPhone and iPad using the same CloudKit-only approach. The exact API (likely `CKDiscoverAllUserIdentitiesOperation` returning `CKUserIdentity` with `nameComponents`, plus a CloudKit asset for the photo) must be pinned during the Swift build phase. [PARTIAL — confirm exact call against Hoy's behaviour]
+- `CKContainer.default().fetchUserRecordID()` gives an app-scoped identifier with no sign-in screen.
 - Friend discovery needs the user to grant discoverability (`CKContainer.requestApplicationPermission` with `userDiscoverability`). Apple performs the matching from the user's Contacts, using `CKDiscoverAllUserIdentitiesOperation` or `discoverUserIdentity(withPhoneNumber:)`. Hiy never accesses Contacts directly.
 - Profile data (name, avatar, wallet address) lives in the private database and is shared to channel participants through the shared zone only. Nothing wallet-related goes to the public database.
 

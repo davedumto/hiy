@@ -104,6 +104,67 @@ final class SnapshotTests: XCTestCase {
         try render(ExpandedRootView(model: m), size: ExpandedRootView.size, name: "window-tobi")
     }
 
+    /// The window and popover as the menu bar controller really builds them (title bar, safe areas), not a borderless stand-in.
+    func testRealChromeLeavesRoomBelowTheComposer() async throws {
+        _ = NSApplication.shared
+        let m = try await model()
+        try realChrome(m)
+    }
+
+    private func realChrome(_ m: AppModel) throws {
+        m.sampleDataOn = true
+        m.select(SampleData.tobiChannel)
+        let controller = MenuBarController(model: m)
+        m.setExpanded(true)
+        let window = try XCTUnwrap(controller.windowForTesting)
+        let content = try XCTUnwrap(window.contentView)
+        content.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        content.layoutSubtreeIfNeeded()
+        XCTAssertEqual(content.frame.height, 752, accuracy: 1)
+        if let dir = ProcessInfo.processInfo.environment["HIY_SNAPSHOT_DIR"], let rep = content.bitmapImageRepForCachingDisplay(in: content.bounds) {
+            content.cacheDisplay(in: content.bounds, to: rep)
+            try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            try rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir).appendingPathComponent("real-window.png"))
+        }
+        if let rep = content.bitmapImageRepForCachingDisplay(in: content.bounds) {
+            content.cacheDisplay(in: content.bounds, to: rep)
+            let scale = rep.pixelsWide / 640
+            // The detail pane reaches the top edge (no strip of unpainted window above it) and the composer leaves a gap above the bottom edge.
+            let top = try XCTUnwrap(rep.colorAt(x: 400 * scale, y: 1 * scale)?.usingColorSpace(.sRGB))
+            XCTAssertLessThan(top.redComponent, 0.5, "unpainted strip above the detail pane")
+            let bottom = try XCTUnwrap(rep.colorAt(x: 400 * scale, y: rep.pixelsHigh - 2)?.usingColorSpace(.sRGB))
+            let above = try XCTUnwrap(rep.colorAt(x: 400 * scale, y: rep.pixelsHigh - 8 * scale)?.usingColorSpace(.sRGB))
+            XCTAssertEqual(bottom.redComponent, above.redComponent, accuracy: 0.02, "composer runs into the bottom edge")
+        }
+        let pop = try XCTUnwrap(controller.popoverForTesting.contentViewController?.view)
+        pop.frame = NSRect(origin: .zero, size: PopoverRootView.size)
+        pop.layoutSubtreeIfNeeded()
+        print("REAL-POPOVER insets top=\(pop.safeAreaInsets.top) bottom=\(pop.safeAreaInsets.bottom) frame=\(pop.frame)")
+        m.setExpanded(false)
+        let anchorWindow = NSWindow(contentRect: NSRect(x: 200, y: 600, width: 400, height: 40), styleMask: [.borderless], backing: .buffered, defer: false)
+        anchorWindow.makeKeyAndOrderFront(nil)
+        let popover = NSPopover()
+        popover.behavior = .applicationDefined
+        popover.contentSize = PopoverRootView.size
+        let host = NSHostingController(rootView: PopoverRootView(model: m))
+        host.sizingOptions = []
+        popover.contentViewController = host
+        popover.show(relativeTo: anchorWindow.contentView!.bounds, of: anchorWindow.contentView!, preferredEdge: .minY)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.8))
+        if let pw = host.view.window {
+            let v = host.view
+            print("REAL-POPOVER shown=\(popover.isShown) windowFrame=\(pw.frame) viewFrame=\(v.frame) inWindow=\(v.convert(v.bounds, to: nil)) insets=\(v.safeAreaInsets)")
+            if let dir = ProcessInfo.processInfo.environment["HIY_SNAPSHOT_DIR"], let root = pw.contentView?.superview ?? pw.contentView, let rep = root.bitmapImageRepForCachingDisplay(in: root.bounds) {
+                root.cacheDisplay(in: root.bounds, to: rep)
+                try rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir).appendingPathComponent("real-popover.png"))
+            }
+        }
+        popover.close(); anchorWindow.close()
+        print("REAL-WINDOW insets top=\(content.safeAreaInsets.top) bottom=\(content.safeAreaInsets.bottom) frame=\(content.frame)")
+        m.setExpanded(false)
+    }
+
     func testOnboardingScreens() async throws {
         let address = try StellarAddress(kind: .contract, payload: Data(repeating: 9, count: 32))
         for (name, state) in [

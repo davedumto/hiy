@@ -1,0 +1,38 @@
+{
+  "network": "testnet",
+  "networkPassphrase": "Test SDF Network ; September 2015",
+  "deployedAt": "2026-12-19T01:02:31.865Z",
+  "deployer": "GAS3MOAZZTXRZXDBVLS5GH2FTTUNRPLGOM43IXN6CES7773D2NIUBV6F",
+  "openzeppelin": {
+    "repository": "https://github.com/OpenZeppelin/stellar-contracts",
+    "tag": "v0.8.0",
+    "commit": "ddc327eb92d63709436da3a8455f641c2d5476c5"
+  },
+  "contracts": {
+    "webauthnVerifier": {
+      "wasmHash": "2346d486a8ac4620fbf679af354fd0a5aade37050872caf7c59be4dbca1c5c64",
+      "wasmFile": "hiy_webauthn_verifier.wasm",
+      "wasmBytes": 12258,
+      "uploadTx": "54e994456caad4bb1e095d90fb071f5aacd55357169a3914fd9d86ba0608f808",
+      "id": "CB5JK6RG2GZQLTWKYYAUY2CKRYII6Z2RQHKTXHKHZQH5AX4AXKB5H3Y7",
+      "deployTx": "6e0daf6ede60dbff190fa86478caccf48c989c0c99f19b952ed9a816bb97093c"
+    },
+    "accountFactory": {
+      "wasmHash": "6d62cd518c4c7a91add36581ad9103704dc131644a9b7f50674ea129021f57a0",
+      "wasmFile": "hiy_account_factory.wasm",
+      "wasmBytes": 7128,
+      "uploadTx": "474c3059642f31a4aa5bdd2679d84b99a257c55e7573639ace0c763e736964c8",
+      "id": "CDY3E2YEVW7FQ5N4KHKRJOF57OBJMRYUJ2EWQJ4NYOTBUEGPE437NRHY",
+      "deployTx": "b77e01d424058e5e83a776c97f9b70f7da4006306dba4d628bedec581d6abe1d",
+      "constructorArgs": {
+        "account_wasm_hash": "4eb1b3afb428ee981157b421867907536fec126e0ba1ea1beadfa74e83a7a88e"
+      }
+    },
+    "smartAccount": {
+      "wasmHash": "4eb1b3afb428ee981157b421867907536fec126e0ba1ea1beadfa74e83a7a88e",
+      "wasmFile": "hiy_smart_account.wasm",
+      "wasmBytes": 47541,
+      "uploadTx": "95f683dc5218a5ab6996d28471452778090bd404e89003be333fdb23766eecb8"
+    }
+  }
+}

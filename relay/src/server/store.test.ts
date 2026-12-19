@@ -181,7 +181,7 @@ describe("Store", () => {
       const path = join(tmp(), "fresh.sqlite");
       open(path).close();
       const raw = new Database(path);
-      assert.equal(raw.pragma("user_version", { simple: true }), 8);
+      assert.equal(raw.pragma("user_version", { simple: true }), 9);
       raw.close();
       const s = open(path);
       assert.doesNotThrow(() => s.insertHiy(transfer({ state: "rejected", strikes: MAX_STRIKES })));
@@ -233,9 +233,9 @@ describe("Store", () => {
         s.close();
 
         const raw = new Database(path);
-        assert.equal(raw.pragma("user_version", { simple: true }), 8);
+        assert.equal(raw.pragma("user_version", { simple: true }), 9);
         const tables = (raw.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all() as Array<{ name: string }>).map((r) => r.name);
-        assert.deepEqual(tables, ["accounts", "asks", "claim_calls", "claims", "deploy_requests", "faucet_grants", "phone_codes", "prepared_hiys", "released_tags", "sessions", "signed_nonces", "sponsored_txs", "tags", "voice_notes"], "no leftover temporary table");
+        assert.deepEqual(tables, ["accounts", "asks", "bill_events", "bill_shares", "bills", "claim_calls", "claims", "deploy_requests", "faucet_grants", "hiyve_members", "hiyves", "phone_codes", "prepared_hiys", "released_tags", "sessions", "signed_nonces", "sponsored_txs", "tags", "voice_notes"], "no leftover temporary table");
         raw.close();
       });
 
@@ -345,7 +345,7 @@ describe("Store", () => {
       s.close();
 
       const after = new Database(path);
-      assert.equal(after.pragma("user_version", { simple: true }), 8);
+      assert.equal(after.pragma("user_version", { simple: true }), 9);
       const names = (after.prepare("SELECT name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name").all() as Array<{ name: string }>).map((r) => r.name);
       assert.deepEqual(names.filter((n) => /drop|transfer/.test(n)), [], "no retired name is left in the schema");
       after.close();
@@ -439,7 +439,7 @@ describe("Store", () => {
       assert.equal(s.beginFaucetGrant("C1", 5n, 100), false);
       s.close();
       const after = new Database(path);
-      assert.equal(after.pragma("user_version", { simple: true }), 8);
+      assert.equal(after.pragma("user_version", { simple: true }), 9);
       after.close();
       open(path).close();
     });
@@ -455,7 +455,7 @@ describe("Store", () => {
       first.beginFaucetGrant("C1", 5n, 100);
       first.close();
       const raw = new Database(path);
-      raw.exec("DROP TABLE sessions; DROP TABLE asks; DROP TABLE voice_notes;");
+      raw.exec("DROP TABLE bill_events; DROP TABLE bill_shares; DROP TABLE bills; DROP TABLE hiyve_members; DROP TABLE hiyves; DROP TABLE sessions; DROP TABLE asks; DROP TABLE voice_notes;");
       raw.pragma("user_version = 6");
       raw.close();
 
@@ -471,7 +471,7 @@ describe("Store", () => {
       assert.equal(s.getSession("h1")?.address, "C1");
       s.close();
       const after = new Database(path);
-      assert.equal(after.pragma("user_version", { simple: true }), 8);
+      assert.equal(after.pragma("user_version", { simple: true }), 9);
       after.close();
       open(path).close();
     });
@@ -484,7 +484,7 @@ describe("Store", () => {
       first.insertSession("h1", "C1", 1, 100);
       first.close();
       const raw = new Database(path);
-      raw.exec("DROP TABLE voice_notes;");
+      raw.exec("DROP TABLE bill_events; DROP TABLE bill_shares; DROP TABLE bills; DROP TABLE hiyve_members; DROP TABLE hiyves; DROP TABLE voice_notes;");
       raw.pragma("user_version = 7");
       raw.close();
 
@@ -501,12 +501,44 @@ describe("Store", () => {
       assert.equal(s.countVoiceSince("C1", 51), 0);
       s.close();
       const after = new Database(path);
-      assert.equal(after.pragma("user_version", { simple: true }), 8);
+      assert.equal(after.pragma("user_version", { simple: true }), 9);
       after.close();
       open(path).close();
     });
 
-    it("refuses a database written by a newer schema", () => {
+    it("migrates a v8 file to v9 (hiyves, bills) and keeps every row, voice notes included", () => {
+      const path = join(tmp(), "v8.sqlite");
+      const first = open(path);
+      first.putAccount({ address: "C1", credentialId: "c", publicKey: "p", deployTxHash: null, createdAt: 1 });
+      first.insertVoice({ id: "b".repeat(32), uploader: "C1", recipient: "C2", durationMs: 1500, size: 4, createdAt: 50 }, Buffer.from([1, 2, 3, 4]));
+      first.close();
+      const raw = new Database(path);
+      raw.exec("DROP TABLE bill_events; DROP TABLE bill_shares; DROP TABLE bills; DROP TABLE hiyve_members; DROP TABLE hiyves");
+      raw.pragma("user_version = 8");
+      raw.close();
+
+      const s = open(path);
+      assert.equal(s.getAccount("C1")?.address, "C1");
+      assert.equal(s.getVoiceMeta("b".repeat(32))?.durationMs, 1500);
+      s.insertHiyve({ id: "h".repeat(32), idempotencyKey: "k", creator: "C1", name: "Flat", createdAt: 5 }, ["C1", "C2"]);
+      s.insertBill({ id: "d".repeat(32), hiyveId: "h".repeat(32), idempotencyKey: "bk", creator: "C1", title: "Dinner", total: 10n, state: "open", createdAt: 6, settledAt: null }, [
+        { address: "C1", amount: 5n, paid: true }, { address: "C2", amount: 5n, paid: false },
+      ]);
+      assert.equal(s.getHiyve("h".repeat(32))?.members.length, 2);
+      assert.equal(s.getBill("d".repeat(32))?.shares.length, 2);
+      assert.equal(s.markSharePaid("d".repeat(32), "C2", "p1", "tx", 7), true);
+      assert.equal(s.markSharePaid("d".repeat(32), "C2", "p2", "tx2", 8), false, "a share is paid once");
+      assert.equal(s.settleBillIfComplete("d".repeat(32), 9), true);
+      assert.equal(s.settleBillIfComplete("d".repeat(32), 10), false, "and a bill settles once");
+      assert.equal(s.settledEventCount("d".repeat(32)), 1);
+      s.close();
+      const after = new Database(path);
+      assert.equal(after.pragma("user_version", { simple: true }), 9);
+      after.close();
+      open(path).close();
+    });
+
+;    it("refuses a database written by a newer schema", () => {
       const path = join(tmp(), "future.sqlite");
       const raw = new Database(path);
       raw.pragma("user_version = 99");

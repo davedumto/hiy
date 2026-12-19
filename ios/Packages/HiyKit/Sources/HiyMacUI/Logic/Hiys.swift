@@ -14,8 +14,11 @@ public struct OutgoingHiy: Equatable, Sendable {
     public let askID: String?
     /// A voice note already uploaded for this recipient (D-079).
     public let voiceID: String?
+    /// The bill whose share this hiy pays, when it does (D-091).
+    public let billID: String?
 
-    public init(from: StellarAddress, route: HiyRoute, amount: USDCAmount, reason: String, claimID: ClaimID, askID: String? = nil, voiceID: String? = nil) {
+    public init(from: StellarAddress, route: HiyRoute, amount: USDCAmount, reason: String, claimID: ClaimID, askID: String? = nil, voiceID: String? = nil, billID: String? = nil) {
+        self.billID = billID
         self.askID = askID
         self.voiceID = voiceID
         self.from = from

@@ -164,7 +164,7 @@ private struct AmountSheet: View {
         VStack(spacing: 0) {
             NavBar(title: Copy.text(flow.mode == .ask ? "amount.sheet.modeAsk" : "home.actions.hiy"), leading: Copy.text("common.cancel"), showsChevron: false,
                    trailing: AnyView(BalanceHeader(model: model, style: .chip)),
-                   center: flow.payingAsk == nil && model.asksEnabled ? AnyView(ModePicker(mode: $flow.mode)) : nil) { cancel() }
+                   center: !flow.hasFixedAmount && model.asksEnabled ? AnyView(ModePicker(mode: $flow.mode)) : nil) { cancel() }
                 .keyboardShortcut(.cancelAction)
             Pill { Text(Copy.text(flow.mode == .ask ? "ask.sheet.title" : "hiy.send.amount.title", ["name": flow.recipient.name])).font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.primary) }.padding(.top, 4)
             AmountText(text: flow.amountDisplay).padding(.top, 6)
@@ -173,7 +173,7 @@ private struct AmountSheet: View {
             Field(placeholder: Copy.text("amount.sheet.reason"), text: $flow.reason) { confirm() }
                 .padding(.horizontal, 16).padding(.top, 8)
             if flow.canAttachVoice { VoiceButton(flow: flow).padding(.horizontal, 16).padding(.top, 8) }
-            if flow.payingAsk == nil { Keypad { flow.entry.press($0) }.padding(.horizontal, 16).padding(.top, 10) }
+            if !flow.hasFixedAmount { Keypad { flow.entry.press($0) }.padding(.horizontal, 16).padding(.top, 10) }
             if !model.isOnline {
                 Text(Copy.text("error.offline")).font(Theme.font(Theme.Size.small)).foregroundStyle(Theme.Text.tertiary).padding(.top, 8)
             }
@@ -185,16 +185,16 @@ private struct AmountSheet: View {
         .focusable().focused($focused).focusEffectDisabled()
         .onAppear { focused = true }
         .onKeyPress(characters: .decimalDigits) { press in
-            guard flow.payingAsk == nil else { return .ignored }
+            guard !flow.hasFixedAmount else { return .ignored }
             guard let digit = press.characters.first?.wholeNumberValue else { return .ignored }
             flow.entry.press(.digit(digit)); return .handled
         }
         .onKeyPress(characters: CharacterSet(charactersIn: ".,")) { _ in
-            guard flow.payingAsk == nil else { return .ignored }
+            guard !flow.hasFixedAmount else { return .ignored }
             flow.entry.press(.point); return .handled
         }
         .onKeyPress(.delete) {
-            guard flow.payingAsk == nil else { return .ignored }
+            guard !flow.hasFixedAmount else { return .ignored }
             flow.entry.press(.delete); return .handled
         }
     }

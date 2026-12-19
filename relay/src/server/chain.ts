@@ -12,6 +12,7 @@ import { entryFromBase64 } from "../entries.js";
 import { externalSignerScVal } from "../smartAccount.js";
 import { buildTx, describeError, type Network } from "../stellar.js";
 import { ApiError } from "./errors.js";
+import { SenderPool } from "./senders.js";
 import { KeyedMutex } from "./mutex.js";
 import { DEPLOY_FUNCTION, PREDICT_FUNCTION, type Policy } from "./policy.js";
 import { ESCROW_ERROR, callOp, getClaimCall, type CallSpec } from "./escrow.js";
@@ -83,6 +84,11 @@ export interface StellarGatewayOptions {
   pollSeconds: number;
   /** Shared so that all sends from the relay account queue up. */
   mutex?: KeyedMutex;
+  /**
+   * Sender accounts (D-092). When there are some, every transaction that needs no particular source goes out from a free
+   * one, so many run at once. The faucet keeps the relay account, which is its sender.
+   */
+  senders?: SenderPool;
 }
 
 /**
@@ -105,6 +111,7 @@ export class StellarGateway implements ChainGateway {
   private readonly policy: Policy;
   private readonly pollSeconds: number;
   private readonly mutex: KeyedMutex;
+  private readonly senders: SenderPool | undefined;
 
   constructor(o: StellarGatewayOptions) {
     this.net = o.net;
@@ -115,6 +122,7 @@ export class StellarGateway implements ChainGateway {
     this.policy = o.policy;
     this.pollSeconds = o.pollSeconds;
     this.mutex = o.mutex ?? new KeyedMutex();
+    this.senders = o.senders;
   }
 
   get networkPassphrase(): string {
@@ -191,7 +199,7 @@ export class StellarGateway implements ChainGateway {
     this.policy.assertCall(this.usdcSac, TRANSFER_FUNCTION);
     const op = callOperation(this.usdcSac, TRANSFER_FUNCTION, transferArgs({ from: this.relay.publicKey(), to, amount }));
     // Recording mode: the relay is the source and the sender, so the host adds source-account credentials by itself.
-    const { txHash, outcome } = await this.execute(op, undefined);
+    const { txHash, outcome } = await this.execute(op, undefined, undefined, "relay");
     return { txHash, outcome };
   }
 
@@ -243,13 +251,24 @@ export class StellarGateway implements ChainGateway {
     op: xdr.Operation,
     authMode: "enforce" | undefined,
     onSent?: (txHash: string) => void,
+    source: "any" | "relay" = "any",
   ): Promise<SentTransfer & { returnValue?: xdr.ScVal }> {
-    return this.mutex.run(SOURCE_LOCK, async () => {
-      const tx = await this.network(() => buildTx(this.net, this.relay, op));
+    if (this.senders && source === "any") return this.senders.lease((account) => this.send(account, op, authMode, onSent));
+    return this.mutex.run(SOURCE_LOCK, () => this.send(this.relay, op, authMode, onSent));
+  }
+
+  private async send(
+    source: Keypair,
+    op: xdr.Operation,
+    authMode: "enforce" | undefined,
+    onSent?: (txHash: string) => void,
+  ): Promise<SentTransfer & { returnValue?: xdr.ScVal }> {
+    {
+      const tx = await this.network(() => buildTx(this.net, source, op));
       const sim = await this.network(() => this.net.rpc.simulateTransaction(tx, undefined, authMode));
       if (!rpc.Api.isSimulationSuccess(sim)) throw this.simulationFailure(sim, "simulation failed");
       const ready = rpc.assembleTransaction(tx, sim).build();
-      ready.sign(this.relay);
+      ready.sign(source);
       const sent = await this.network(() => this.net.rpc.sendTransaction(ready));
       if (sent.status === "ERROR") {
         const cause = sent.errorResult ? describeTransactionResult(sent.errorResult) : "unknown";
@@ -262,7 +281,7 @@ export class StellarGateway implements ChainGateway {
       const done = await this.network(() => this.net.rpc.pollTransaction(sent.hash, { attempts: this.pollSeconds }));
       const returnValue = done.status === rpc.Api.GetTransactionStatus.SUCCESS ? done.returnValue : undefined;
       return { txHash: sent.hash, outcome: this.outcomeOf(done), ...(returnValue ? { returnValue } : {}) };
-    });
+    }
   }
 
   private outcomeOf(r: rpc.Api.GetTransactionResponse): TxOutcome {

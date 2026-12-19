@@ -89,3 +89,23 @@ Source: `ios/Packages/HiyKit/Sources/HiyMacUI/Views/` unless a path is given.
 
 `Views/ThreadViews.swift`. A play button, a waveform (`WaveformPeaks.count` bars) and the length. Playing fills the bars left to right (a `TimelineView`, no animation when Reduce Motion is on) and the button becomes a square stop. A note this Mac recorded draws its real waveform; one it has not heard yet draws a plain one until it is played (the file is fetched once, then kept). `VoiceNoteCard` is the same control inside a hiy card (`HiyCard.voice`). One note plays at a time. Failures say "Couldn't play that voice note." **Accessibility:** "Play voice note" / "Stop voice note"; the card is labelled "Voice note, {duration}". **Screens:** `popover-thread-voice`.
 
+
+## HoneycombView (a hiyve's people)
+
+`Views/HoneycombView.swift`, layout in `HoneycombLayout` (`Logic/Hiyves.swift`, pure and tested). 2 to 12 pointy hexagons that touch like a honeycomb: a pair or a trio in one row, up to six in two rows of three, then rows of four (`rowCounts`, the longer rows first; rows sit in the gaps of the row above). **Cell states:** *member* (the person's own avatar colour, a hiyve with no bill), *owes* (empty cell, honey rim, name's first letter in `Theme.Text.primary`), *paid* (filled `Theme.Accent.honey`, letter in `Theme.Text.onTint`; the one who paid the bill counts as paid). **Motion:** a cell springs when it changes state, and when a bill settles the whole comb pulses once. With Reduce Motion on, nothing moves and the colours just change. **Accessibility:** one element, "{count} people, {paid} paid". **Screens:** `popover-hiyve-two`, `popover-hiyve-bill-five`, `window-hiyve-bill-twelve-settled`.
+
+## HiyveMembersCard
+
+`Views/HiyveViews.swift`. The first card of a hiyve's thread: the honeycomb of everyone in it, "{n} members" and a "Share a bill" `SecondaryButton`. Once the hiyve has a bill the bills carry the honeycomb, so this shrinks to one slim line (the count and a small "Share a bill" capsule). Tokens: `Theme.Surface.fill2`, `Theme.Radius.hiyCard` (18 points when slim).
+
+## BillCardView (bill card)
+
+`Views/HiyveViews.swift`. A bill in a hiyve's thread (D-091): title and total, the honeycomb of who has paid, a progress bar and "{collected} of {total} settled". **Footer:** for someone who owes a share, `PrimaryButton` "Pay my {amount}" (the amount sheet with the share's amount locked and the bill's name as the note); for the one who paid, "Waiting on {n}"; for someone who paid, "Paid ✓"; settled: a honey rim, "Sweet. Everyone's in." and the line under it. **Screens:** `popover-hiyve-bill-five`, `popover-hiyve-bill-five-light`, `window-hiyve-bill-twelve-settled`.
+
+## NewHiyveScreen and ShareBillScreen
+
+`Views/HiyveViews.swift`. *Start a hiyve* (route `.newHiyve`, from the gear menu or the sidebar's "Start a hiyve" row): a name, an "Add someone by @tag" field, and the people this Mac has hiy'd who are on Hiy, each with a honey check; "{n} of 12 people, you included"; "Open the hiyve". *Share a bill* (route `.shareBill(hiyveID)`): what it was, what you paid, who shares it (everyone checked, including you), "{amount} each" computed by the same even division the relay uses (`Bill.divide`), "Share it". Both keep their errors on the screen in `Theme.Action.destructiveText`, and say nothing when Touch ID is cancelled. **Screens:** `popover-hiyve-new`, `popover-hiyve-share-bill`.
+
+## SettingsMenuCard, BackChevron, WalletCardBackground
+
+`Views/RootViews.swift`, `Views/Components.swift`, `Views/BalanceHeader.swift`. *SettingsMenuCard*: the gear's glass pane (rows: Hiy, Start a hiyve, Wallet, Settings; each a honey glyph in a glass tile, a honey rim on the hovered row; `.glassEffect` on macOS 26, `.ultraThinMaterial` before). *BackChevron*: the back arrow as an SF Symbol so it sits on the text's centre line; the whole control is the hit area. *WalletCardBackground*: the balance card's honey gradient, richer in light appearance. **Screens:** `settings-menu-card`, `settings-menu-card-light`.

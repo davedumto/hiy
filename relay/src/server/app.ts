@@ -20,6 +20,7 @@ import type { Policy } from "./policy.js";
 import { FaucetService } from "./faucet.js";
 import { RateLimiter, enforceLimit } from "./rateLimit.js";
 import { AskService, SessionService } from "./asks.js";
+import { HiyveService } from "./hiyves.js";
 import { MAX_VOICE_BYTES, VoiceService } from "./voice.js";
 import { TagService } from "./tags.js";
 import * as schemas from "./schemas.js";
@@ -89,6 +90,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const faucet = new FaucetService({ store, chain, mutex, now, config: config.faucet });
   const sessions = new SessionService({ store, chain, now });
   const asks = new AskService({ store, chain, now, limitAccount });
+  const hiyves = new HiyveService({ store, now, limitAccount });
   const voice = new VoiceService({ store, now, limitAccount });
 
   // Claims (D-041): present only when an escrow is deployed.
@@ -199,6 +201,27 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.post("/v1/asks/:askId/decline", async (request) => {
     const me = sessions.authenticate(request.headers.authorization);
     return schemas.askView.parse(asks.decline(me, parseWith(schemas.askParams, request.params).askId));
+  });
+  // Hiyves and bills (D-091): members only, session-checked.
+  app.post("/v1/hiyves", async (request) => {
+    const me = sessions.authenticate(request.headers.authorization);
+    return schemas.hiyveView.parse(hiyves.create(me, parseWith(schemas.hiyveCreateRequest, request.body)));
+  });
+  app.get("/v1/hiyves", async (request) => {
+    const me = sessions.authenticate(request.headers.authorization);
+    return schemas.hiyvesResponse.parse({ hiyves: hiyves.list(me) });
+  });
+  app.get("/v1/hiyves/:hiyveId", async (request) => {
+    const me = sessions.authenticate(request.headers.authorization);
+    return schemas.hiyveView.parse(hiyves.get(me, parseWith(schemas.hiyveParams, request.params).hiyveId));
+  });
+  app.post("/v1/hiyves/:hiyveId/bills", async (request) => {
+    const me = sessions.authenticate(request.headers.authorization);
+    return schemas.billView.parse(hiyves.createBill(me, parseWith(schemas.hiyveParams, request.params).hiyveId, parseWith(schemas.billCreateRequest, request.body)));
+  });
+  app.get("/v1/hiyves/:hiyveId/bills", async (request) => {
+    const me = sessions.authenticate(request.headers.authorization);
+    return schemas.billsResponse.parse({ bills: hiyves.listBills(me, parseWith(schemas.hiyveParams, request.params).hiyveId) });
   });
   // Voice notes (D-079): an m4a of at most 1 MB, fetched only by the two wallets.
   app.addContentTypeParser("audio/mp4", { parseAs: "buffer", bodyLimit: MAX_VOICE_BYTES + 1 }, (_request, body, done) => done(null, body));

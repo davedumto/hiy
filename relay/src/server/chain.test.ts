@@ -5,6 +5,7 @@ import { Account, Address, Keypair, Networks, SorobanDataBuilder, rpc, xdr } fro
 import type { Deployments } from "../deployments.js";
 import type { Network } from "../stellar.js";
 import { StellarGateway, isContractNotFound } from "./chain.js";
+import { SenderPool, senderKeypairs } from "./senders.js";
 import { ApiError } from "./errors.js";
 import { Policy } from "./policy.js";
 import { contractErrorEvent } from "./testSupport/events.js";
@@ -25,6 +26,8 @@ type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any -- stu
 
 class StubRpc {
   readonly log: string[] = [];
+  /** The source account of every transaction, in the order each read its sequence number. */
+  readonly sources: string[] = [];
   getContractData: (...a: Any[]) => Promise<Any> = async () => ({});
   getLatestLedger: () => Promise<Any> = async () => ({ sequence: 500 });
   simulate: (tx: Any, leeway: Any, authMode: Any, upgraded: Any) => Promise<Any> = async () => simulationSuccess([]);
@@ -34,6 +37,7 @@ class StubRpc {
 
   async getAccount(publicKey: string): Promise<Account> {
     this.log.push("getAccount");
+    this.sources.push(publicKey);
     return new Account(publicKey, "100");
   }
   async simulateTransaction(tx: Any, leeway: Any, authMode: Any, upgraded: Any): Promise<Any> {
@@ -61,13 +65,13 @@ function simulationSuccess(auth: xdr.SorobanAuthorizationEntry[], retval: xdr.Sc
 }
 const simulationError = (error: string, events: xdr.DiagnosticEvent[] = []): Any => ({ id: "1", latestLedger: 777, events, _parsed: true, error });
 
-function setup(over: { policy?: Policy } = {}): { gw: StellarGateway; stub: StubRpc; relay: Keypair } {
+function setup(over: { policy?: Policy; senders?: Keypair[] } = {}): { gw: StellarGateway; stub: StubRpc; relay: Keypair } {
   const stub = new StubRpc();
   const relay = Keypair.random();
   const net = { passphrase: Networks.TESTNET, rpc: stub } as unknown as Network;
   const deployments = { contracts: { accountFactory: { id: factory }, webauthnVerifier: { id: verifier } } } as unknown as Deployments;
   const policy = over.policy ?? new Policy({ usdcSac: sac, factory, isKnownAccount: () => true });
-  return { gw: new StellarGateway({ net, relay, deployments, usdcSac: sac, policy, pollSeconds: 30 }), stub, relay };
+  return { gw: new StellarGateway({ net, relay, deployments, usdcSac: sac, policy, pollSeconds: 30, ...(over.senders ? { senders: new SenderPool(over.senders) } : {}) }), stub, relay };
 }
 
 const entry = (): xdr.SorobanAuthorizationEntry => buildEntry({ transfer, contract: sac });
@@ -241,6 +245,97 @@ describe("StellarGateway.submitTransfer", () => {
     await Promise.all([gw.submitTransfer(transfer, entryXdr(), () => undefined), gw.submitTransfer(transfer, entryXdr(), () => undefined)]);
     const order = stub.log.filter((l) => l === "getAccount" || l === "polled");
     assert.deepEqual(order, ["getAccount", "polled", "getAccount", "polled"], "the second transaction read its sequence number after the first confirmed");
+  });
+});
+
+describe("StellarGateway with sender accounts (D-092)", () => {
+  const slowChain = (stub: StubRpc): { live: () => number; peak: () => number } => {
+    let live = 0;
+    let peak = 0;
+    let n = 0;
+    stub.simulate = async () => simulationSuccess([entry()]);
+    stub.send = async () => ({ status: "PENDING", hash: hash(++n) });
+    stub.poll = async () => {
+      live++;
+      peak = Math.max(peak, live);
+      await sleep(20);
+      live--;
+      return { status: Status.SUCCESS };
+    };
+    return { live: () => live, peak: () => peak };
+  };
+
+  it("five at once go out from five different accounts, none of them the relay account, with no wait between", async () => {
+    const senders = Array.from({ length: 5 }, () => Keypair.random());
+    const { gw, stub, relay } = setup({ senders });
+    const chain = slowChain(stub);
+    await Promise.all(Array.from({ length: 5 }, () => gw.submitTransfer(transfer, entryXdr(), () => undefined)));
+    assert.equal(new Set(stub.sources).size, 5, "every transaction had its own source, so no two share a sequence number");
+    assert.ok(!stub.sources.includes(relay.publicKey()));
+    assert.deepEqual([...stub.sources].sort(), senders.map((c) => c.publicKey()).sort());
+    assert.equal(chain.peak(), 5, "all five were in flight together");
+  });
+
+  it("a sixth waits for a free account and reuses one only after its transaction was confirmed", async () => {
+    const senders = Array.from({ length: 5 }, () => Keypair.random());
+    const { gw, stub } = setup({ senders });
+    const chain = slowChain(stub);
+    await Promise.all(Array.from({ length: 6 }, () => gw.submitTransfer(transfer, entryXdr(), () => undefined)));
+    assert.equal(stub.sources.length, 6);
+    assert.equal(chain.peak(), 5, "never more in flight than there are accounts");
+    assert.equal(new Set(stub.sources).size, 5);
+    assert.equal(chain.live(), 0);
+  });
+
+  it("an account whose transaction failed is given back, so the pool does not run dry", async () => {
+    const { gw, stub } = setup({ senders: [Keypair.random()] });
+    stub.simulate = async () => simulationError("boom");
+    await rejects(gw.submitTransfer(transfer, entryXdr(), () => undefined), "simulation_failed");
+    await rejects(gw.submitTransfer(transfer, entryXdr(), () => undefined), "simulation_failed");
+    assert.equal(stub.sources.length, 2);
+  });
+
+  it("the faucet still sends from the relay account, one at a time, because the relay account is the one holding the USDC", async () => {
+    const senders = [Keypair.random(), Keypair.random()];
+    const { gw, stub, relay } = setup({ senders });
+    stub.simulate = async () => simulationSuccess([]);
+    await Promise.all([gw.sendFaucet(accountAddress("a"), 10_000_000n), gw.sendFaucet(accountAddress("b"), 10_000_000n)]);
+    assert.deepEqual(stub.sources, [relay.publicKey(), relay.publicKey()]);
+  });
+});
+
+describe("SenderPool", () => {
+  it("needs an account and refuses the same one twice", () => {
+    assert.throws(() => new SenderPool([]), /at least one/);
+    const k = Keypair.random();
+    assert.throws(() => new SenderPool([k, k]), /twice/);
+  });
+
+  it("hands waiting work an account in the order it asked", async () => {
+    const pool = new SenderPool([Keypair.random()]);
+    const order: number[] = [];
+    await Promise.all([1, 2, 3].map((n) => pool.lease(async () => { await sleep(5); order.push(n); })));
+    assert.deepEqual(order, [1, 2, 3]);
+  });
+
+  it("gives the account back when the work throws", async () => {
+    const pool = new SenderPool([Keypair.random()]);
+    await assert.rejects(pool.lease(async () => { throw new Error("no"); }), /no/);
+    assert.equal(await pool.lease(async () => "ok"), "ok");
+  });
+});
+
+describe("senderKeypairs", () => {
+  it("reads a comma separated list, ignores blanks, and is empty when unset", () => {
+    const [a, b] = [Keypair.random(), Keypair.random()];
+    assert.equal(senderKeypairs({}, (s) => Keypair.fromSecret(s)).length, 0);
+    const got = senderKeypairs({ RELAY_SENDER_SECRETS: ` ${a.secret()}, ,${b.secret()},` }, (s) => Keypair.fromSecret(s));
+    assert.deepEqual(got.map((k) => k.publicKey()), [a.publicKey(), b.publicKey()]);
+  });
+
+  it("a bad entry fails by position and never repeats the secret", () => {
+    const a = Keypair.random();
+    assert.throws(() => senderKeypairs({ RELAY_SENDER_SECRETS: `${a.secret()},SNOTAKEY` }, (s) => Keypair.fromSecret(s)), (e: Error) => /entry 2/.test(e.message) && !e.message.includes("SNOTAKEY"));
   });
 });
 

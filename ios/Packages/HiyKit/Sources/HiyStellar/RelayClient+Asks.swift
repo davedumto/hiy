@@ -94,7 +94,7 @@ extension RelayClient {
         text.utf8.count == 32 && text.utf8.allSatisfy { ($0 >= 48 && $0 <= 57) || ($0 >= 97 && $0 <= 102) }
     }
 
-    private func authorized(_ method: String, _ path: String, token: String, body: (any Encodable)? = nil, query: [URLQueryItem] = []) throws -> URLRequest {
+    func authorized(_ method: String, _ path: String, token: String, body: (any Encodable)? = nil, query: [URLQueryItem] = []) throws -> URLRequest {
         var request = self.request(method: method, path: path, body: try body.map { try JSONEncoder().encode(AnyEncodable($0)) }, query: query)
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         return request

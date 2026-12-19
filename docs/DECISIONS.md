@@ -37,7 +37,7 @@
 | D-026 | Keep our own signing path; Soneso's OZ module is only a test oracle | Accepted | §2.2, §3.2 |
 | D-027 | The D-025 choices are confirmed | Accepted | §4.4 |
 | D-028 | Three-strike rule: a prepared transfer closes after 3 rejected submits | Accepted | §4.4, §8 |
-| D-029 | One relay source account for now; channel accounts next session | Accepted | §4.4 |
+| D-029 | One relay source account for now; sender accounts next session | Accepted | §4.4 |
 | D-030 | Onboarding model: no account, the Apple ID is the account, lazy deployment | Accepted; superseded by D-066 | §3.1, §3.4, VISION Act 1 and Act 7 |
 | D-031 | Existing-wallet check before creation | Accepted; superseded in part by D-066 (applies to Hiy web only) | §3.4 |
 | D-032 | Wallet descriptor in a synchronizable Keychain item | Accepted; superseded in part by D-066 (applies to Hiy web only) | §3.4 |
@@ -58,7 +58,7 @@
 | D-047 | New Mac wallets use a Secure Enclave key behind Touch ID; older wallets keep the software key | Accepted; Touch ID signing verified on testnet | §3.1 |
 | D-048 | B1: the verb is hiy / hiys / hiying / hiy'd (never "hiyed"); a hiy is one payment | Accepted | Vision, §1 |
 | D-049 | B2: product terms are spelled the same in UI, code, API, DB, events, files, tests and docs; GLOSSARY.md is the source; Stellar terms stay in the chain layer | Accepted | none |
-| D-050 | B3: retired product terms are channel, table, split, drop, participant, contact/peer, perPersonAmount and anything copied from the reference app | Accepted | Vision, §1, §5 |
+| D-050 | B3: retired product terms are sender, table, split, drop, participant, contact/peer, perPersonAmount and anything copied from the reference app | Accepted | Vision, §1, §5 |
 | D-051 | B4: one canonical copy source, /shared/copy/en.json, bundled into Swift and checked byte for byte | Accepted | none |
 | D-052 | B5: copy keys are feature.screen.element and match the screen that shows them | Accepted | none |
 | D-053 | B6: words banned in primary UI copy, allowed only on Details, Receive from outside Hiy and Settings > About | Accepted | none |
@@ -66,7 +66,7 @@
 | D-055 | B8: "Hiylife" appears only in onboarding, celebrations and footers, never in code | Accepted | none |
 | D-056 | B9: a tag is reserved, never claimed, in code and the API; the button says "Get @{tag}" | Accepted, not built | none |
 | D-057 | B10: Mac copy says Touch ID; the future web app says Face ID or fingerprint | Accepted | none |
-| D-058 | The glossary rename: drop to claim, app-level transfer to hiy, Channel to Conversation, Split to Hiyve; escrow redeployed; relay schema v4 | Accepted | D-039, D-040, D-041, D-049, D-050 |
+| D-058 | The glossary rename: drop to claim, app-level transfer to hiy, Sender to Conversation, Split to Hiyve; escrow redeployed; relay schema v4 | Accepted | D-039, D-040, D-041, D-049, D-050 |
 | D-059 | One celebration for a sent hiy: a short wave and a soft chime, both optional by system settings | Accepted | D-055 |
 | D-060 | The escrow verb `claim` became `accept`; every claim row stores its escrow contract ID; relay schema v5; escrow redeployed (third) | Accepted | D-058 |
 | D-061 | The app says hiy, not payment: `Payment*` types renamed; the glossary lint flags "payment" outside the chain layer; "Conversation" is a code-only term | Accepted | D-049, D-050 |
@@ -137,7 +137,7 @@
 - **Date:** 2026-12-19
 - **Decision:** No CloudKit in the hackathon build. The relay carries notifications between clients.
 - **Reason:** CTO override, for scope.
-- **SPEC affected:** §1, §3.1 (identity via `fetchUserRecordID`), §4.1 (`ChannelEvent` written to CloudKit, silent push), §6. Where those sections say CloudKit, read "relay". Sourcing the user's Apple ID name and photo is not pursued; how it would be done is **UNVERIFIED** and was not researched.
+- **SPEC affected:** §1, §3.1 (identity via `fetchUserRecordID`), §4.1 (`SenderEvent` written to CloudKit, silent push), §6. Where those sections say CloudKit, read "relay". Sourcing the user's Apple ID name and photo is not pursued; how it would be done is **UNVERIFIED** and was not researched.
 
 ## D-006: Security invariants stand
 
@@ -321,7 +321,7 @@
 - **Decision:** The relay is one Node process with Fastify, zod and SQLite (`better-sqlite3`). The API is `docs/relay-v1.md`. The choices that were not already decided:
   - **One account per passkey.** `predict` and `deploy` use a fixed factory salt of 0, so the same passkey always gives the same address, and a second deploy request for it answers with the existing account.
   - **A rejected signature does not spend the prepared transfer.** `entry_mismatch`, `expired_signature`, `simulation_failed` and `network_error` leave it `prepared` and the nonce unspent; the client may submit a corrected entry for 15 minutes. It becomes `pending` when the network accepts the transaction, `success` or `failed` once final. `failed` therefore always means a transaction that was sent.
-  - **The relay's source account sends one transaction at a time**, and waits for each to confirm, because its sequence number only advances on confirmation. Throughput is about one transaction per ledger; channel accounts would lift it (not needed for testnet).
+  - **The relay's source account sends one transaction at a time**, and waits for each to confirm, because its sequence number only advances on confirmation. Throughput is about one transaction per ledger; sender accounts would lift it (not needed for testnet).
   - **Two checks, not one.** The relay compares the signed entry with the one it prepared (everything but signature and expiration) and then re-simulates in enforcing mode. The first stops a wrong entry cheaply and names what differs; the second is what actually runs the account's `__check_auth`. Both are exercised through `/submit` on testnet (`docs/relay-v1.md`, "Verified on testnet").
   - **The policy is code the gateway runs before every call**: `transfer` on the USDC SAC, `deploy` and `predict_address` on the factory, and a transfer `from` only for an account the relay's factory deployed. There is no rule about `to`.
   - **App Attest is a stub** (`HIY_DEV_SKIP_ATTEST`). It is off by default, it logs a warning on each request when on, and in production the process refuses to start with it on and the gate rejects every request.
@@ -352,10 +352,10 @@
 - **Reason:** CTO. A prepared transfer is a free oracle: without a limit anyone holding a `preparedId` can try signatures against the enforcing simulation for 15 minutes.
 - **SPEC affected:** §4.4, §8.
 
-## D-029: One relay source account for now; channel accounts next session
+## D-029: One relay source account for now; sender accounts next session
 
 - **Date:** 2026-12-19
-- **Decision:** The relay keeps a single source account and sends one transaction at a time (D-025). Channel accounts are the next session's work.
+- **Decision:** The relay keeps a single source account and sends one transaction at a time (D-025). Sender accounts are the next session's work.
 - **Reason:** CTO. Throughput of about one transaction per ledger is enough for the demo.
 - **SPEC affected:** §4.4.
 
@@ -397,8 +397,8 @@
 ## D-034: Mac pass: real money, local sample data for the rest
 
 - **Date:** 2026-12-19
-- **Decision:** The macOS menu bar app (popover and expanded window, from `Hiy-design-assets`) is built with real wallet creation, real balance and a real testnet USDC send through the relay. Channels, threads, voice notes, pins, contacts, groups, bills, add money, cash out, recovery and trusted people have no backend and no decision records yet. They run on local sample data that is labelled as such in the code and in the interface, so every frame in the Mac layouts can be built and navigated. No server or sync is added in this pass. Receive is real for the address and the balance only.
-- **Reason:** CTO. The alternatives were to design a channel backend now (a much larger pass with new decisions first) or to build every screen from fixtures with no real send.
+- **Decision:** The macOS menu bar app (popover and expanded window, from `Hiy-design-assets`) is built with real wallet creation, real balance and a real testnet USDC send through the relay. Senders, threads, voice notes, pins, contacts, groups, bills, add money, cash out, recovery and trusted people have no backend and no decision records yet. They run on local sample data that is labelled as such in the code and in the interface, so every frame in the Mac layouts can be built and navigated. No server or sync is added in this pass. Receive is real for the address and the balance only.
+- **Reason:** CTO. The alternatives were to design a sender backend now (a much larger pass with new decisions first) or to build every screen from fixtures with no real send.
 - **SPEC affected:** §3, §4 (nothing changes in the spec; the sample data is replaced when the backend is decided).
 
 ## D-035: The Mac pass runs on the software passkey; real Touch ID sign-in is UNVERIFIED
@@ -517,7 +517,7 @@
 ## D-050: Retired product terms
 
 - **Date:** 2026-12-19
-- **Decision:** CTO (B3). Retired: channel, table, split (as a product noun), drop, participant, contact and peer, perPersonAmount. Anything copied from the reference app is replaced. The replacements are in `GLOSSARY.md`.
+- **Decision:** CTO (B3). Retired: sender, table, split (as a product noun), drop, participant, contact and peer, perPersonAmount. Anything copied from the reference app is replaced. The replacements are in `GLOSSARY.md`.
 - **Note:** "table" as SQL, "split" as an ordinary verb, "peer" in a code comment and "Contact support" are not product nouns and are not retired.
 
 ## D-051: One canonical copy source
@@ -535,7 +535,7 @@
 ## D-053: Words banned in primary UI copy
 
 - **Date:** 2026-12-19
-- **Decision:** CTO (B6). Banned: channel, table, transfer, recipient, wallet address, blockchain, Stellar, USDC, smart account, transaction, hiyed, hive (it is "hiyve"), drop. Allowed only on Details, on "Receive from outside Hiy" (`receive.outside.*`) and on Settings > About (`settings.about.*`).
+- **Decision:** CTO (B6). Banned: sender, table, transfer, recipient, wallet address, blockchain, Stellar, USDC, smart account, transaction, hiyed, hive (it is "hiyve"), drop. Allowed only on Details, on "Receive from outside Hiy" (`receive.outside.*`) and on Settings > About (`settings.about.*`).
 - **Enforced by:** the copy lint (Phase 4).
 
 ## D-054: "Spray" is reserved
@@ -717,3 +717,22 @@
 - **Decision:** CTO (answer 7). Checked in Part C what the Mac build does with the iCloud states of the onboarding machine. Findings: `MacEnvironment.rpID` was a constant `nil`, so the platform-passkey branch (`PlatformCredentialProbe`, `PlatformPasskeyRegistrar`, `KeychainDescriptorStore`, `PlatformPasskeySigner`) never ran and is now removed from the Mac app. The vault is the Mac's probe and registrar, so `iCloudKeychainOff` can never be reached. `waitingForICloud` can be reached only when the key exists but the descriptor file does not. It used to say "on its way from iCloud", which is false on a Mac; it now says Hiy found a key but not its wallet, and offers Try again and Contact support. `descriptorConflict` no longer mentions iCloud.
 - **Kept:** the states stay in the shared `HiyOnboarding` machine, because the web passkey flow needs them (D-066). The iOS screens that use them go with the iOS target (D-085).
 - **Copy:** removed `onboarding.keychain.tile`, `.body`, `.hint.path`, `onboarding.syncing.tile`, `.body`; the iOS-only keychain title became `ios.onboarding.keychain.title`; added `onboarding.missing.title` and `.body`.
+
+## D-091: Hiyves are members-only; a bill is paid back with a hiy
+
+- **Date:** 2026-12-19
+- **Decision:** A hiyve is 2 to 12 Hiy accounts. Everything about it is visible to members only, and a non-member gets the same 404 as for a missing one. A bill is an amount the creator paid, divided evenly (`shareEvenly`, the remainder one base unit each to the first addresses in sorted order). Each other member pays the creator with a normal hiy that carries `billId`, for exactly their share. A share counts as paid only once that hiy succeeded on chain with the exact payer, creator and amount, and the bill settles exactly once. No new money path: the relay still sends nothing the payer did not sign.
+- **Why:** reuses the one signed-transfer path (no new contract, no custody), and what the chain says decides what is paid.
+
+## D-092: Sender accounts so many hiys can be sent at once
+
+- **Date:** 2026-12-19
+- **Decision:** The relay sends every transaction from a source account, and one account can have one transaction in flight. Five funded testnet sender accounts (`RELAY_SENDER_SECRETS`) are leased one per in-flight transaction, first come first served, and handed back however the transaction ends. The faucet keeps the relay account (it is the USDC sender). Without sender accounts nothing changes.
+- **Live:** five share payments at the same moment, five sources, no sequence error, about 4.5 s in total (`npm run e2e:hiyve`).
+
+## D-093: How hiyves look and work on the Mac
+
+- **Date:** 2026-12-19
+- **Decision:** A hiyve is a conversation with its people as a honeycomb (2 to 12 cells, filled with honey as people pay, one pulse when the bill settles, none with Reduce Motion). "Start a hiyve" takes a name and people who are on Hiy (people this Mac has hiy'd, or by @tag); phone numbers cannot be in one. "Share a bill" is for what this wallet already paid: a title, a total, who shares it; the relay's even division is previewed with the same arithmetic. A share is paid with the ordinary amount sheet, amount and note fixed, the hiy carrying the bill id; the card turns only when the relay reads the payment from the chain. Settled is shown once per bill, and only when the app sees it settle (a bill already settled when first read is not news).
+- **Not done:** Hiy and Ask from inside a hiyve still open the people list rather than choosing within the hiyve; the sample hiyves (Flat 4B, Sunday lunch) remain under Sample data.
+

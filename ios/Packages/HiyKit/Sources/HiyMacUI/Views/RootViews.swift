@@ -16,6 +16,8 @@ struct RouteScreen: View {
         case .settings: SettingsScreen(model: model)
         case .conversations: ConversationListScreen(model: model)
         case .info(let title): InfoScreen(model: model, title: title)
+        case .newHiyve: NewHiyveScreen(model: model)
+        case .shareBill(let hiyveID): ShareBillScreen(model: model, hiyveID: hiyveID)
         }
     }
 }
@@ -132,15 +134,17 @@ struct ConversationsSidebar: View {
                 ScrollView {
                     VStack(spacing: 0) {
                         ForEach(model.conversations) { conversation in ConversationRow(conversation: conversation, model: model) }
-                        HStack(spacing: 12) {
-                            Circle().stroke(Theme.Text.disabled, lineWidth: 1).frame(width: 42, height: 42)
-                                .overlay(IconView(.link, size: 16).foregroundStyle(Theme.Text.secondary))
-                            VStack(alignment: .leading) {
-                                Text(Copy.text("home.actions.hiyve")).font(Theme.font(Theme.Size.body + 1, Theme.Weight.button)).foregroundStyle(Theme.Text.primary)
-                                Text(Copy.text("home.actions.hiyve.body")).font(Theme.font(Theme.Size.small)).foregroundStyle(Theme.Text.secondary)
-                            }
-                            Spacer()
-                        }.padding(.horizontal, 18).padding(.top, 18)
+                        Button { model.push(.newHiyve) } label: {
+                            HStack(spacing: 12) {
+                                Circle().stroke(Theme.Text.disabled, lineWidth: 1).frame(width: 42, height: 42)
+                                    .overlay(HexagonShape().stroke(Theme.Accent.honey, lineWidth: 1.5).frame(width: 15, height: 17))
+                                VStack(alignment: .leading) {
+                                    Text(Copy.text("home.actions.hiyve")).font(Theme.font(Theme.Size.body + 1, Theme.Weight.button)).foregroundStyle(Theme.Text.primary)
+                                    Text(Copy.text("home.actions.hiyve.body")).font(Theme.font(Theme.Size.small)).foregroundStyle(Theme.Text.secondary)
+                                }
+                                Spacer()
+                            }.padding(.horizontal, 18).padding(.top, 18).contentShape(Rectangle())
+                        }.buttonStyle(.plain)
                     }
                 }
                 if model.sampleDataOn { SampleDataNote().padding(20) }
@@ -209,6 +213,9 @@ struct ConversationRow: View {
             case .ask(let card):
                 let amount = card.ask.amount.dollarsDisplay
                 return card.ask.role == .asker ? Copy.text("ask.preview.mine", ["amount": amount]) : Copy.text("ask.preview.theirs", ["name": card.counterpart, "amount": amount])
+            case .hiyve: continue
+            case .bill(let card):
+                return Copy.text("home.list.preview.hiyve", ["settled": card.bill.collected.dollarsDisplay, "total": card.bill.total.dollarsDisplay])
             case .day: continue
             }
         }
@@ -260,6 +267,7 @@ struct ConversationListScreen: View {
     private var items: [SettingsMenuCard.Item] {
         [
             .init(title: Copy.text("home.actions.hiy"), glyph: .wave) { model.push(.choosePayee) },
+            .init(title: Copy.text("home.menu.hiyve"), glyph: .hex) { model.push(.newHiyve) },
             .init(title: Copy.text("home.menu.wallet"), glyph: .card) { model.push(.wallet) },
             .init(title: Copy.text("common.settings"), glyph: .icon(.settings)) { model.push(.settings) },
         ]
@@ -270,7 +278,7 @@ struct ConversationListScreen: View {
 /// on the row the pointer is on. Nothing is filled with a flat colour, so what is behind the panel still shows through.
 struct SettingsMenuCard: View {
     struct Item: Identifiable {
-        enum Glyph { case wave, card, icon(HiyIcon) }
+        enum Glyph { case wave, card, hex, icon(HiyIcon) }
         let id = UUID()
         let title: String
         let glyph: Glyph
@@ -312,6 +320,8 @@ struct SettingsMenuCard: View {
         switch glyph {
         case .wave: IconView(.waveHand, size: 15).foregroundStyle(Theme.Accent.honey)
         case .icon(let icon): IconView(icon, size: 15).foregroundStyle(Theme.Accent.honey)
+        case .hex:
+            HexagonShape().stroke(Theme.Accent.honey, lineWidth: 1.6).frame(width: 14, height: 16)
         case .card:
             RoundedRectangle(cornerRadius: 3, style: .continuous).strokeBorder(Theme.Accent.honey, lineWidth: 1.6).frame(width: 15, height: 11)
                 .overlay(alignment: .top) { Rectangle().fill(Theme.Accent.honey).frame(height: 2.5).padding(.top, 2.5) }

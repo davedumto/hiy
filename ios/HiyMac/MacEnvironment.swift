@@ -111,6 +111,7 @@ enum MacEnvironment {
             },
             hiyNotes: FileHiyNotes(url: directory.appendingPathComponent("hiy-notes.json")),
             makeAsks: { descriptor in RelayAsks(relay: relay, sessions: sessionKeeper(descriptor)) },
+            makeHiyves: { descriptor in RelayHiyves(relay: relay, sessions: sessionKeeper(descriptor)) },
             makeVoice: { descriptor in RelayVoice(relay: relay, sessions: sessionKeeper(descriptor)) },
             makeDirectory: { descriptor in
                 RelayDirectory(relay: relay, address: descriptor.cAddress, makeSigner: {

@@ -286,7 +286,7 @@ struct HiyCardView: View {
     private var footer: some View {
         switch card.status {
         case .sending:
-            HStack(spacing: 8) { ProgressView().controlSize(.small).colorScheme(.dark); Text(Copy.text("common.sending")).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary) }
+            HStack(spacing: 8) { ProgressView().controlSize(.small); Text(Copy.text("common.sending")).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary) }
         case .sent:
             StatusChip(text: Copy.text("hiy.card.sent") + (card.isSample ? Copy.text("common.sample.suffix") : ""))
         case .failed:
@@ -309,7 +309,7 @@ struct HiyCardView: View {
                 incomingButtons
             }
         case .working(let text):
-            HStack(spacing: 8) { ProgressView().controlSize(.small).colorScheme(.dark); Text(text).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary) }
+            HStack(spacing: 8) { ProgressView().controlSize(.small); Text(text).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary) }
         case .accepted:
             StatusChip(text: Copy.text("hiy.card.accepted") + (card.isSample ? Copy.text("common.sample.suffix") : ""))
         case .received:
@@ -381,7 +381,7 @@ struct AskCardView: View {
         switch card.ask.state {
         case .open:
             if card.isWorking {
-                ProgressView().controlSize(.small).colorScheme(.dark)
+                ProgressView().controlSize(.small)
             } else if mine {
                 HStack(spacing: 10) {
                     StatusChip(text: Copy.text("ask.status.open", ["name": card.counterpart]))

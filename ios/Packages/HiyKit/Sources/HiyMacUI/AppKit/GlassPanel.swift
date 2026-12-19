@@ -57,8 +57,25 @@ final class GlassPanel: NSPanel {
         hidesOnDeactivate = false
         isReleasedWhenClosed = false
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        appearance = NSAppearance(named: .darkAqua)
         animationBehavior = .none
+    }
+
+    /// The window's shadow is cut from what the window has drawn. A transparent window caches it, so after the panel is
+    /// shown or resized the cache still holds the old frame and the shadow reads as a square edge around the rounded
+    /// glass. Throwing it away once the glass has redrawn gives a shadow that follows the corners.
+    func refreshShadow() {
+        invalidateShadow()
+        DispatchQueue.main.async { [weak self] in self?.invalidateShadow() }
+    }
+
+    override func setFrame(_ frameRect: NSRect, display flag: Bool) {
+        super.setFrame(frameRect, display: flag)
+        refreshShadow()
+    }
+
+    override func orderFrontRegardless() {
+        super.orderFrontRegardless()
+        refreshShadow()
     }
 
     override var canBecomeKey: Bool { true }

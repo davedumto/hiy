@@ -65,7 +65,6 @@ public struct PopoverRootView: View {
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.popover, style: .continuous).strokeBorder(Theme.Surface.frameRim, lineWidth: 1))
         // While the panel is resizing, the screen keeps its layout at the new height and is cropped, not squeezed.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .environment(\.colorScheme, .dark)
         // With a mouse attached macOS draws a permanent scroll bar over the messages and the avatars. Scrolling still works.
         .scrollIndicators(.hidden)
         .task(id: model.machine.state) { await observeOnboarding() }
@@ -106,7 +105,6 @@ public struct ExpandedRootView: View {
         .frame(width: Self.size.width, height: Self.size.height)
         // The window's title bar is transparent over the content, so lay out against the whole window, not under the bar.
         .ignoresSafeArea()
-        .environment(\.colorScheme, .dark)
         .scrollIndicators(.hidden)
         .onAppear { model.refreshBalance() }
     }

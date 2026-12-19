@@ -37,7 +37,7 @@ final class HiyIconTests: XCTestCase {
 
     /// The point of `currentColor`: the icon takes the colour it is given, and is not black.
     func testStrokeIconsTakeTheForegroundColour() throws {
-        let pixel = try rendered(.check, tint: Theme.Text.primary)
+        let pixel = try rendered(.check, tint: Color(.sRGB, red: 242.0 / 255, green: 242.0 / 255, blue: 247.0 / 255))
         XCTAssertGreaterThan(pixel.alphaComponent, 0.5, "the icon drew nothing")
         XCTAssertEqual(pixel.redComponent, 242.0 / 255, accuracy: 0.03)
         XCTAssertEqual(pixel.greenComponent, 242.0 / 255, accuracy: 0.03)

@@ -166,7 +166,9 @@ final class BalanceTests: XCTestCase {
         XCTAssertTrue(model.routeShowsBalanceCard)
         model.push(.wallet)
         XCTAssertFalse(model.routeShowsBalanceCard, "the balance screen is the balance: no second copy")
-        model.pop(); model.pop()
+        model.push(.send)
+        XCTAssertFalse(model.routeShowsBalanceCard, "the amount sheet needs its room: the balance is a chip on its bar")
+        model.pop(); model.pop(); model.pop()
         model.sampleDataOn = true
         XCTAssertFalse(model.routeShowsBalanceCard)
     }

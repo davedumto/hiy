@@ -101,6 +101,8 @@ struct NavBar: View {
     var showsChevron = true
     /// Something on the right of the bar (a menu), if the screen has one.
     var trailing: AnyView?
+    /// Replaces the title text in the middle (the Hiy / Ask switch).
+    var center: AnyView?
     let onLeading: () -> Void
 
     var body: some View {
@@ -113,7 +115,9 @@ struct NavBar: View {
 
     private var bar: some View {
         ZStack {
-            Text(title).font(Theme.font(Theme.Size.body + 2, Theme.Weight.headline)).foregroundStyle(Theme.Text.primary)
+            if let center { center } else {
+                Text(title).font(Theme.font(Theme.Size.body + 2, Theme.Weight.headline)).foregroundStyle(Theme.Text.primary)
+            }
             HStack {
                 Button(action: onLeading) {
                     HStack(spacing: 6) {

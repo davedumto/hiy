@@ -24,6 +24,7 @@
 | D-014 | Address recovery design recorded | Accepted, not built | §3.4 |
 | D-015 | Smart account address derives from the full signer set | Correction | §3.2 step 5, §11 P3 |
 | D-016 | The passkey signs the auth digest, not the host payload hash | Correction | §3.2, §4.1 |
+| D-017 | The host payload depends on the credentials version; testnet records v2 | Correction | §3.2, §4.1 |
 
 ---
 
@@ -142,7 +143,7 @@
   - For a WebAuthn signer, `key_data = 65-byte uncompressed P-256 key || credentialId`, so the public key is an input as well as the credential ID.
   - The account wasm hash is not an input.
   - `canonical_signers` calls the verifier's `batch_canonicalize_key` across contracts, so the verifier contract must exist before the address can be predicted.
-- **Status:** read from source in Spike C (`factory/src/contract.rs`). Confirmed on testnet in Part B (see `docs/e2e-smart-account.md` and `docs/vectors/auth-digest.json`).
+- **Status:** read from source in Spike C (`factory/src/contract.rs`). **Confirmed on testnet in Part B:** `predict_address` returned the address that `deploy` then created, 10 USDC sent to that address before it existed was spendable after deployment, and the account's default context rule (id 0) held exactly the one signer. See `docs/e2e-smart-account.md` and `docs/vectors/auth-digest.json`.
 - **SPEC affected:** §3.2 step 5 and its diagram line. Closes §11 **P3** ("Smart account derivation helper").
 
 ## D-016: The passkey signs the auth digest, not the host payload hash
@@ -151,8 +152,27 @@
 - **Decision (correction):** SPEC §4.1 ("Sign authorization payload hash") and §3.2 are incomplete. The WebAuthn challenge is not the Soroban host's authorization payload hash. It is:
   - `digest = sha256(XDR(AuthDigestPreimage{ account, signature_payload, context_rule_ids }))`
   - `challenge = base64url_nopad(digest)`, 43 characters
-  - `signature_payload` is the host's hash of the `SorobanAuthorization` preimage (network id, nonce, signature expiration ledger, invocation).
+  - `signature_payload` is the host's hash of the authorization preimage. Its exact form depends on the credentials version: see D-017.
   - The verifier recomputes the challenge from that digest, so a signature over the bare host payload hash fails.
   - The WebAuthn signature covers `sha256(authenticatorData || sha256(clientDataJSON))`. The signature must be low-S; the Soroban host rejects high-S.
-- **Status:** read from source in Spike C (`verifiers/webauthn.rs`, `smart_account/storage.rs`, and `soroban-env-host` 30.0.1). Whether the 28.x host used with v0.8.0 behaves the same on low-S is **UNVERIFIED**. Part B tests high-S on testnet. Golden vectors are in `docs/vectors/auth-digest.json`.
+- **Status:** read from source in Spike C (`verifiers/webauthn.rs`, `smart_account/storage.rs`, `soroban-env-host`). **Measured on testnet in Part B** (enforcing simulation against the testnet RPC, which runs the network's host; nothing below was submitted unless stated):
+  - Signing the bare host payload hash, as SPEC §4.1 is written, fails with `ChallengeInvalid` (#3114).
+  - A high-S signature is rejected by the host function `verify_sig_ecdsa_secp256r1` with "ECDSA signature 's' part is not normalized to low form". This is the host, not the OZ verifier. The earlier open question about the 28.x host is closed: `soroban-env-host` 28.0.2 has the same check in source, and testnet (protocol 30) enforces it on a wasm built with SDK 28.
+  - Golden vectors are in `docs/vectors/auth-digest.json`; `relay/src/vectors.test.ts` recomputes every value from the inputs.
 - **SPEC affected:** §3.2 and the §4.1 diagram step "Sign authorization payload hash".
+
+## D-017: The host payload depends on the credentials version; testnet records v2
+
+- **Date:** 2026-12-19
+- **Decision (correction):** The 32-byte `signature_payload` that the account's `__check_auth` receives, and that D-016 feeds into `AuthDigestPreimage`, is computed by the host as `sha256(XDR(HashIdPreimage))`. Which `HashIdPreimage` depends on the auth entry's credentials type:
+  - `sorobanCredentialsAddressV2` (CAP-71): `envelopeTypeSorobanAuthorizationWithAddress { networkId, nonce, signatureExpirationLedger, address, invocation }`. **The signer's address is part of the preimage.**
+  - `sorobanCredentialsAddress` (legacy v1): `envelopeTypeSorobanAuthorization { networkId, nonce, signatureExpirationLedger, invocation }`. No address.
+  - The client must read the credentials type from the entry and build the matching preimage. It must not assume one.
+- **Observed on testnet (2026-12-19):**
+  - Testnet runs protocol 30 (stellar-core 30.0.0, RPC 30.0.1).
+  - `simulateTransaction` in recording mode returns **v2** credentials by default. With `@stellar/stellar-sdk` 17.5.0 the flag `useUpgradedAuth = false` returns v1.
+  - A v2 passkey-signed transfer was submitted and succeeded on chain (golden vectors).
+  - A v1 passkey-signed transfer passed **enforcing simulation**. It was not submitted, and there are no golden vectors for v1.
+  - Source: `soroban-env-host` 28.0.2 `auth.rs` (`get_signature_payload`, `uses_preimage_with_address`).
+- **Open point:** whether the Soneso `stellar-ios-mac-sdk` XDR types cover `sorobanCredentialsAddressV2` and `envelopeTypeSorobanAuthorizationWithAddress` is **UNVERIFIED**. D-010 depends on it. If it does not, v1 is the fallback, and it is still accepted.
+- **SPEC affected:** §3.2 and §4.1, which describe a single "authorization payload hash" and mention neither credentials version nor the address binding.

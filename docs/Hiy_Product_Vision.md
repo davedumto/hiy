@@ -1,5 +1,7 @@
 # Hiy: Product Vision and User Journey
 
+Terminology follows /docs/GLOSSARY.md. Older terms in this document: channel, split, table = hiyve; drop = hiy, or claim when held for a non-user.
+
 Status: Draft v1, 18 December 2026
 Companion document: Hiy Technical Specification
 

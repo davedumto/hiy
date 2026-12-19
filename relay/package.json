@@ -6,7 +6,9 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "start": "tsx src/server/main.ts",
-    "test": "node --import tsx --test \"src/**/*.test.ts\"",
+    "test": "node --import tsx --test \"src/**/*.test.ts\" \"../shared/copy/*.test.mjs\"",
+    "test:copy": "node --test \"../shared/copy/*.test.mjs\"",
+    "lint:copy": "node ../shared/copy/lint-cli.mjs --hits",
     "test:integration": "node --import tsx --test --test-concurrency=1 --test-timeout=600000 \"integration/**/*.test.ts\"",
     "spike:a": "tsx scripts/spike-a-undeployed-receive.ts",
     "setup:relay-account": "tsx scripts/setup-relay-account.ts",

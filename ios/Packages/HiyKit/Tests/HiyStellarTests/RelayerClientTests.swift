@@ -178,7 +178,7 @@ final class RelayerClientTests: XCTestCase {
         XCTAssertTrue(ok)
     }
 
-    func testTheLogDropsTheOldestPastItsCapacity() async {
+    func testTheLogForgetsTheOldestPastItsCapacity() async {
         let log = SponsorshipLog(capacity: 3)
         let hashes = ["1", "2", "3", "4", "5"].map { String(repeating: $0, count: 64) }
         for hash in hashes { await log.record(kind: .refund, account: nil, claimID: nil, txHash: hash) }

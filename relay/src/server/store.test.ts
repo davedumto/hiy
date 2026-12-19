@@ -274,6 +274,7 @@ describe("Store", () => {
       assert.equal(s.listClaims("C1", 10).length, 0);
     });
 
+    // legacy-names:begin (the old databases these tests build keep the old names on purpose)
     it("migrates a v3 file to v4 (drop -> claim, transfer -> hiy) and keeps every row", () => {
       const path = join(tmp(), "v3.sqlite");
       const id = "ab".repeat(32);
@@ -341,6 +342,8 @@ describe("Store", () => {
       assert.deepEqual(names.filter((n) => /drop|transfer/.test(n)), [], "no retired name is left in the schema");
       after.close();
     });
+
+    // legacy-names:end
 
     it("refuses a database written by a newer schema", () => {
       const path = join(tmp(), "future.sqlite");

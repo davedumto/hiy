@@ -217,6 +217,32 @@ final class AppModelTests: XCTestCase {
         XCTAssertTrue(r.model.path.isEmpty)
     }
 
+    func testLeavingAChatInThePopoverGoesToTheChannelListAndPickingOneComesBack() async throws {
+        let r = try await rig()
+        r.model.select(SampleData.sundayLunch)
+        r.model.push(.channels)
+        XCTAssertEqual(r.model.path, [.channels])
+        r.model.select(SampleData.tobiChannel)
+        XCTAssertTrue(r.model.path.isEmpty, "choosing a channel leaves the list")
+        XCTAssertEqual(r.model.selectedChannelID, "tobi")
+    }
+
+    func testBackFromTheChannelListReturnsToTheChat() async throws {
+        let r = try await rig()
+        r.model.select(SampleData.sundayLunch)
+        r.model.push(.channels)
+        r.model.pop()
+        XCTAssertTrue(r.model.path.isEmpty)
+        XCTAssertEqual(r.model.selectedChannelID, "sunday", "going back keeps the same chat")
+    }
+
+    func testWalletOpenedFromTheChannelListBacksOutToTheList() async throws {
+        let r = try await rig()
+        r.model.push(.channels); r.model.push(.wallet)
+        r.model.pop()
+        XCTAssertEqual(r.model.path, [.channels])
+    }
+
     func testSampleChannelsAreHiddenUntilSwitchedOn() async throws {
         let r = try await rig()
         XCTAssertTrue(r.model.channels.isEmpty)

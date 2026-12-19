@@ -37,6 +37,8 @@ public enum Route: Hashable, Sendable {
     case wallet
     case receive
     case settings
+    /// The list of channels, for leaving a chat in the popover.
+    case channels
     /// A screen of the design that has no backend yet (add money, cash out, recovery...). Local sample text only.
     case info(String)
 }

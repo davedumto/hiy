@@ -10,7 +10,7 @@ import HiyCore
 /// person's id. Nobody holds a key for it. A payment to it is a real testnet transfer that cannot be recovered.
 public enum SampleData {
     public static let label = "Sample data"
-    public static let notice = "Sample data: channels, notes and bills are samples. Payments you send are real testnet USDC."
+    public static let notice = "Sample data · payments you send are real testnet USDC"
 
     public static func address(for id: String) -> StellarAddress {
         // SHA-256 of a fixed string is 32 bytes: a valid contract id payload.

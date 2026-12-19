@@ -14,6 +14,7 @@ struct RouteScreen: View {
         case .wallet: WalletScreen(model: model)
         case .receive: ReceiveScreen(model: model)
         case .settings: SettingsScreen(model: model)
+        case .channels: ChannelListScreen(model: model)
         case .info(let title): InfoScreen(model: model, title: title)
         }
     }
@@ -38,7 +39,6 @@ public struct PopoverRootView: View {
 
     public var body: some View {
         ZStack {
-            PopoverBackground()
             if model.machine.state.descriptor == nil || model.showingWalletReady {
                 OnboardingFlowView(model: model)
             } else if let route = model.path.last {
@@ -47,6 +47,9 @@ public struct PopoverRootView: View {
                 HomeContent(model: model)
             }
         }
+        // Margins around every screen, so nothing sits against the popover's edge. The background stays full-bleed.
+        .padding(.horizontal, 10).padding(.top, 6).padding(.bottom, 8)
+        .background(PopoverBackground())
         .frame(width: Self.size.width, height: Self.size.height)
         .environment(\.colorScheme, .dark)
         .task(id: model.machine.state) { await observeOnboarding() }
@@ -72,11 +75,14 @@ public struct ExpandedRootView: View {
 
     public var body: some View {
         HStack(spacing: 0) {
-            ChannelsSidebar(model: model).frame(width: 235).clipped().background(Theme.Surface.macWindowSidebar)
+            ChannelsSidebar(model: model).frame(width: 250).clipped().background(Theme.Surface.macWindowSidebar)
             Theme.Surface.divider.frame(width: 1)
             ZStack {
                 Theme.Surface.macWindowDetail
-                if let route = model.path.last { RouteScreen(route: route, model: model).id(route) } else { HomeContent(model: model) }
+                Group {
+                    if let route = model.path.last { RouteScreen(route: route, model: model).id(route) } else { HomeContent(model: model) }
+                }
+                .padding(.horizontal, 18).padding(.top, 28).padding(.bottom, 14)
             }
         }
         .frame(width: Self.size.width, height: Self.size.height)
@@ -97,7 +103,7 @@ struct ChannelsSidebar: View {
                 toolbarButton(.settings, label: "Settings") { model.push(.settings) }
                 AvatarView(initial: model.avatarInitial, tintKey: "Me / Kemi", size: 26)
             }
-            .padding(.leading, 76).padding(.trailing, 12).padding(.top, 12)
+            .padding(.leading, 76).padding(.trailing, 16).padding(.top, 12)
             HStack(alignment: .center) {
                 Text("Channels").font(Theme.font(Theme.Size.sidebarTitleMac, Theme.Weight.headline)).foregroundStyle(Theme.Text.primary)
                     .lineLimit(1).fixedSize()
@@ -105,8 +111,8 @@ struct ChannelsSidebar: View {
                 Spacer()
                 Text("Hosting \(SampleData.hostedChannels) of \(SampleData.hostedChannelLimit)")
                     .font(Theme.font(Theme.Size.label, Theme.Weight.button)).foregroundStyle(Theme.Text.secondary).multilineTextAlignment(.center)
-                    .frame(width: 58).padding(.horizontal, 10).padding(.vertical, 6).background(Theme.Surface.fill3, in: Capsule())
-            }.padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 10)
+                    .frame(width: 50).padding(.horizontal, 9).padding(.vertical, 6).background(Theme.Surface.fill3, in: Capsule())
+            }.padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 12)
             if model.sampleDataOn {
                 ScrollView {
                     VStack(spacing: 0) {
@@ -119,10 +125,10 @@ struct ChannelsSidebar: View {
                                 Text("Invite people with a link.").font(Theme.font(Theme.Size.small)).foregroundStyle(Theme.Text.secondary)
                             }
                             Spacer()
-                        }.padding(.horizontal, 14).padding(.top, 14)
+                        }.padding(.horizontal, 18).padding(.top, 18)
                     }
                 }
-                SampleDataNote().padding(14)
+                SampleDataNote().padding(20)
             } else {
                 Text("No channels yet.").font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary).padding(14)
                 Button("Show sample channels") { model.sampleDataOn = true }
@@ -157,9 +163,9 @@ struct ChannelRow: View {
                         .lineLimit(1).padding(.horizontal, 10).padding(.vertical, 5).background(Theme.Surface.fill2, in: Capsule())
                 }
             }
-            .padding(.horizontal, 14).padding(.vertical, 10)
+            .padding(.horizontal, 12).padding(.vertical, 12)
             .background(selected ? Theme.Surface.fill2 : .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.groupedList))
-            .padding(.horizontal, 6).contentShape(Rectangle())
+            .padding(.horizontal, 12).contentShape(Rectangle())
         }.buttonStyle(.plain)
     }
 
@@ -178,5 +184,41 @@ struct ChannelRow: View {
             }
         }
         return "No messages yet"
+    }
+}
+
+/// Leaving a chat in the popover: every channel, and the screens the header does not reach.
+struct ChannelListScreen: View {
+    let model: AppModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            NavBar(title: "Channels") { model.pop() }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    VStack(spacing: 2) { ForEach(SampleData.channels) { channel in ChannelRow(channel: channel, model: model) } }
+                    GroupedList {
+                        row("New payment") { model.push(.choosePayee) }
+                        RowDivider()
+                        row("Wallet") { model.push(.wallet) }
+                        RowDivider()
+                        row("Settings") { model.push(.settings) }
+                    }
+                    SampleDataNote()
+                }
+                .padding(.horizontal, 6).padding(.vertical, 8)
+            }
+        }
+    }
+
+    private func row(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                Text(title).font(Theme.font(Theme.Size.body + 3)).foregroundStyle(Theme.Text.primary)
+                Spacer()
+                Text("›").font(Theme.font(Theme.Size.body + 4)).foregroundStyle(Theme.Text.secondary)
+            }
+            .padding(.horizontal, 18).frame(height: 54).contentShape(Rectangle())
+        }.buttonStyle(.plain)
     }
 }

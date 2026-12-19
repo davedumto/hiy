@@ -78,6 +78,8 @@ final class SnapshotTests: XCTestCase {
         m.setOnline(false)
         try render(PopoverRootView(model: m), size: size, name: "popover-offline")
         m.setOnline(true)
+        m.push(.channels); try render(PopoverRootView(model: m), size: size, name: "popover-channels")
+        m.popToRoot()
         m.push(.wallet); try render(PopoverRootView(model: m), size: size, name: "popover-wallet")
         m.popToRoot(); m.push(.settings); try render(PopoverRootView(model: m), size: size, name: "popover-settings")
         m.popToRoot(); m.push(.receive); try render(PopoverRootView(model: m), size: size, name: "popover-receive")

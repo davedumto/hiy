@@ -48,9 +48,10 @@ public struct PopoverRootView: View {
             }
         }
         // Margins around every screen, so nothing sits against the popover's edge. The background stays full-bleed.
-        .padding(.horizontal, 10).padding(.top, 6).padding(.bottom, 8)
+        .padding(.horizontal, 10).padding(.top, 6).padding(.bottom, 18)
         .background(PopoverBackground())
         .frame(width: Self.size.width, height: Self.size.height)
+        .ignoresSafeArea()
         .environment(\.colorScheme, .dark)
         .task(id: model.machine.state) { await observeOnboarding() }
         .onAppear { model.refreshBalance() }
@@ -82,10 +83,12 @@ public struct ExpandedRootView: View {
                 Group {
                     if let route = model.path.last { RouteScreen(route: route, model: model).id(route) } else { HomeContent(model: model) }
                 }
-                .padding(.horizontal, 18).padding(.top, 28).padding(.bottom, 14)
+                .padding(.horizontal, 18).padding(.top, 28).padding(.bottom, 20)
             }
         }
         .frame(width: Self.size.width, height: Self.size.height)
+        // The window's title bar is transparent over the content, so lay out against the whole window, not under the bar.
+        .ignoresSafeArea()
         .environment(\.colorScheme, .dark)
         .onAppear { model.refreshBalance() }
     }
@@ -101,7 +104,7 @@ struct ChannelsSidebar: View {
                 toolbarButton(.search, label: "Search") { model.push(.info("Search")) }
                 toolbarButton(.plus, label: "New payment") { model.push(.choosePayee) }
                 toolbarButton(.settings, label: "Settings") { model.push(.settings) }
-                AvatarView(initial: model.avatarInitial, tintKey: "Me / Kemi", size: 26)
+                AvatarView(initial: model.avatarInitial, tintKey: "Me / Kemi", size: 26, image: model.accountPicture)
             }
             .padding(.leading, 76).padding(.trailing, 16).padding(.top, 12)
             HStack(alignment: .center) {
@@ -152,7 +155,7 @@ struct ChannelRow: View {
         let selected = model.selectedChannelID == channel.id
         Button { model.select(channel) } label: {
             HStack(alignment: .top, spacing: 12) {
-                AvatarView(initial: channel.id == "me" ? model.avatarInitial : String(channel.title.prefix(1)), tintKey: channel.tintKey, size: 42, isGroup: channel.kind == .group)
+                AvatarView(initial: channel.id == "me" ? model.avatarInitial : String(channel.title.prefix(1)), tintKey: channel.tintKey, size: 42, isGroup: channel.kind == .group, image: channel.id == "me" ? model.accountPicture : nil)
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
                         Text(channel.id == "me" ? model.displayName : channel.title).font(Theme.font(Theme.Size.body + 2, Theme.Weight.headline)).foregroundStyle(Theme.Text.primary)

@@ -17,7 +17,7 @@ struct ChannelHeader: View {
                 .buttonStyle(.plain).accessibilityLabel("All channels")
             }
             AvatarView(initial: channel.id == "me" ? model.avatarInitial : String(channel.title.prefix(1)), tintKey: channel.tintKey, size: 42,
-                       isGroup: channel.kind == .group)
+                       isGroup: channel.kind == .group, image: channel.id == "me" ? model.accountPicture : nil)
             VStack(alignment: .leading, spacing: 1) {
                 Text(channel.id == "me" ? model.displayName : channel.title)
                     .font(Theme.font(Theme.Size.screenTitle, Theme.Weight.headline)).foregroundStyle(Theme.Text.primary).lineLimit(1)
@@ -111,7 +111,7 @@ struct ThreadItemView: View {
                 Text(text).font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.primary)
                     .padding(.horizontal, 18).padding(.vertical, 12)
                     .background(fromThem ? Theme.Surface.bubbleTheirs : Theme.Surface.bubbleMine, in: RoundedRectangle(cornerRadius: Theme.Radius.bubble))
-                if fromThem { Spacer(minLength: 40) } else { AvatarView(initial: model.avatarInitial, tintKey: "Me / Kemi", size: 34) }
+                if fromThem { Spacer(minLength: 40) } else { AvatarView(initial: model.avatarInitial, tintKey: "Me / Kemi", size: 34, image: model.accountPicture) }
             }
         case .voice(_, let fromThem, let seconds):
             HStack(spacing: 8) {
@@ -210,7 +210,8 @@ struct SplitCardView: View {
             ForEach(split.shares) { share in
                 Theme.Surface.divider.frame(height: 1)
                 HStack(spacing: 12) {
-                    AvatarView(initial: share.id == "you" ? model.avatarInitial : String(share.name.prefix(1)), tintKey: share.tintKey, size: 30)
+                    AvatarView(initial: share.id == "you" ? model.avatarInitial : String(share.name.prefix(1)), tintKey: share.tintKey, size: 30,
+                               image: share.id == "you" ? model.accountPicture : nil)
                     Text(share.name).font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.primary)
                     Spacer()
                     Text(share.amount.dollarsDisplay).font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.primary)

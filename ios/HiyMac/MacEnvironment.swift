@@ -1,5 +1,6 @@
 import AppKit
 import AuthenticationServices
+import Collaboration
 import HiyCore
 import HiyMacUI
 import HiyOnboarding
@@ -27,6 +28,13 @@ enum MacEnvironment {
     /// With it set, onboarding and sending use Touch ID and iCloud Keychain instead of the software key.
     /// NOT RUN: that also needs a paid team's Associated Domains entitlement. Compiled only.
     static let rpID: String? = nil
+
+    /// The picture of this Mac's user account (System Settings > Users & Groups), not the iCloud one.
+    static func accountPicture() -> NSImage? {
+        let image = CBIdentity(name: NSUserName(), authority: CBIdentityAuthority.default())?.image
+        NSLog("[profile] Mac account picture: %@", image == nil ? "not available" : "loaded")
+        return image
+    }
 
     private static func anchor() -> ASPresentationAnchor { NSApp.keyWindow ?? NSApp.windows.first ?? ASPresentationAnchor() }
 
@@ -72,7 +80,8 @@ enum MacEnvironment {
             },
             openSystemSettings: {
                 if let url = URL(string: "x-apple.systempreferences:") { NSWorkspace.shared.open(url) }
-            })
+            },
+            accountPicture: { Self.accountPicture() })
         return AppModel(machine: machine, services: services)
     }
 }

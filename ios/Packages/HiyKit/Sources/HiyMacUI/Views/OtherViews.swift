@@ -149,7 +149,7 @@ struct SettingsScreen: View {
                 VStack(spacing: 14) {
                     GroupedList {
                         HStack(spacing: 12) {
-                            AvatarView(initial: model.avatarInitial, tintKey: "Me / Kemi", size: 44)
+                            AvatarView(initial: model.avatarInitial, tintKey: "Me / Kemi", size: 44, image: model.accountPicture)
                             VStack(alignment: .leading) {
                                 Text(model.displayName).font(Theme.font(Theme.Size.body + 4)).foregroundStyle(Theme.Text.primary)
                                 Text("Name you chose").font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)

@@ -1,3 +1,4 @@
+import AppKit
 import CryptoKit
 import HiyCore
 import HiyOnboarding
@@ -37,7 +38,7 @@ final class AppModelTests: XCTestCase {
         let send: ScriptedSend
     }
 
-    private func rig(ready: Bool = true, balance: String = "100", sends: [Result<SendReceipt, SendFailure>] = []) async throws -> Rig {
+    private func rig(ready: Bool = true, balance: String = "100", sends: [Result<SendReceipt, SendFailure>] = [], picture: NSImage? = nil) async throws -> Rig {
         let stored = ready ? try descriptor() : nil
         let machine = OnboardingMachine(
             probe: FakeCredentialProbe([], then: ready ? .found(credentialID: Data([1, 2, 3])) : .none),
@@ -52,7 +53,8 @@ final class AppModelTests: XCTestCase {
             machine: machine,
             services: MacServices(
                 balance: FakeBalance(result: balanceBox), makeSendService: { _ in send },
-                copyToPasteboard: { text in copied.withLock { $0.append(text) } }, openSystemSettings: {}))
+                copyToPasteboard: { text in copied.withLock { $0.append(text) } }, openSystemSettings: {},
+                accountPicture: { picture }))
         return Rig(model: model, balance: balanceBox, copied: copied, send: send)
     }
 
@@ -241,6 +243,14 @@ final class AppModelTests: XCTestCase {
         r.model.push(.channels); r.model.push(.wallet)
         r.model.pop()
         XCTAssertEqual(r.model.path, [.channels])
+    }
+
+    func testOwnAvatarUsesTheMacAccountPictureWhenThereIsOne() async throws {
+        let picture = NSImage(size: NSSize(width: 8, height: 8))
+        let with = try await rig(picture: picture)
+        XCTAssertTrue(with.model.accountPicture === picture)
+        let without = try await rig()
+        XCTAssertNil(without.model.accountPicture, "no picture falls back to the initial")
     }
 
     func testSampleChannelsAreHiddenUntilSwitchedOn() async throws {

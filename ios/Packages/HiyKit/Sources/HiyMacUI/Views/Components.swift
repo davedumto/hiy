@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 // Shared pieces of the Mac screens. Every colour, radius and size comes from `Theme`.
@@ -49,15 +50,24 @@ struct AvatarView: View {
     let tintKey: String
     var size: CGFloat = 46
     var isGroup = false
+    /// A photo to show instead of the initial (the user's Mac account picture).
+    var image: NSImage?
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: isGroup ? size * 0.3 : size / 2)
-        Text(initial)
-            .font(Theme.font(size * 0.38, Theme.Weight.headline))
-            .foregroundStyle(Theme.Text.primary)
-            .frame(width: size, height: size)
-            .background(Theme.avatarTint(tintKey), in: shape)
-            .accessibilityHidden(true)
+        Group {
+            if let image {
+                Image(nsImage: image).resizable().scaledToFill()
+            } else {
+                Text(initial)
+                    .font(Theme.font(size * 0.38, Theme.Weight.headline))
+                    .foregroundStyle(Theme.Text.primary)
+            }
+        }
+        .frame(width: size, height: size)
+        .background(Theme.avatarTint(tintKey), in: shape)
+        .clipShape(shape)
+        .accessibilityHidden(true)
     }
 }
 

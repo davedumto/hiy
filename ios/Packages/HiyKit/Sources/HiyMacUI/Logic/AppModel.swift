@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import HiyCore
 import HiyOnboarding
@@ -17,17 +18,21 @@ public struct MacServices: Sendable {
     public var makeSendService: @Sendable (WalletDescriptor) async throws -> any SendService
     public var copyToPasteboard: @MainActor @Sendable (String) -> Void
     public var openSystemSettings: @MainActor @Sendable () -> Void
+    /// The picture of this Mac's user account (the one in System Settings), or nil. Not the iCloud picture.
+    public var accountPicture: @MainActor @Sendable () -> NSImage?
 
     public init(
         balance: any BalanceReading,
         makeSendService: @escaping @Sendable (WalletDescriptor) async throws -> any SendService,
         copyToPasteboard: @escaping @MainActor @Sendable (String) -> Void,
-        openSystemSettings: @escaping @MainActor @Sendable () -> Void
+        openSystemSettings: @escaping @MainActor @Sendable () -> Void,
+        accountPicture: @escaping @MainActor @Sendable () -> NSImage? = { nil }
     ) {
         self.balance = balance
         self.makeSendService = makeSendService
         self.copyToPasteboard = copyToPasteboard
         self.openSystemSettings = openSystemSettings
+        self.accountPicture = accountPicture
     }
 }
 
@@ -82,9 +87,13 @@ public final class AppModel {
     private var balanceTask: Task<Void, Never>?
     private var failedOffline: SendFlow?
 
+    /// The user's own avatar: their Mac account picture when there is one, else the initial.
+    public let accountPicture: NSImage?
+
     public init(machine: OnboardingMachine, services: MacServices) {
         self.machine = machine
         self.services = services
+        self.accountPicture = services.accountPicture()
     }
 
     // MARK: Wallet

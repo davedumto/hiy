@@ -26,6 +26,10 @@ public struct MacServices: Sendable {
     public var openSystemSettings: @MainActor @Sendable () -> Void
     /// The picture of this Mac's user account (the one in System Settings), or nil. Not the iCloud picture.
     public var accountPicture: @MainActor @Sendable () -> NSImage?
+    /// The name of this Mac's user account, or nil. When there is one, onboarding uses it and does not ask (D-045).
+    public var accountName: @MainActor @Sendable () -> String?
+    /// How long "Your wallet is ready" stays up before the name question (or the home, when the name is already known).
+    public var readyScreenDuration: Duration
 
     public init(
         balance: any BalanceReading,
@@ -36,7 +40,9 @@ public struct MacServices: Sendable {
         now: @escaping @Sendable () -> Date = { Date() },
         copyToPasteboard: @escaping @MainActor @Sendable (String) -> Void,
         openSystemSettings: @escaping @MainActor @Sendable () -> Void,
-        accountPicture: @escaping @MainActor @Sendable () -> NSImage? = { nil }
+        accountPicture: @escaping @MainActor @Sendable () -> NSImage? = { nil },
+        accountName: @escaping @MainActor @Sendable () -> String? = { nil },
+        readyScreenDuration: Duration = .milliseconds(1400)
     ) {
         self.balance = balance
         self.makeSendService = makeSendService
@@ -47,6 +53,8 @@ public struct MacServices: Sendable {
         self.copyToPasteboard = copyToPasteboard
         self.openSystemSettings = openSystemSettings
         self.accountPicture = accountPicture
+        self.accountName = accountName
+        self.readyScreenDuration = readyScreenDuration
     }
 }
 
@@ -191,8 +199,12 @@ public final class AppModel {
     public func onboardingStateChanged(from old: OnboardingState, to new: OnboardingState) async {
         if case .savingDescriptor = old, case .askName = new {
             showingWalletReady = true
-            try? await Task.sleep(for: .milliseconds(1400))
+            try? await Task.sleep(for: services.readyScreenDuration)
             showingWalletReady = false
+        }
+        // The Mac account already has a name, so the name question is not asked; it is asked only when there is none (D-045).
+        if case .askName = new, let name = services.accountName()?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
+            machine.submitName(name)
         }
         if case .ready = new {
             refreshBalance()

@@ -10,7 +10,6 @@ struct OnboardingFlowView: View {
     var body: some View {
         let screen = MacOnboardingScreen.screen(for: model.machine.state)
         ZStack {
-            PopoverBackground()
             if model.showingWalletReady {
                 WalletReadyView()
             } else {

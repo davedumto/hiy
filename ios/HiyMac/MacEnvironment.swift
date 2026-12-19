@@ -36,6 +36,16 @@ enum MacEnvironment {
         return image
     }
 
+    /// The full name of this Mac's user account (System Settings > Users & Groups), when it has one that is more than the
+    /// short login name. Not the iCloud name.
+    static func accountName() -> String? {
+        let identity = CBIdentity(name: NSUserName(), authority: CBIdentityAuthority.default())
+        let full = identity?.fullName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let usable = full.flatMap { $0.isEmpty || $0 == NSUserName() ? nil : $0 }
+        NSLog("[profile] Mac account name: %@", usable == nil ? "not available" : "found")
+        return usable
+    }
+
     private static func anchor() -> ASPresentationAnchor { NSApp.keyWindow ?? NSApp.windows.first ?? ASPresentationAnchor() }
 
     static func makeModel() throws -> AppModel {
@@ -93,7 +103,8 @@ enum MacEnvironment {
             openSystemSettings: {
                 if let url = URL(string: "x-apple.systempreferences:") { NSWorkspace.shared.open(url) }
             },
-            accountPicture: { Self.accountPicture() })
+            accountPicture: { Self.accountPicture() },
+            accountName: { Self.accountName() })
         return AppModel(machine: machine, services: services)
     }
 }

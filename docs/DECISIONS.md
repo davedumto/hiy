@@ -406,3 +406,10 @@
 - **Why not 194 fixed:** a conversation and the composer do not fit in 194 pt without changing the screen layouts, which the brief rules out.
 - **SPEC affected:** none. Supersedes the 400 pt width in D-036.
 
+## D-045: Onboarding uses the account's name and asks for one only when there is none
+
+- **Date:** 2026-12-19
+- **Decision:** CTO. On the Mac, after "Your wallet is ready", the display name is the full name of this Mac's user account (System Settings > Users & Groups), the same account the profile picture already comes from. The name question is shown only when the account has no full name (empty, or the same as the login short name). The name is trimmed, capped at the usual limit and kept for the next launch.
+- **iPhone:** not built in this pass. The same rule applies there with the device owner's name where the system gives one; iOS gives apps no account picture or full name, so it will usually ask.
+- **SPEC affected:** §3 says the name is optional and asked once; this removes the question when the system already knows.
+

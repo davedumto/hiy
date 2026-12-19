@@ -413,3 +413,11 @@
 - **iPhone:** not built in this pass. The same rule applies there with the device owner's name where the system gives one; iOS gives apps no account picture or full name, so it will usually ask.
 - **SPEC affected:** §3 says the name is optional and asked once; this removes the question when the system already knows.
 
+## D-046: The passkey relying party is `hiy-passkey.vercel.app`
+
+- **Date:** 2026-12-19
+- **Decision:** CTO. For the hackathon the relying party (`RP_ID`) is `hiy-passkey.vercel.app`, served by a static Vercel project (`web/passkey-domain`). It hosts one file, `/.well-known/apple-app-site-association`, listing `Y4W9MM8549.app.hiy.mac` and `Y4W9MM8549.app.hiy.ios` under `webcredentials`. No backend.
+- **Consequence:** a passkey is bound to its RP ID, so a wallet created under this domain cannot move to another one (D-020: the RP ID is the root of trust). The spec's `hiy.app` (SPEC §3.2) is not owned, so it is not used. Moving to a real domain later means new wallets; fine on testnet.
+- **Not done:** `rpID` is still `nil` in the Mac app, so the app keeps using the software key (D-035). Turning it on needs the Associated Domains entitlement for `webcredentials:hiy-passkey.vercel.app` on a Mac app signed by the paid team; adding it to the current ad-hoc build would stop the app from launching. Also, Apple expects the file as `application/json`; the first deploy served `application/octet-stream` (the header rule is in `vercel.json` and needs a deploy from the project root).
+- **SPEC affected:** §3.2 step 1 (relying party `hiy.app`) is replaced for now.
+

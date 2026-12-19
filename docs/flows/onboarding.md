@@ -80,7 +80,7 @@ stateDiagram-v2
 | T2 | launching | start; no descriptor | probing | |
 | T3 | probing | `.found(id)`; descriptor present, same credential id, address equals the local derivation | ready | |
 | T4 | probing | `.found(id)`; no descriptor | waitingForICloud | Never `registering`. |
-| T5 | probing | `.found(id)`; descriptor for a different credential id | descriptorConflict | Provisional, fails closed. Question to the CTO. |
+| T5 | probing | `.found(id)`; descriptor for a different credential id | descriptorConflict | Provisional, fails closed. Question to the CTO. Only reachable when the descriptor arrives after launch: one already on the device at launch is the wallet whichever credential it names (T1), and the probe is not asked. |
 | T6 | probing | `.found(id)`; descriptor matches the credential but its address differs from the local derivation | fatalAddressMismatch | |
 | T7 | probing | `.none` | offerCreate | |
 | T8 | probing | `.error` | offerCreate | The error is logged; no banner. |
@@ -128,3 +128,17 @@ stateDiagram-v2
 ## Who runs what
 
 - `RP_ID` and `TEAM_ID` are blank in this session, so the platform passkey code is built but has not run (see the session report). The software signer drives the whole flow in tests and behind a debug flag in the simulator build.
+
+## Error code evidence (iOS 17+)
+
+Which `ASAuthorizationError` means "iCloud Keychain is off" and "no device passcode". Read from the iPhoneOS 27.2 SDK headers on this Mac (`AuthenticationServices/ASAuthorizationError.h`, `ASAuthorizationController.h`, `LocalAuthentication/LAError.h`). **Nothing below was reproduced on a device**: no device build was possible (RP_ID and TEAM_ID blank, 0 signing identities), and there is no simulator runtime.
+
+| Question | What the header says (verified by reading) | Mapping in code | Status |
+|---|---|---|---|
+| User closed the passkey sheet | `ASAuthorizationErrorCanceled = 1001` | `userCancelled` | Code VERIFIED in header. That a closed sheet gives 1001 is the documented meaning; **not reproduced**. |
+| Device "not set up to create passkeys" | `ASAuthorizationErrorDeviceNotConfiguredForPasskeyCreation = 1010`, "the device is not currently set up to create passkeys", iOS 19 and later | passcode unset → `noPasscode`, else `keychainUnavailable` | Code VERIFIED in header (iOS 19+ only). The header does not say whether iCloud Keychain off produces it. **UNVERIFIED.** |
+| iCloud Keychain off, iOS 17 and 18 | Nothing in the headers. Forum reports point to `ASAuthorizationErrorFailed = 1004`, not confirmed | none directly: 1004 with a passcode set becomes `other` (short message, no help screen) | **UNVERIFIED.** The "iCloud Keychain off" help screen is only reachable on iOS 19+ through 1010 until this is reproduced. |
+| No device passcode | `LAErrorPasscodeNotSet` exists, so the passcode state can be read directly. Which ASAuthorization error a registration then returns is not documented | any ASAuthorization failure other than cancel, with `LAContext.canEvaluatePolicy(.deviceOwnerAuthentication)` saying `passcodeNotSet` → `noPasscode` | The passcode check is VERIFIED in the header; that registration fails in this case is **UNVERIFIED**. |
+| `.preferImmediatelyAvailableCredentials` with no credential | Header: for sign-in, "only be presented if there are credentials immediately available on the local device". `ASAuthorizationErrorNotInteractive = 1005` exists (iOS 15+). The header does not say which error is returned | 1005 → `none`; 1001 → `error` (never `none`) | **UNVERIFIED.** |
+
+**Consequence for the duplicate-wallet risk.** If the real probe returns 1001 when no passkey exists (a likely outcome), the probe cannot tell "none" from "the user closed the sheet", so it reports `error`, and the machine then offers to create. That cannot create a second wallet while a passkey exists and is syncing, because a synced passkey is found by the same call; but a user who cancels the probe sheet and then creates a wallet while an existing one has not yet synced would get a second wallet. Mitigation in the machine today: a descriptor already on the device skips the probe (T1), and registration uses `.preferImmediatelyAvailableCredentials`. Real fix needs the device run. It is in the session's QUESTIONS.

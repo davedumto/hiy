@@ -11,6 +11,7 @@ import {
 } from "../../src/smartAccount.js";
 import { circleTestnetUsdc, connect, describeError, invokeSoroban, loadEnv, relayKeypair, sacBalance, type Network } from "../../src/stellar.js";
 import { loadConfig } from "../../src/server/config.js";
+import { senderKeypairs } from "../../src/server/senders.js";
 import { createRelay, type Relay } from "../../src/server/relay.js";
 import { signedMessage, type SignedAction } from "../../src/server/signedRequest.js";
 
@@ -56,7 +57,7 @@ export async function runE2E(env: Record<string, string>, body: (e: E2E) => Prom
     const deployments = readDeployments();
     const sac = circleTestnetUsdc().contractId(net.passphrase);
     const config = loadConfig({ NODE_ENV: "development", HIY_DEV_SKIP_ATTEST: "true", HIY_DB_PATH: ":memory:", REFUND_JOB_INTERVAL_SECONDS: "3600", ...env });
-    const relay = createRelay({ config, net, relay: relayKey, deployments, usdcSac: sac });
+    const relay = createRelay({ config, net, relay: relayKey, deployments, usdcSac: sac, senders: senderKeypairs(process.env, (secret) => Keypair.fromSecret(secret)) });
     const parse = (text: string): any => (text ? JSON.parse(text) : undefined); // eslint-disable-line @typescript-eslint/no-explicit-any
     const call: E2E["call"] = async (method, url, payload, headers = {}) => {
       const res = await relay.app.inject({ method, url, headers, ...(payload === undefined ? {} : { payload: payload as object }) });

@@ -86,7 +86,7 @@ A rejection before anything is sent (`entry_mismatch`, `expired_signature`, `sim
 
 **Three-strike rule (D-028).** A prepared transfer survives two rejected submits. A rejected submit is one where the client sent something wrong: `entry_mismatch`, `expired_signature`, `simulation_failed`, or an entry that cannot be decoded or whose expiration differs from `signatureExpirationLedger` (`invalid_request`). The third closes the transfer: that response carries its own code and status (for example `422 simulation_failed`) with a note that the transfer is closed, and from then on the status is `rejected`. Every later submit for that `preparedId` is `409 conflict`, whatever it carries, even a valid signature, and the relay makes no chain call for it. Not counted: `network_error` (the relay or the network failed), `rate_limited`, `not_found`, `expired`, `conflict`, a request that fails validation before it reaches the transfer, and anything after the transaction was sent. The count is stored, so a restart does not reset it. A closed transfer never reopens; `POST /v1/hiys/prepare` with a new `idempotencyKey` makes a new one (the old key still returns the stored, closed transfer).
 
-All transactions go out from the relay's one source account, so they are sent one at a time and each is awaited until it is confirmed (or the poll window ends): throughput is about one transaction per ledger. Channel accounts would lift that; not needed for testnet.
+All transactions go out from the relay's one source account, so they are sent one at a time and each is awaited until it is confirmed (or the poll window ends): throughput is about one transaction per ledger. Sender accounts would lift that; not needed for testnet.
 
 Idempotent: submitting the same `preparedId` again with the same signed entry returns the stored result and never sends a second transaction (also after the 15 minutes). A different signed entry for a prepared transfer that was already submitted is `409 conflict`. Two submits for one `preparedId` at the same moment are queued; the second sees the first one's result.
 
@@ -130,6 +130,19 @@ A voice note is a short m4a that rides along with a hiy. The relay stores it; on
 - `GET /v1/voice/:voiceId`: Bearer session token. Only the uploader and the recipient get the bytes (`audio/mp4`); anyone else gets the same 404 as for a note that does not exist.
 - `POST /v1/hiys/prepare` takes an optional `voiceId`. It must exist (else 404) and must have been uploaded by the payer for this recipient (else 403). The direct-hiy list (`GET /v1/hiys`) then carries `voice: { id, durationMs }` (or `null`).
 - Limits: 1 MB, 60 seconds (read from the file's own header, 500 ms of slack), 100 uploads a day per uploader. Over the size is 413 `too_large`; a file that is not an m4a, or too long, is 400 `invalid_request`; over the daily count is 429 `rate_limited`.
+
+## Hiyves and bills (D-091, D-092)
+
+A hiyve is a shared space of 2 to 12 Hiy accounts. Only members can see it; anyone else gets the same 404 as for a hiyve that does not exist. A bill is an amount the creator already paid, divided evenly among the hiyve's members; everyone else pays the creator back with an ordinary hiy that carries the bill id.
+
+- `POST /v1/hiyves` (Bearer session): `{ name?, members: [1 to 11 addresses], idempotencyKey }`. The caller is added as a member, duplicates are folded, every member must be a Hiy account. Idempotent per creator and key. At most 50 hiyves per account (`429`).
+- `GET /v1/hiyves`, `GET /v1/hiyves/:hiyveId`: the caller's hiyves; a member's view of one.
+- `POST /v1/hiyves/:hiyveId/bills`: `{ title, total, idempotencyKey, owing?: [addresses], includeMe? }`. `total` is base units (7 decimals). It is divided evenly among the members who owe (default: all); the remainder base units go one each to the first addresses in sorted order, so the shares always add up to the total. The creator's own share is created already paid. At most 50 open bills per hiyve (`429`).
+- `GET /v1/hiyves/:hiyveId/bills`: newest first, each with `shares[{ address, amount, state, paidTxHash }]` and `state: open | settled`.
+- `POST /v1/hiys/prepare` takes an optional `billId`. The payer must hold an unpaid share (`404` if not a member, `409` if the share is already paid or has another hiy in flight), the recipient must be the creator (`403`), the amount must be exactly the share (`403`), and a bill cannot be combined with an ask (`400`).
+- A share is marked paid only when that hiy succeeded on chain with exactly that payer, creator and amount. When the last share is paid the bill becomes `settled`; the state change and the `bill_events` row are one transaction, so settled fires exactly once.
+- **Sender accounts (D-092).** An account's sequence number moves only when a transaction confirms, so one source account sends one transaction per ledger. `RELAY_SENDER_SECRETS` (comma separated, never printed; `npm run setup:senders` makes and funds five on testnet) gives each in-flight transaction its own account, so five members can pay at the same moment. Without them the relay account sends one at a time. The faucet always sends from the relay account, because it holds the USDC.
+- Tests: `relay/src/server/hiyves.http.test.ts`, `chain.test.ts` (pool). Live: `npm run e2e:hiyve`.
 
 ## Errors
 

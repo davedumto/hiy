@@ -12,6 +12,8 @@
     "test:integration": "node --import tsx --test --test-concurrency=1 --test-timeout=600000 \"integration/**/*.test.ts\"",
     "spike:a": "tsx scripts/spike-a-undeployed-receive.ts",
     "setup:relay-account": "tsx scripts/setup-relay-account.ts",
+    "setup:senders": "tsx scripts/setup-senders.ts",
+    "e2e:hiyve": "tsx scripts/e2e-hiyve.ts",
     "deploy:contracts": "tsx scripts/deploy-contracts.ts",
     "deploy:escrow": "tsx scripts/deploy-escrow.ts",
     "e2e:escrow": "tsx scripts/e2e-escrow.ts",

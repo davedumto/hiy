@@ -5,6 +5,7 @@ import type { Deployments } from "../deployments.js";
 import type { Network } from "../stellar.js";
 import { buildApp } from "./app.js";
 import { StellarGateway } from "./chain.js";
+import { SenderPool } from "./senders.js";
 import { Attester } from "./escrow.js";
 import { DevFileOtpSender } from "./otp.js";
 import type { RelayConfig } from "./config.js";
@@ -20,6 +21,8 @@ export interface RelayOptions {
   usdcSac: string;
   /** The attester key (`RELAY_ATTESTER_SECRET`). Optional: without it phone payments are off. */
   attester?: Keypair;
+  /** Sender accounts (`RELAY_SENDER_SECRETS`). Optional: without them every transaction goes out from the relay account, one at a time. */
+  senders?: Keypair[];
   logger?: FastifyServerOptions["logger"];
 }
 
@@ -44,6 +47,7 @@ export function createRelay(o: RelayOptions): Relay {
     usdcSac: o.usdcSac,
     policy,
     pollSeconds: o.config.submitPollSeconds,
+    ...(o.senders && o.senders.length > 0 ? { senders: new SenderPool(o.senders) } : {}),
   });
   const escrow = o.deployments.contracts.escrow?.id;
   const app = buildApp({

@@ -86,6 +86,15 @@ final class RelayClientTests: XCTestCase {
         assertSameJSON(try body(of: request), fixture.request)
     }
 
+    func testDeployAccountWithoutAHashWhenTheAccountWasAlreadyOnChain() async throws {
+        let body = #"{"address":"\#(chain.network.accountFactory.string)","txHash":null}"#
+        let transport = MockTransport([.init(status: 200, body: Data(body.utf8))])
+        let deployed = try await client(transport).deployAccount(
+            credentialID: chain.signer.credentialID, publicKey65: chain.signer.publicKey65, idempotencyKey: "k")
+        XCTAssertEqual(deployed.address, chain.network.accountFactory)
+        XCTAssertNil(deployed.txHash)
+    }
+
     func testDeployAccount() async throws {
         let fixture = try RelayFixture("deploy")
         let transport = MockTransport([fixture.replying()])
@@ -146,12 +155,14 @@ final class RelayClientTests: XCTestCase {
     }
 
     func testTransferStatusFailedCarriesTheDecodedCause() async throws {
-        let transport = MockTransport([try RelayFixture("status-failed").replying()])
+        let fixture = try RelayFixture("status-failed")
+        let transport = MockTransport([fixture.replying()])
         let status = try await client(transport).transferStatus(preparedID: "prep_01HZX8Q4N0K2W7M3T5B9R6V1YC")
         XCTAssertEqual(status.status, .failed)
-        XCTAssertNil(status.txHash)
-        XCTAssertEqual(status.failure?.code, "simulation_failed")
-        XCTAssertTrue(status.failure?.cause?.contains("ChallengeInvalid") == true)
+        let sample = try XCTUnwrap(JSONSerialization.jsonObject(with: fixture.response) as? [String: Any])
+        XCTAssertEqual(status.txHash, try XCTUnwrap(sample["txHash"] as? String), "a failed transfer was sent, so it has a hash")
+        XCTAssertEqual(status.failure?.code, "transaction_failed")
+        XCTAssertTrue(status.failure?.cause?.contains("invokeHostFunctionTrapped") == true)
     }
 
     func testBaseURLWithAPathPrefix() async throws {

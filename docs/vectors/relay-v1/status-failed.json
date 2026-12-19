@@ -1,14 +1,14 @@
 {
-  "description": "GET /v1/transfers/:preparedId after the network rejected the transaction. cause is the decoded Soroban diagnostic.",
+  "description": "GET /v1/transfers/:preparedId after the transaction was sent and failed on chain. A rejected signature never gets here: that is a 422 simulation_failed at /submit and the transfer stays prepared. cause is the decoded result and diagnostics.",
   "request": null,
   "response": {
     "preparedId": "prep_01HZX8Q4N0K2W7M3T5B9R6V1YC",
     "status": "failed",
-    "txHash": null,
+    "txHash": "1023bdd8c85855b4d252c93449a633e622088e418c274d8170b9c9c1ee5ca1ae",
     "error": {
-      "code": "simulation_failed",
-      "message": "The signed authorization entry was rejected.",
-      "cause": "Error(Contract, #3114) ChallengeInvalid: the clientDataJSON challenge does not match the auth digest"
+      "code": "transaction_failed",
+      "message": "the transaction failed on chain",
+      "cause": "txFailed [invokeHostFunction: invokeHostFunctionTrapped]"
     }
   }
 }

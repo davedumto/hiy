@@ -237,3 +237,17 @@
 - **Rename:** the old `WebAuthnAssertion` namespace became `WebAuthnVerifier`, so `WebAuthnAssertion` can be the value a signer returns. Holding one proves a 64-byte low-S signature.
 - **Test-only code:** `Tests/HiyTestSupport` finds the vectors and the deployments file from the test's own path, so tests read the real files and keep no copies.
 - **SPEC affected:** §2.2 (repo layout).
+
+## D-025: How the relay v1 server behaves where D-021 and SPEC 4.4 leave room
+
+- **Date:** 2026-12-19
+- **Decision:** The relay is one Node process with Fastify, zod and SQLite (`better-sqlite3`). The API is `docs/relay-v1.md`. The choices that were not already decided:
+  - **One account per passkey.** `predict` and `deploy` use a fixed factory salt of 0, so the same passkey always gives the same address, and a second deploy request for it answers with the existing account.
+  - **A rejected signature does not spend the prepared transfer.** `entry_mismatch`, `expired_signature`, `simulation_failed` and `network_error` leave it `prepared` and the nonce unspent; the client may submit a corrected entry for 15 minutes. It becomes `pending` when the network accepts the transaction, `success` or `failed` once final. `failed` therefore always means a transaction that was sent.
+  - **The relay's source account sends one transaction at a time**, and waits for each to confirm, because its sequence number only advances on confirmation. Throughput is about one transaction per ledger; channel accounts would lift it (not needed for testnet).
+  - **Two checks, not one.** The relay compares the signed entry with the one it prepared (everything but signature and expiration) and then re-simulates in enforcing mode. The first stops a wrong entry cheaply and names what differs; the second is what actually runs the account's `__check_auth`. Both are exercised through `/submit` on testnet (`docs/relay-v1.md`, "Verified on testnet").
+  - **The policy is code the gateway runs before every call**: `transfer` on the USDC SAC, `deploy` and `predict_address` on the factory, and a transfer `from` only for an account the relay's factory deployed. There is no rule about `to`.
+  - **App Attest is a stub** (`HIY_DEV_SKIP_ATTEST`). It is off by default, it logs a warning on each request when on, and in production the process refuses to start with it on and the gate rejects every request.
+  - **Limits are in memory**, per process: 120 requests per minute per IP and 30 per minute per account by default.
+- **Reason:** These follow from D-002 (the relay pays and sends everything), D-010 and D-022 (the relay is not trusted with what is signed, and does not hold keys), and SPEC 4.4. None changes a SPEC sentence beyond what D-021 already replaced.
+- **SPEC affected:** §4.4 (rate limits and policy are now concrete).

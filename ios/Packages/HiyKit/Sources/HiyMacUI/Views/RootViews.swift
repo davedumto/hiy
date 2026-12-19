@@ -30,9 +30,9 @@ struct HomeContent: View {
     }
 }
 
-/// The popover, 360 x 652: onboarding until the wallet is ready, then the home and whatever is pushed on it.
+/// The popover, 400 x 652: onboarding until the wallet is ready, then the home and whatever is pushed on it.
 public struct PopoverRootView: View {
-    public static let size = CGSize(width: 360, height: 652)
+    public static let size = CGSize(width: 400, height: 652)
     let model: AppModel
 
     public init(model: AppModel) { self.model = model }
@@ -67,16 +67,16 @@ public struct PopoverRootView: View {
     }
 }
 
-/// The expanded window, 640 x 752: the sidebar of channels and the same detail the popover shows.
+/// The expanded window, 860 x 752: the sidebar of channels and the same detail the popover shows.
 public struct ExpandedRootView: View {
-    public static let size = CGSize(width: 640, height: 752)
+    public static let size = CGSize(width: 860, height: 752)
     let model: AppModel
 
     public init(model: AppModel) { self.model = model }
 
     public var body: some View {
         HStack(spacing: 0) {
-            ChannelsSidebar(model: model).frame(width: 250).clipped().background(Theme.Surface.macWindowSidebar)
+            ChannelsSidebar(model: model).frame(width: 400).clipped().background(Theme.Surface.macWindowSidebar)
             Theme.Surface.divider.frame(width: 1)
             ZStack {
                 Theme.Surface.macWindowDetail
@@ -114,7 +114,7 @@ struct ChannelsSidebar: View {
                 Spacer()
                 Text("Hosting \(SampleData.hostedChannels) of \(SampleData.hostedChannelLimit)")
                     .font(Theme.font(Theme.Size.label, Theme.Weight.button)).foregroundStyle(Theme.Text.secondary).multilineTextAlignment(.center)
-                    .frame(width: 50).padding(.horizontal, 9).padding(.vertical, 6).background(Theme.Surface.fill3, in: Capsule())
+                    .lineLimit(1).fixedSize().padding(.horizontal, 12).padding(.vertical, 6).background(Theme.Surface.fill3, in: Capsule())
             }.padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 12)
             if model.sampleDataOn {
                 ScrollView {

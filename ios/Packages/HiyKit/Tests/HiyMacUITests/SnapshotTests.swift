@@ -129,12 +129,12 @@ final class SnapshotTests: XCTestCase {
         }
         if let rep = content.bitmapImageRepForCachingDisplay(in: content.bounds) {
             content.cacheDisplay(in: content.bounds, to: rep)
-            let scale = rep.pixelsWide / 640
+            let scale = rep.pixelsWide / 860
             // The detail pane reaches the top edge (no strip of unpainted window above it) and the composer leaves a gap above the bottom edge.
-            let top = try XCTUnwrap(rep.colorAt(x: 400 * scale, y: 1 * scale)?.usingColorSpace(.sRGB))
+            let top = try XCTUnwrap(rep.colorAt(x: 600 * scale, y: 1 * scale)?.usingColorSpace(.sRGB))
             XCTAssertLessThan(top.redComponent, 0.5, "unpainted strip above the detail pane")
-            let bottom = try XCTUnwrap(rep.colorAt(x: 400 * scale, y: rep.pixelsHigh - 2)?.usingColorSpace(.sRGB))
-            let above = try XCTUnwrap(rep.colorAt(x: 400 * scale, y: rep.pixelsHigh - 8 * scale)?.usingColorSpace(.sRGB))
+            let bottom = try XCTUnwrap(rep.colorAt(x: 600 * scale, y: rep.pixelsHigh - 2)?.usingColorSpace(.sRGB))
+            let above = try XCTUnwrap(rep.colorAt(x: 600 * scale, y: rep.pixelsHigh - 8 * scale)?.usingColorSpace(.sRGB))
             XCTAssertEqual(bottom.redComponent, above.redComponent, accuracy: 0.02, "composer runs into the bottom edge")
         }
         let pop = try XCTUnwrap(controller.popoverForTesting.contentViewController?.view)

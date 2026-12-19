@@ -214,6 +214,14 @@ extension RelayClient {
         return response.claims
     }
 
+    /// `GET /v1/hiys?account=`: the direct hiys the account sent or received (D-063), newest first.
+    public func listDirectHiys(account: StellarAddress) async throws -> [DirectHiyRecord] {
+        try Self.requireContract(account)
+        let response: DirectHiysResponse = try await send(
+            request(method: "GET", path: "/v1/hiys", body: nil, query: [URLQueryItem(name: "account", value: account.string)]))
+        return response.hiys
+    }
+
     /// `GET /v1/claims/:claimId`
     public func getClaim(claimID: ClaimID) async throws -> ClaimRecord {
         let claim: ClaimRecord = try await send(request(method: "GET", path: "/v1/claims/\(claimID.hex)", body: nil))
@@ -337,3 +345,59 @@ private struct PhoneVerifyResponse: Decodable {
 }
 
 private struct ClaimsResponse: Decodable { let claims: [ClaimRecord] }
+private struct DirectHiysResponse: Decodable { let hiys: [DirectHiyRecord] }
+
+/// One direct hiy as the relay lists it: money that went straight from one account to another, with no escrow.
+public struct DirectHiyRecord: Sendable, Equatable, Decodable {
+    public enum State: String, Sendable, Decodable { case pending, success }
+
+    public let preparedID: String
+    /// The key the sender's device chose, so the sender's own card and this record are one card.
+    public let idempotencyKey: String
+    public let from: StellarAddress
+    public let to: StellarAddress
+    public let amount: USDCAmount
+    public let reason: String
+    public let state: State
+    public let txHash: String?
+    /// Unix seconds.
+    public let createdAt: UInt64
+
+    private enum CodingKeys: String, CodingKey { case preparedId, idempotencyKey, from, to, amount, reason, state, txHash, createdAt }
+
+    public init(
+        preparedID: String, idempotencyKey: String, from: StellarAddress, to: StellarAddress, amount: USDCAmount, reason: String,
+        state: State, txHash: String?, createdAt: UInt64
+    ) {
+        self.preparedID = preparedID
+        self.idempotencyKey = idempotencyKey
+        self.from = from
+        self.to = to
+        self.amount = amount
+        self.reason = reason
+        self.state = state
+        self.txHash = txHash
+        self.createdAt = createdAt
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        preparedID = try c.decode(String.self, forKey: .preparedId)
+        idempotencyKey = try c.decode(String.self, forKey: .idempotencyKey)
+        func address(_ key: CodingKeys) throws -> StellarAddress {
+            do { return try StellarAddress(try c.decode(String.self, forKey: key)) } catch let error as DecodingError { throw error } catch {
+                throw DecodingError.dataCorruptedError(forKey: key, in: c, debugDescription: "not a valid address")
+            }
+        }
+        from = try address(.from)
+        to = try address(.to)
+        amount = try c.decode(USDCAmount.self, forKey: .amount)
+        reason = try c.decode(String.self, forKey: .reason)
+        state = try c.decode(State.self, forKey: .state)
+        txHash = try c.decodeIfPresent(String.self, forKey: .txHash)
+        if let txHash, !RelayClient.isTransactionHash(txHash) {
+            throw DecodingError.dataCorruptedError(forKey: .txHash, in: c, debugDescription: "not 64 lowercase hex characters")
+        }
+        createdAt = try c.decode(UInt64.self, forKey: .createdAt)
+    }
+}

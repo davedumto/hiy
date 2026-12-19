@@ -122,10 +122,11 @@ public struct RelayClient: Sendable {
     }
 
     /// `POST /v1/hiys/prepare`: the relay simulates the transfer and returns the entry to sign.
-    public func prepareHiy(intent: TransferIntent, idempotencyKey: String) async throws -> PreparedHiy {
+    public func prepareHiy(intent: TransferIntent, reason: String? = nil, idempotencyKey: String) async throws -> PreparedHiy {
         try Self.validate(idempotencyKey: idempotencyKey)
+        let note = reason.flatMap { $0.isEmpty ? nil : $0 }
         let body = PrepareRequest(
-            from: intent.from.string, to: intent.to.string, amount: intent.amount.baseUnitsString, idempotencyKey: idempotencyKey)
+            from: intent.from.string, to: intent.to.string, amount: intent.amount.baseUnitsString, idempotencyKey: idempotencyKey, reason: note)
         return try preparedHiy(from: try await post("/v1/hiys/prepare", body))
     }
 
@@ -272,6 +273,8 @@ private struct PrepareRequest: Encodable {
     let to: String
     let amount: String
     let idempotencyKey: String
+    /// A note of up to 280 characters; left out when there is none.
+    let reason: String?
 }
 
 struct SubmitRequest: Encodable {

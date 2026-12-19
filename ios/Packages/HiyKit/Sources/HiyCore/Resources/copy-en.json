@@ -171,6 +171,7 @@
   "hiy.send.failedCount": "{count} hiy didn't send",
   "hiy.card.sent": "Sent",
   "hiy.card.accepted": "Accepted",
+  "hiy.card.received": "Received",
   "hiy.card.declined": "Declined",
   "hiy.card.declinedMine": "Declined. {amount} is back with you",
   "hiy.card.accepting": "Accepting",

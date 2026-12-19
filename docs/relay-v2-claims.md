@@ -119,3 +119,6 @@ Each transaction the relay pays for is logged (`sponsored`: kind `create|claim|d
 
 The signature payload carries one context rule id per authorization context. A `create` entry has two contexts (the escrow call and the USDC sub-transfer), so the client signs with `[0, 0]`; claim and decline have one. A client that signs a create with `[0]` is rejected on chain (error 3014) even though the relay accepts the entry.
 
+## Direct hiys (D-063)
+
+`GET /v1/hiys?account=<C address>` returns `{ "hiys": [ { preparedId, idempotencyKey, from, to, amount, reason, state, txHash, createdAt } ] }`: the plain hiys (no escrow) the account sent or received, newest first, at most 200. `state` is `pending` or `success`. `POST /v1/hiys/prepare` accepts an optional `reason` (1 to 280 characters, no control characters).

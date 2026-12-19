@@ -115,6 +115,9 @@ public final class AppModel {
     private var localWalletHistory = SampleData.initialWalletHistory()
     /// Entries for the escrowed hiys, rebuilt from the relay's list each time it changes.
     private var hiyWalletHistory: [WalletEntry] = []
+    private var directWalletHistory: [WalletEntry] = []
+    private var seenDirect: Set<String> = []
+    private var directLoaded = false
     /// Conversations that exist because of real hiys (a phone number, an account address) and are not in the sample set.
     public private(set) var hiyConversations: [Conversation] = []
     public var hiyve = SampleData.sundayLunchHiyve()
@@ -163,7 +166,11 @@ public final class AppModel {
         let all = SampleData.conversations + hiyConversations
         return all.first { $0.id == selectedConversationID } ?? hiyConversations.first ?? SampleData.me
     }
-    public var walletHistory: [WalletEntry] { hiyWalletHistory + localWalletHistory }
+    public var walletHistory: [WalletEntry] {
+        // A direct hiy this Mac sent is in the local list at first and in the relay's list later; it is shown once.
+        let direct = Set(directWalletHistory.map(\.id))
+        return hiyWalletHistory + directWalletHistory + localWalletHistory.filter { !direct.contains($0.id) }
+    }
     public var selectedThread: [ThreadItem] { threads[selectedConversationID] ?? [] }
 
     /// Balance for display: the value just read, or the last one while a new read runs or fails.
@@ -279,7 +286,7 @@ public final class AppModel {
     private func hiyProgressed(person: Person, conversationID: String, status: HiyCard.Status) {
         guard let flow = send, let card = flow.card(status: status) else { return }
         ensureConversation(conversationID, for: person)
-        if status == .sending, flow.recipient.route?.usesEscrow == true { remember(person, for: flow.claimID) }
+        if status == .sending { remember(person, key: flow.recipient.route?.usesEscrow == true ? flow.claimID.hex : flow.cardID) }
         var items = threads[conversationID] ?? []
         if let index = items.firstIndex(where: { $0.id == card.id }) {
             items[index] = .hiy(card)
@@ -409,8 +416,10 @@ public final class AppModel {
         guard let account = address, hiysTask == nil, let repository = hiysRepository() else { return }
         hiysTask = Task {
             let hiys = try? await repository.hiys(for: account)
+            let direct = try? await repository.directHiys(for: account)
             hiysTask = nil
             if let hiys { applyHiys(hiys, now: services.now()) }
+            if let direct { applyDirectHiys(direct, now: services.now()) }
         }
     }
 
@@ -462,6 +471,40 @@ public final class AppModel {
         if balanceChanged { refreshBalance() }
     }
 
+    /// Shows the hiys that went straight to or from this wallet. A card this Mac already has (the one it sent) is left alone;
+    /// the rest are added in the conversation of the person on the other side. A hiy that arrives after the first
+    /// read changes the balance, so the balance is read again.
+    public func applyDirectHiys(_ list: [DirectHiy], now: Date) {
+        var arrived = false
+        var entries: [WalletEntry] = []
+        for hiy in list.reversed() {
+            let person = person(forAddress: hiy.counterpart, key: hiy.id)
+            let conversationID = conversationID(for: person)
+            ensureConversation(conversationID, for: person)
+            var items = threads[conversationID] ?? []
+            if !items.contains(where: { $0.id == hiy.id }) {
+                let card = HiyCard(
+                    id: hiy.id, direction: hiy.direction == .sent ? .sent : .received, counterpart: person.name, amount: hiy.amount,
+                    reason: hiy.reason, status: hiy.cardStatus, isSample: false, claimID: nil, heldForNonUser: false)
+                items.append(.day(id: "day-\(hiy.id)", label: DayLabel.text(for: hiy.createdAt, now: now)))
+                items.append(.hiy(card))
+                threads[conversationID] = items
+            }
+            if hiy.direction == .received, hiy.settled, directLoaded, !seenDirect.contains(hiy.id) { arrived = true }
+            seenDirect.insert(hiy.id)
+            if hiy.settled {
+                let amount = hiy.amount.dollarsDisplay
+                let day = DayLabel.text(for: hiy.createdAt, now: now)
+                entries.append(hiy.direction == .sent
+                    ? WalletEntry(id: "wallet-\(hiy.id)", day: day, title: Copy.text("balance.history.to", ["name": person.name]), detail: hiy.reason, amountText: "−\(amount)", tintKey: person.tintKey)
+                    : WalletEntry(id: "wallet-\(hiy.id)", day: day, title: Copy.text("balance.history.from", ["name": person.name]), detail: hiy.reason, amountText: "+\(amount)", tintKey: person.tintKey))
+            }
+        }
+        directLoaded = true
+        directWalletHistory = entries.reversed()
+        if arrived { refreshBalance() }
+    }
+
     private func walletEntries(for hiy: Hiy, now: Date) -> [WalletEntry] {
         let person = person(for: hiy)
         let day = DayLabel.text(for: hiy.createdAt, now: now)
@@ -496,13 +539,23 @@ public final class AppModel {
         hiyConversations.append(Conversation(id: conversationID, title: person.name, subtitle: Copy.text("home.thread.subtitle.person"), kind: .face, tintKey: person.tintKey, person: person))
     }
 
-    private func remember(_ person: Person, for claimID: ClaimID) {
-        notes[claimID.hex] = RecipientNote(personID: person.id, name: person.name, tintKey: person.tintKey, phone: person.phone)
+    private func remember(_ person: Person, key: String) {
+        notes[key] = RecipientNote(personID: person.id, name: person.name, tintKey: person.tintKey, phone: person.phone)
         services.hiyNotes.save(notes)
     }
 
     /// The person on the other side of a hiy: a sample person with that address, the name remembered when it was sent,
     /// or just the address.
+    /// The person behind a direct hiy: a sample person with that address, the name remembered when it was sent, or the address.
+    private func person(forAddress counterpart: StellarAddress, key: String) -> Person {
+        if let sample = SampleData.people.first(where: { $0.address == counterpart }) { return sample }
+        if let note = notes[key] {
+            if let sample = SampleData.people.first(where: { $0.id == note.personID }) { return sample }
+            return Person(id: note.personID, name: note.name, tintKey: note.tintKey, address: counterpart, phone: note.phone, isOnHiy: true)
+        }
+        return .known(address: counterpart)
+    }
+
     private func person(for hiy: Hiy) -> Person {
         if let counterpart = hiy.counterpart, let sample = SampleData.people.first(where: { $0.address == counterpart }) { return sample }
         if let note = notes[hiy.claimID.hex] {

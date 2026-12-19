@@ -80,10 +80,10 @@ final class HiyFromRecordTests: XCTestCase {
 }
 
 final class PersonRouteTests: XCTestCase {
-    func testAHiyAccountGoesThroughTheEscrowWithItsOwnSignature() {
+    func testAHiyAccountIsOneDirectTransferWithNoEscrow() {
         let p = Person(id: "x", name: "X", tintKey: "Cash", address: address("x"), phone: "+2348012340009", isOnHiy: true)
         XCTAssertEqual(p.route, .hiyAccount(address("x")), "the account wins over the phone: no code is needed")
-        XCTAssertTrue(p.route!.usesEscrow)
+        XCTAssertFalse(p.route!.usesEscrow, "nothing to accept or decline for a Hiy user (W1)")
     }
 
     func testAPersonNotOnHiyIsReachedByPhone() {

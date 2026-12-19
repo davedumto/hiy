@@ -85,6 +85,50 @@ public struct Hiy: Identifiable, Equatable, Sendable {
     }
 }
 
+/// A hiy that went straight from one wallet to another (D-063): nothing to accept, nothing to take back.
+public struct DirectHiy: Identifiable, Equatable, Sendable {
+    /// The thread's card id. The sender's own card has the same one, so the relay's record never doubles it.
+    public let id: String
+    public let direction: Hiy.Direction
+    public let counterpart: StellarAddress
+    public let amount: USDCAmount
+    public let reason: String
+    public let createdAt: Date
+    /// False while the transaction is still being confirmed.
+    public let settled: Bool
+    public let txHash: String?
+
+    public init(id: String, direction: Hiy.Direction, counterpart: StellarAddress, amount: USDCAmount, reason: String, createdAt: Date, settled: Bool, txHash: String?) {
+        self.id = id
+        self.direction = direction
+        self.counterpart = counterpart
+        self.amount = amount
+        self.reason = reason
+        self.createdAt = createdAt
+        self.settled = settled
+        self.txHash = txHash
+    }
+
+    public static func cardID(forKey key: String) -> String { "direct-\(key)" }
+
+    /// The relay's record seen from `account`; nil when the account is neither side.
+    public init?(_ record: DirectHiyRecord, as account: StellarAddress) {
+        let direction: Hiy.Direction
+        let counterpart: StellarAddress
+        if record.from == account { direction = .sent; counterpart = record.to } else if record.to == account { direction = .received; counterpart = record.from } else { return nil }
+        self.init(
+            id: Self.cardID(forKey: record.idempotencyKey), direction: direction, counterpart: counterpart, amount: record.amount, reason: record.reason,
+            createdAt: Date(timeIntervalSince1970: TimeInterval(record.createdAt)), settled: record.state == .success, txHash: record.txHash)
+    }
+
+    public var cardStatus: HiyCard.Status {
+        switch direction {
+        case .sent: return settled ? .sent : .sending
+        case .received: return .received
+        }
+    }
+}
+
 public enum SettleOp: Equatable, Sendable {
     case accept
     case decline
@@ -95,10 +139,17 @@ public enum SettleOp: Equatable, Sendable {
 public protocol HiysRepository: Sendable {
     /// The wallet's hiys, newest first. The relay follows the contract's state.
     func hiys(for account: StellarAddress) async throws -> [Hiy]
+    /// The hiys that went straight to or from the wallet, newest first (D-063).
+    func directHiys(for account: StellarAddress) async throws -> [DirectHiy]
     /// Accepts (money to the wallet) or declines (money back to the sender) an incoming hiy, signed by the wallet's passkey.
     func settle(_ op: SettleOp, claimID: ClaimID, as account: StellarAddress) async throws(SendFailure)
     /// Claims or declines a hiy sent to this wallet's phone number, with the code the relay sent there.
     func settleWithPhone(_ op: SettleOp, claimID: ClaimID, phone: String, code: String, as account: StellarAddress) async throws(SendFailure)
+}
+
+extension HiysRepository {
+    /// A repository with no direct hiys to list (a fake that only knows escrow hiys).
+    public func directHiys(for account: StellarAddress) async throws -> [DirectHiy] { [] }
 }
 
 /// What the app uses when there is no network service behind the hiys (tests, previews): nothing is listed, nothing settles.

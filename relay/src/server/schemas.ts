@@ -48,7 +48,13 @@ export const predictResponse = z.object({ address: contractAddress }).strict();
 export const deployRequest = z.object({ credentialId, publicKey, idempotencyKey: identifier }).strict();
 export const deployResponse = z.object({ address: contractAddress, txHash: txHash.nullable() }).strict();
 
-export const prepareRequest = z.object({ from: contractAddress, to: anyAddress, amount: baseUnits, idempotencyKey: identifier }).strict();
+/** A note on a hiy or an ask: 1 to 280 characters, no control characters (P3). */
+export const noteText = z
+  .string()
+  .min(1)
+  .max(280)
+  .refine((v) => !/[\u0000-\u001f\u007f]/.test(v) && v.trim().length > 0, "must be text without control characters");
+export const prepareRequest = z.object({ from: contractAddress, to: anyAddress, amount: baseUnits, idempotencyKey: identifier, reason: noteText.optional() }).strict();
 export const prepareResponse = z
   .object({ preparedId: identifier, authEntryXdr: base64, latestLedger: ledger, networkPassphrase: z.string().min(1) })
   .strict();
@@ -68,6 +74,17 @@ export const errorResponse = z.object({ error: failure }).strict();
 
 export type PredictRequest = z.infer<typeof predictRequest>;
 export type DeployRequest = z.infer<typeof deployRequest>;
+/** A direct hiy as the relay lists it for the wallet on either side (D-063). */
+export const directHiyView = z
+  .object({
+    preparedId: identifier, idempotencyKey: identifier, from: contractAddress, to: anyAddress, amount: z.string(), reason: z.string(),
+    state: z.enum(["pending", "success"]), txHash: txHash.nullable(), createdAt: z.number().int().min(0),
+  })
+  .strict();
+export const directHiysResponse = z.object({ hiys: z.array(directHiyView) }).strict();
+export const directHiysQuery = z.object({ account: contractAddress }).strict();
+export type DirectHiyView = z.infer<typeof directHiyView>;
+
 export type PrepareRequest = z.infer<typeof prepareRequest>;
 export type SubmitRequest = z.infer<typeof submitRequest>;
 export type HiyState = z.infer<typeof hiyState>;

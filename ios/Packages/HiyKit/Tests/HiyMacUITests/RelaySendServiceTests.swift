@@ -54,21 +54,24 @@ final class RelaySendServiceTests: XCTestCase {
         XCTAssertEqual(sponsored.first?.claimID, EscrowRig.claimID)
     }
 
-    func testAHiyToAHiyAccountNamesTheRecipientAndSendsNoPhone() async throws {
-        let rig = try EscrowRig(transport: ScriptedTransport(try script()))
-        // The sample entry was built for a phone claim, so the guard refuses it for a hiy that names a recipient:
-        // what the relay builds must be what the user asked for.
+    func testAHiyToAHiyAccountIsADirectTransferWithItsNoteAndNoEscrow() async throws {
+        let rig = try EscrowRig(transport: ScriptedTransport([
+            deploy: [try RelaySample("deploy", directory: "relay-v1").replying()],
+            "POST /v1/hiys/prepare": [try RelaySample("prepare", directory: "relay-v1").replying()],
+        ]))
         do {
             _ = try await service(rig).send(hiy(route: .hiyAccount(EscrowRig.recipient)), idempotencyKey: "key-2")
-            XCTFail("an entry for a different hiy was signed")
         } catch {
-            XCTAssertEqual(error.reason, .signingFailed)
+            // The v1 sample entry is for a different transfer, so the guard refuses it. What matters is where the call went.
         }
-        let body = try await rig.transport.firstBody(for: prepare)
-        XCTAssertEqual(body["recipient"] as? String, EscrowRig.recipient.string)
+        let paths = await rig.transport.paths()
+        XCTAssertTrue(paths.contains("POST /v1/hiys/prepare"))
+        XCTAssertFalse(paths.contains { $0.contains("/v1/claims") }, "a Hiy user's hiy never touches the escrow (W1)")
+        let body = try await rig.transport.firstBody(for: "POST /v1/hiys/prepare")
+        XCTAssertEqual(body["to"] as? String, EscrowRig.recipient.string)
+        XCTAssertEqual(body["reason"] as? String, "Dinner on Friday", "the note travels with the hiy")
         XCTAssertNil(body["phone"])
-        let submitted = await rig.transport.bodies(for: submit)
-        XCTAssertTrue(submitted.isEmpty)
+        XCTAssertNil(body["recipient"])
     }
 
     func testAnEntryForAnotherAmountIsNeverSigned() async throws {

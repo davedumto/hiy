@@ -434,3 +434,63 @@ describe("sponsorship log for plain transfers", () => {
     assert.equal(rows[0]!.txHash, submit.body.txHash);
   });
 });
+
+describe("GET /v1/hiys?account=: direct hiys (W1, D-063)", () => {
+  it("lists a sent hiy for the sender and the receiver, with its note", async () => {
+    h = new Harness();
+    const to = await h.deployAccount();
+    const { prepared } = await h.prepareAndSubmit({ to, reason: "Lunch" });
+    for (const account of [prepared.from, to]) {
+      const r = await h.get(`/v1/hiys?account=${account}`);
+      assert.equal(r.status, 200);
+      assert.deepEqual(schemas.directHiysResponse.parse(r.body), r.body);
+      assert.equal(r.body.hiys.length, 1);
+      assert.equal(r.body.hiys[0].reason, "Lunch");
+      assert.equal(r.body.hiys[0].from, prepared.from);
+      assert.equal(r.body.hiys[0].to, to);
+      assert.equal(r.body.hiys[0].amount, "25000000");
+      assert.equal(r.body.hiys[0].state, "success");
+      assert.match(r.body.hiys[0].txHash, /^[0-9a-f]{64}$/);
+    }
+  });
+
+  it("does not list a hiy that was only prepared, or one that belongs to someone else", async () => {
+    h = new Harness();
+    const p = await h.prepare();
+    assert.equal((await h.get(`/v1/hiys?account=${p.from}`)).body.hiys.length, 0, "not sent yet");
+    const { prepared } = await h.prepareAndSubmit();
+    assert.equal((await h.get(`/v1/hiys?account=${prepared.from}`)).body.hiys.length, 1);
+    assert.equal((await h.get(`/v1/hiys?account=${contractAddress("nobody")}`)).body.hiys.length, 0);
+  });
+
+  it("does not list an escrow claim call as a hiy", async () => {
+    h = new Harness();
+    const { prepared } = await h.prepareAndSubmit();
+    const from = prepared.from;
+    assert.deepEqual((await h.get(`/v1/hiys?account=${from}`)).body.hiys.map((x: { preparedId: string }) => x.preparedId), [prepared.preparedId]);
+  });
+
+  it("a hiy with no note lists an empty reason; a note over 280 characters or with control characters is refused", async () => {
+    h = new Harness();
+    const { prepared } = await h.prepareAndSubmit();
+    assert.equal((await h.get(`/v1/hiys?account=${prepared.from}`)).body.hiys[0].reason, "");
+    assert.equal((await h.prepare({ reason: "x".repeat(281) })).reply.status, 400);
+    assert.equal((await h.prepare({ reason: "a\u0007b" })).reply.status, 400);
+    assert.equal((await h.prepare({ reason: "x".repeat(280) })).reply.status, 200);
+  });
+
+  it("the same idempotency key with another note is a conflict, not a second hiy", async () => {
+    h = new Harness();
+    const from = await h.deployAccount();
+    const to = accountAddress("same");
+    const key = h.uniqueKey("note");
+    assert.equal((await h.prepare({ from, to, idempotencyKey: key, reason: "one" })).reply.status, 200);
+    assert.equal((await h.prepare({ from, to, idempotencyKey: key, reason: "two" })).reply.status, 409);
+  });
+
+  it("refuses a malformed account", async () => {
+    h = new Harness();
+    assert.equal((await h.get("/v1/hiys?account=nope")).status, 400);
+    assert.equal((await h.get("/v1/hiys")).status, 400);
+  });
+});

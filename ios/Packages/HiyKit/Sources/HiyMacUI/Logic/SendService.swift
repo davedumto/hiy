@@ -53,8 +53,8 @@ public protocol SendService: Sendable {
 ///     deploy (idempotent) -> prepare -> AuthEntrySigner (guard, digest, passkey) -> submit -> status
 ///
 /// The relay builds and pays for the transaction; the app signs only the authorization entry (D-021).
-/// A hiy to a Hiy account or a phone number is locked in the escrow (D-041); a pasted address is a plain
-/// transfer. Escrow calls go through `RelayerClient`, which logs what was sponsored (D-038).
+/// A hiy to a Hiy account (or a pasted address) is one direct transfer; only a phone number not on Hiy is locked in
+/// the escrow (D-041, D-063). Escrow calls go through `RelayerClient`, which logs what was sponsored (D-038).
 public struct RelaySendService: SendService {
     private let relay: RelayClient
     private let relayer: any RelayerClient
@@ -90,8 +90,7 @@ public struct RelaySendService: SendService {
             _ = try await relay.deployAccount(
                 credentialID: account.credentialID, publicKey65: account.publicKey65, idempotencyKey: "deploy-\(account.credentialID.hexString)")
             switch hiy.route {
-            case .address(let to): return try await sendPlainHiy(hiy, to: to, idempotencyKey: idempotencyKey)
-            case .hiyAccount(let to): return try await sendClaim(hiy, recipient: to, phone: nil, idempotencyKey: idempotencyKey)
+            case .address(let to), .hiyAccount(let to): return try await sendPlainHiy(hiy, to: to, idempotencyKey: idempotencyKey)
             case .phone(let phone): return try await sendClaim(hiy, recipient: nil, phone: phone, idempotencyKey: idempotencyKey)
             }
         } catch let failure as SendFailure {
@@ -103,7 +102,7 @@ public struct RelaySendService: SendService {
 
     private func sendPlainHiy(_ hiy: OutgoingHiy, to: StellarAddress, idempotencyKey: String) async throws -> SendReceipt {
         let intent = try TransferIntent(from: hiy.from, to: to, amount: hiy.amount)
-        let prepared = try await relay.prepareHiy(intent: intent, idempotencyKey: idempotencyKey)
+        let prepared = try await relay.prepareHiy(intent: intent, reason: hiy.reason, idempotencyKey: idempotencyKey)
         let expiry = try AuthEntrySigner.expirationLedger(latestLedger: prepared.latestLedger)
         let signed = try await signer.sign(authEntryXDR: prepared.authEntryXDR, intent: intent, signatureExpirationLedger: expiry)
         let submitted = try await relay.submitHiy(preparedID: prepared.preparedID, signed: signed)

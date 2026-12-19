@@ -99,8 +99,9 @@ public final class SendFlow {
             status: status, isSample: false, claimID: escrow ? claimID : nil)
     }
 
-    /// The thread's id for this hiy. For an escrow hiy it is the claim's, so the card the relay reports later is this same card.
-    public var cardID: String { (recipient.route?.usesEscrow ?? false) ? HiyCard.id(for: claimID) : "send-\(hiyID)" }
+    /// The thread's id for this hiy. For an escrow hiy it is the claim's and for a direct one it is made from the idempotency
+    /// key, so the card the relay reports later is this same card.
+    public var cardID: String { (recipient.route?.usesEscrow ?? false) ? HiyCard.id(for: claimID) : DirectHiy.cardID(forKey: idempotencyKey) }
 
     /// Sends the reviewed hiy. Does nothing unless the flow is on review (or a failed attempt being retried).
     public func confirm() {

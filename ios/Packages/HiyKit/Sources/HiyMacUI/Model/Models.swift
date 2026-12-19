@@ -44,16 +44,17 @@ public struct Person: Identifiable, Hashable, Sendable {
 
 /// Where a hiy goes and how (D-041).
 public enum HiyRoute: Equatable, Hashable, Sendable {
-    /// A Hiy account: the money is locked in the escrow for 24 hours and the person accepts or declines with their passkey.
+    /// A Hiy account: one direct transfer, no escrow and nothing for the person to accept (W1, D-063).
     case hiyAccount(StellarAddress)
     /// Not on Hiy yet: locked for 24 hours, claimed with a code sent to this phone number.
     case phone(String)
     /// A pasted address: a plain USDC transfer, no accept step (open point in D-041).
     case address(StellarAddress)
 
+    /// Only a phone number not on Hiy is held in the escrow.
     public var usesEscrow: Bool {
-        if case .address = self { return false }
-        return true
+        if case .phone = self { return true }
+        return false
     }
 }
 
@@ -92,6 +93,8 @@ public struct HiyCard: Identifiable, Equatable, Sendable {
         /// Accept or decline in progress. The text is "Accepting" or "Declining".
         case working(String)
         case accepted
+        /// A hiy that came straight to this wallet: it needs nothing from the person (D-063).
+        case received
         /// Declined, by this person or by the recipient. The money is back with the sender.
         case declined
         /// A hiy locked in the escrow, waiting for the other person. Refunded automatically at `expiresAt`.

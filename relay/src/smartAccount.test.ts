@@ -15,6 +15,10 @@ import {
   P256_ORDER,
   authDigest,
   authPayloadScVal,
+  buildAssertion,
+  inspectEntry,
+  signAuthEntry,
+  withExpirationAndSignature,
   base64UrlNoPad,
   buildAuthenticatorData,
   buildClientDataJson,
@@ -378,5 +382,181 @@ describe("WebAuthnSigData and AuthPayload", () => {
     const sigData = webAuthnSigDataScVal({ signature: sig, authenticatorData: ad, clientDataJson: cd });
     assert.throws(() => authPayloadScVal([], [0]));
     assert.throws(() => authPayloadScVal([{ signer, sigData }, { signer, sigData }], [0, 0]));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// buildAssertion and signAuthEntry
+// ---------------------------------------------------------------------------
+
+/** A recorded-style auth entry (empty signature, expiration 0) for a transfer from ACCOUNT. */
+function recordedEntry(version: "v1" | "v2", amount = 25_000_000n, nonce = 987654321n): xdr.SorobanAuthorizationEntry {
+  const creds = new xdr.SorobanAddressCredentials({
+    address: ACCOUNT.toScAddress(),
+    nonce,
+    signatureExpirationLedger: 0,
+    signature: xdr.ScVal.scvVoid(),
+  });
+  return new xdr.SorobanAuthorizationEntry({
+    credentials:
+      version === "v2"
+        ? xdr.SorobanCredentials.sorobanCredentialsAddressV2(creds)
+        : xdr.SorobanCredentials.sorobanCredentialsAddress(creds),
+    rootInvocation: invocation(amount),
+  });
+}
+
+const RP = { rpId: "rp.hiy.invalid", origin: "https://rp.hiy.invalid" };
+
+/** Offline model of the OZ verifier's checks (webauthn.rs verify). Returns the first failure, or "ok". */
+function ozVerifierModel(
+  publicKey: ReturnType<typeof generateSoftwarePasskey>["publicKey"],
+  challenge: string,
+  a: { authenticatorData: Buffer; clientDataJson: string; signature: Buffer },
+): string {
+  const cd = JSON.parse(a.clientDataJson) as { type: string; challenge: string };
+  if (cd.type !== "webauthn.get") return "TypeFieldInvalid";
+  if (cd.challenge !== challenge) return "ChallengeInvalid";
+  if (a.authenticatorData.length < 37) return "AuthDataFormatInvalid";
+  const flags = a.authenticatorData[32]!;
+  if (!(flags & FLAG_UP)) return "PresentBitNotSet";
+  if (!(flags & FLAG_UV)) return "VerifiedBitNotSet";
+  if (!isLowS(a.signature)) return "HostRejectsHighS";
+  return verifyRs(publicKey, webAuthnSignedMessage(a.authenticatorData, a.clientDataJson), a.signature)
+    ? "ok"
+    : "SignatureInvalid";
+}
+
+describe("buildAssertion", () => {
+  const key = generateSoftwarePasskey();
+
+  it("defaults to UP|UV flags, counter 0, type webauthn.get, and a verifying low-S signature", () => {
+    const a = buildAssertion(key.privateKey, "chal", RP);
+    assert.equal(a.authenticatorData[32], FLAG_UP | FLAG_UV);
+    assert.deepEqual(a.authenticatorData.subarray(33), Buffer.alloc(4));
+    assert.equal((JSON.parse(a.clientDataJson) as { type: string }).type, "webauthn.get");
+    assert.equal(isLowS(a.signature), true);
+    assert.equal(ozVerifierModel(key.publicKey, "chal", a), "ok");
+  });
+
+  it("honours flags, counter, origin and client data type overrides", () => {
+    const a = buildAssertion(key.privateKey, "chal", { ...RP, flags: 0x1d, signCount: 7, clientDataType: "webauthn.create" });
+    assert.equal(a.authenticatorData[32], 0x1d);
+    assert.equal(a.authenticatorData.readUInt32BE(33), 7);
+    assert.equal(ozVerifierModel(key.publicKey, "chal", a), "TypeFieldInvalid");
+  });
+
+  it("challengeOverride replaces the computed challenge in clientDataJSON", () => {
+    const a = buildAssertion(key.privateKey, "computed", { ...RP, challengeOverride: "forced" });
+    assert.equal((JSON.parse(a.clientDataJson) as { challenge: string }).challenge, "forced");
+    assert.equal(ozVerifierModel(key.publicKey, "computed", a), "ChallengeInvalid");
+  });
+
+  it("the model rejects missing UP, missing UV, a wrong challenge and a high-S signature", () => {
+    assert.equal(ozVerifierModel(key.publicKey, "chal", buildAssertion(key.privateKey, "chal", { ...RP, flags: FLAG_UV })), "PresentBitNotSet");
+    assert.equal(ozVerifierModel(key.publicKey, "chal", buildAssertion(key.privateKey, "chal", { ...RP, flags: FLAG_UP })), "VerifiedBitNotSet");
+    assert.equal(ozVerifierModel(key.publicKey, "other", buildAssertion(key.privateKey, "chal", RP)), "ChallengeInvalid");
+    assert.equal(ozVerifierModel(key.publicKey, "chal", buildAssertion(key.privateKey, "chal", { ...RP, highS: true })), "HostRejectsHighS");
+  });
+
+  it("a different rpId or origin still passes the model, because the OZ verifier does not check them", () => {
+    assert.equal(ozVerifierModel(key.publicKey, "c", buildAssertion(key.privateKey, "c", { rpId: "evil.example", origin: "https://evil.example" })), "ok");
+  });
+
+  it("a signature from another key fails", () => {
+    const other = generateSoftwarePasskey();
+    assert.equal(ozVerifierModel(key.publicKey, "c", buildAssertion(other.privateKey, "c", RP)), "SignatureInvalid");
+  });
+});
+
+describe("signAuthEntry", () => {
+  const key = generateSoftwarePasskey();
+  const signer = externalSignerScVal(VERIFIER, webAuthnKeyData(key.publicKey65, Buffer.alloc(16, 0xab)));
+  const sign = (entry: xdr.SorobanAuthorizationEntry, expiry = 7_000_000) =>
+    signAuthEntry({
+      entry,
+      networkPassphrase: Networks.TESTNET,
+      signatureExpirationLedger: expiry,
+      signer,
+      privateKey: key.privateKey,
+      assertion: RP,
+    });
+
+  for (const version of ["v1", "v2"] as const) {
+    it(`signs a ${version} entry and keeps its credentials version, address and nonce`, () => {
+      const result = sign(recordedEntry(version));
+      const info = inspectEntry(result.signedEntry);
+      assert.equal(info.version, version);
+      assert.equal(info.address.toString(), ACCOUNT.toString());
+      assert.equal(info.nonce, 987654321n);
+      assert.equal(result.steps.credentialsVersion, version);
+    });
+  }
+
+  it("embeds expiration and an AuthPayload with the signer and rule id 0 in the credentials", () => {
+    const { signedEntry, steps } = sign(recordedEntry("v2"), 7_000_123);
+    const creds = signedEntry.credentials;
+    assert.equal(creds.type, "sorobanCredentialsAddressV2");
+    if (creds.type !== "sorobanCredentialsAddressV2") return;
+    assert.equal(creds.addressV2.signatureExpirationLedger, 7_000_123);
+    assert.equal(steps.signatureExpirationLedger, 7_000_123);
+    assert.deepEqual(Buffer.from(creds.addressV2.signature.toXDR()), steps.authPayloadXdr);
+    const payload = creds.addressV2.signature;
+    assert.deepEqual(mapKeys(payload), ["context_rule_ids", "signers"]);
+    assert.deepEqual(asVec(asMap(payload)[0]!.val).map(u32Of), [0]);
+    const signerEntry = asMap(asMap(payload)[1]!.val)[0]!;
+    assert.deepEqual(Buffer.from(signerEntry.key.toXDR()), Buffer.from(signer.toXDR()));
+    assert.deepEqual(bytesOf(signerEntry.val), steps.sigDataXdr);
+  });
+
+  it("the challenge is base64url(sha256(AuthDigestPreimage)) of the host payload, recomputed independently", () => {
+    const entry = recordedEntry("v2");
+    const { steps } = sign(entry, 7_000_000);
+    const payload = hostSignaturePayload({
+      networkPassphrase: Networks.TESTNET,
+      credentials: "v2",
+      nonce: 987654321n,
+      signatureExpirationLedger: 7_000_000,
+      address: ACCOUNT,
+      invocation: entry.rootInvocation,
+    });
+    assert.deepEqual(steps.hostSignaturePayload, payload);
+    const digest = authDigest(ACCOUNT, payload, [0]);
+    assert.equal(steps.challenge, digest.challenge);
+    assert.deepEqual(steps.authDigest, digest.digest);
+    assert.equal((JSON.parse(steps.assertion.clientDataJson) as { challenge: string }).challenge, digest.challenge);
+    assert.equal(ozVerifierModel(key.publicKey, digest.challenge, steps.assertion), "ok");
+  });
+
+  it("changing the amount after signing breaks the challenge the verifier would compute", () => {
+    const { steps } = sign(recordedEntry("v2", 25_000_000n));
+    const tampered = recordedEntry("v2", 26_000_000n);
+    const payload = hostSignaturePayload({
+      networkPassphrase: Networks.TESTNET,
+      credentials: "v2",
+      nonce: 987654321n,
+      signatureExpirationLedger: 7_000_000,
+      address: ACCOUNT,
+      invocation: tampered.rootInvocation,
+    });
+    const recomputed = authDigest(ACCOUNT, payload, [0]).challenge;
+    assert.notEqual(recomputed, steps.challenge);
+    assert.equal(ozVerifierModel(key.publicKey, recomputed, steps.assertion), "ChallengeInvalid");
+  });
+
+  it("a signature is bound to the nonce and the expiration ledger", () => {
+    const base = sign(recordedEntry("v2", 25_000_000n, 1n), 7_000_000).steps.challenge;
+    assert.notEqual(sign(recordedEntry("v2", 25_000_000n, 2n), 7_000_000).steps.challenge, base);
+    assert.notEqual(sign(recordedEntry("v2", 25_000_000n, 1n), 7_000_001).steps.challenge, base);
+  });
+
+  it("rejects source-account credentials", () => {
+    const sourceEntry = new xdr.SorobanAuthorizationEntry({
+      credentials: xdr.SorobanCredentials.sorobanCredentialsSourceAccount(),
+      rootInvocation: invocation(1n),
+    });
+    assert.throws(() => sign(sourceEntry), /unsupported credentials type/);
+    assert.throws(() => inspectEntry(sourceEntry), /unsupported credentials type/);
+    assert.throws(() => withExpirationAndSignature(sourceEntry, 1, xdr.ScVal.scvVoid()), /unsupported credentials type/);
   });
 });

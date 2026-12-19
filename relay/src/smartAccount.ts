@@ -169,8 +169,8 @@ export function authDigest(
  * clientDataJSON as a browser or Apple's AuthenticationServices would produce it. The OZ verifier
  * reads only `type` and `challenge`; `origin` is included because a real assertion carries it.
  */
-export function buildClientDataJson(challenge: string, origin: string): string {
-  return JSON.stringify({ type: "webauthn.get", challenge, origin });
+export function buildClientDataJson(challenge: string, origin: string, type = "webauthn.get"): string {
+  return JSON.stringify({ type, challenge, origin });
 }
 
 /** `rpIdHash (32) || flags (1) || signCount (4, big endian)`. 37 bytes, no extensions. */
@@ -278,4 +278,155 @@ export function signLowS(privateKey: KeyObject, message: Uint8Array): Buffer {
 /** Local check that `rs` verifies for `message` under `publicKey` (accepts either S form). */
 export function verifyRs(publicKey: KeyObject, message: Uint8Array, rs: Uint8Array): boolean {
   return verify("sha256", message, { key: publicKey, dsaEncoding: "ieee-p1363" }, rs);
+}
+
+// ---------------------------------------------------------------------------
+// Building an assertion and signing an auth entry
+// ---------------------------------------------------------------------------
+
+export interface AssertionOptions {
+  rpId: string;
+  origin: string;
+  /** Authenticator flags. Default UP | UV, which the OZ verifier requires. */
+  flags?: number;
+  signCount?: number;
+  /** Default "webauthn.get". Anything else must be rejected by the verifier. */
+  clientDataType?: string;
+  /** Produce the high-S twin of the signature instead of the low-S form. For negative tests only. */
+  highS?: boolean;
+  /** Sign this challenge instead of the computed one. For negative tests only. */
+  challengeOverride?: string;
+}
+
+export interface Assertion {
+  authenticatorData: Buffer;
+  clientDataJson: string;
+  /** r || s, 64 bytes. */
+  signature: Buffer;
+  /** The `WebAuthnSigData` ScVal. */
+  sigData: xdr.ScVal;
+}
+
+/** What an authenticator would return for `challenge`, signed by `privateKey`. */
+export function buildAssertion(privateKey: KeyObject, challenge: string, options: AssertionOptions): Assertion {
+  const authenticatorData = buildAuthenticatorData(options.rpId, options.flags ?? FLAG_UP | FLAG_UV, options.signCount ?? 0);
+  const clientDataJson = buildClientDataJson(options.challengeOverride ?? challenge, options.origin, options.clientDataType);
+  const lowS = signLowS(privateKey, webAuthnSignedMessage(authenticatorData, clientDataJson));
+  const signature = options.highS ? flipS(lowS) : lowS;
+  return {
+    authenticatorData,
+    clientDataJson,
+    signature,
+    sigData: webAuthnSigDataScVal({ signature, authenticatorData, clientDataJson }),
+  };
+}
+
+/** The address credentials of an auth entry: which version, who, and the nonce. */
+export function inspectEntry(entry: xdr.SorobanAuthorizationEntry): {
+  version: CredentialsVersion;
+  address: Address;
+  nonce: bigint;
+} {
+  const c = entry.credentials;
+  if (c.type === "sorobanCredentialsAddressV2") {
+    return { version: "v2", address: Address.fromScAddress(c.addressV2.address), nonce: BigInt(c.addressV2.nonce) };
+  }
+  if (c.type === "sorobanCredentialsAddress") {
+    return { version: "v1", address: Address.fromScAddress(c.address.address), nonce: BigInt(c.address.nonce) };
+  }
+  throw new Error(`auth entry has unsupported credentials type ${c.type}`);
+}
+
+/** A copy of `entry` with its expiration ledger and signature replaced. */
+export function withExpirationAndSignature(
+  entry: xdr.SorobanAuthorizationEntry,
+  signatureExpirationLedger: number,
+  signature: xdr.ScVal,
+): xdr.SorobanAuthorizationEntry {
+  const c = entry.credentials;
+  if (c.type !== "sorobanCredentialsAddressV2" && c.type !== "sorobanCredentialsAddress") {
+    throw new Error(`auth entry has unsupported credentials type ${c.type}`);
+  }
+  const base = c.type === "sorobanCredentialsAddressV2" ? c.addressV2 : c.address;
+  const next = new xdr.SorobanAddressCredentials({
+    address: base.address,
+    nonce: base.nonce,
+    signatureExpirationLedger,
+    signature,
+  });
+  return new xdr.SorobanAuthorizationEntry({
+    rootInvocation: entry.rootInvocation,
+    credentials:
+      c.type === "sorobanCredentialsAddressV2"
+        ? xdr.SorobanCredentials.sorobanCredentialsAddressV2(next)
+        : xdr.SorobanCredentials.sorobanCredentialsAddress(next),
+  });
+}
+
+export interface SignedEntry {
+  signedEntry: xdr.SorobanAuthorizationEntry;
+  /** Every intermediate value, in the order it is computed. These are the golden vectors. */
+  steps: {
+    credentialsVersion: CredentialsVersion;
+    nonce: bigint;
+    signatureExpirationLedger: number;
+    hostSignaturePreimageXdr: Buffer;
+    hostSignaturePayload: Buffer;
+    authDigestPreimageXdr: Buffer;
+    authDigest: Buffer;
+    challenge: string;
+    assertion: Assertion;
+    sigDataXdr: Buffer;
+    authPayloadXdr: Buffer;
+  };
+}
+
+/**
+ * Sign a recorded auth entry with a (software) passkey: host payload, auth digest, challenge,
+ * assertion, then WebAuthnSigData and AuthPayload placed in the entry's credentials.
+ */
+export function signAuthEntry(args: {
+  entry: xdr.SorobanAuthorizationEntry;
+  networkPassphrase: string;
+  signatureExpirationLedger: number;
+  /** The `Signer::External` ScVal that is registered on the account. */
+  signer: xdr.ScVal;
+  /** The key that signs. Normally the signer's own key; a different key is a negative test. */
+  privateKey: KeyObject;
+  assertion: AssertionOptions;
+  contextRuleIds?: readonly number[];
+}): SignedEntry {
+  const { version, address, nonce } = inspectEntry(args.entry);
+  const contextRuleIds = args.contextRuleIds ?? [DEFAULT_CONTEXT_RULE_ID];
+
+  const hostInput: HostPayloadInput = {
+    networkPassphrase: args.networkPassphrase,
+    credentials: version,
+    nonce,
+    signatureExpirationLedger: args.signatureExpirationLedger,
+    address,
+    invocation: args.entry.rootInvocation,
+  };
+  const hostPreimage = hostSignaturePreimage(hostInput);
+  const payload = sha256(hostPreimage.toXDR());
+  const digest = authDigest(address, payload, contextRuleIds);
+  const assertion = buildAssertion(args.privateKey, digest.challenge, args.assertion);
+  const authPayload = authPayloadScVal([{ signer: args.signer, sigData: assertion.sigData }], contextRuleIds);
+
+  return {
+    signedEntry: withExpirationAndSignature(args.entry, args.signatureExpirationLedger, authPayload),
+    steps: {
+      credentialsVersion: version,
+      nonce,
+      signatureExpirationLedger: args.signatureExpirationLedger,
+      hostSignaturePreimageXdr: Buffer.from(hostPreimage.toXDR()),
+      hostSignaturePayload: payload,
+      authDigestPreimageXdr: digest.preimageXdr,
+      authDigest: digest.digest,
+      challenge: digest.challenge,
+      assertion,
+      sigDataXdr: Buffer.from(assertion.sigData.toXDR()),
+      authPayloadXdr: Buffer.from(authPayload.toXDR()),
+    },
+  };
 }

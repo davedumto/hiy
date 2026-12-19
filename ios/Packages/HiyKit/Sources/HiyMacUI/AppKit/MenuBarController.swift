@@ -3,7 +3,7 @@ import AppKit
 import Network
 import SwiftUI
 
-/// The menu bar side of the app: the status item, the popover (360 x 652), the expanded window (640 x 752) and the
+/// The menu bar side of the app: the status item, the popover (400 x 652), the expanded window (860 x 752) and the
 /// menu from frame M1. Left click opens or closes the popover; right click (or control click) opens the menu.
 ///
 /// The popover and the window are two views of one `AppModel`. Both hosting controllers are created once and

@@ -1,6 +1,6 @@
 # Hiy for the Mac (menu bar)
 
-A menu bar app: `LSUIElement`, no Dock icon, no window at launch. The status item opens a 360 x 652 popover; its expand control opens a 640 x 752 window and the collapse control closes it again. The popover and the window are two views of one `AppModel`, so a draft or a payment in flight survives either.
+A menu bar app: `LSUIElement`, no Dock icon, no window at launch. The status item opens a 400 x 652 popover; its expand control opens an 860 x 752 window and the collapse control closes it again. The popover and the window are two views of one `AppModel`, so a draft or a payment in flight survives either.
 
 Target `HiyMac` in `ios/HiyApp.xcodeproj` (bundle id `app.hiy.mac`, macOS 14, ad-hoc signed, sandbox + outgoing network). UI and logic live in the SwiftPM module `HiyMacUI`; the target holds only `HiyMacApp.swift` and `MacEnvironment.swift`.
 

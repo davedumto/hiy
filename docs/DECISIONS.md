@@ -43,6 +43,7 @@
 | D-033 | The client derives its own `C…` address; the relay only cross-checks | Accepted | §3.2 step 5 |
 | D-034 | Mac pass: real money, local sample data for the rest | Accepted | §3, §4 |
 | D-035 | Mac pass runs on the software passkey; real Touch ID sign-in is UNVERIFIED | Accepted | §3.1 |
+| D-036 | Mac popover 400 x 652 and window 860 x 752, following the reference app | Accepted | none |
 
 ---
 
@@ -335,3 +336,10 @@
 - **Decision:** `RP_ID` and a paid-team Associated Domains entitlement do not exist yet, so real passkey sign-in cannot run. The Mac app compiles the platform passkey code for macOS and runs on this Mac with the software signer. Real Touch ID sign-in on the Mac is reported UNVERIFIED, as the iPhone build's Face ID path is.
 - **Reason:** CTO. Blocking the whole pass on a domain and a paid team was the alternative.
 - **SPEC affected:** §3.1.
+
+## D-036: Mac sizes follow the reference app, not the design frames' 360 / 640 widths
+
+- **Date:** 2026-12-19
+- **Decision:** the Mac popover is 400 x 652 and the expanded window is 860 x 752, with a 400 pt sidebar. Height is unchanged. The "Hosting 1 of 3" pill is one line.
+- **Reason:** CTO, after comparing with the reference app on this Mac (its expanded window measures 860 pt wide; its popover window about 424 pt wide with chrome). 360 / 640 read as cramped. The frames' content layout is otherwise unchanged.
+- **SPEC affected:** none (the sizes come from the design frames, not the SPEC).

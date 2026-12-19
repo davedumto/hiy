@@ -35,16 +35,16 @@ final class MenuBarControllerTests: XCTestCase {
         let button = try XCTUnwrap(c.statusItemForTesting.button)
         let image = try XCTUnwrap(button.image)
         XCTAssertEqual(image.size, NSSize(width: 18, height: 18))
-        XCTAssertEqual(c.popoverForTesting.contentSize, NSSize(width: 360, height: 652))
+        XCTAssertEqual(c.popoverForTesting.contentSize, NSSize(width: 400, height: 652))
         XCTAssertEqual(c.popoverForTesting.behavior, .transient)
     }
 
-    func testExpandOpensA640x752WindowAndCollapseClosesIt() async throws {
+    func testExpandOpensA860x752WindowAndCollapseClosesIt() async throws {
         let (c, model) = try await controller()
         XCTAssertNil(c.windowForTesting)
         model.setExpanded(true)
         let window = try XCTUnwrap(c.windowForTesting)
-        XCTAssertEqual(window.contentRect(forFrameRect: window.frame).size, NSSize(width: 640, height: 752))
+        XCTAssertEqual(window.contentRect(forFrameRect: window.frame).size, NSSize(width: 860, height: 752))
         XCTAssertTrue(window.isVisible)
         XCTAssertFalse(c.popoverForTesting.isShown)
         model.setExpanded(false)

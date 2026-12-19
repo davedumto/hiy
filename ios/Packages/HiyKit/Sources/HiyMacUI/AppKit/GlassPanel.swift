@@ -52,30 +52,14 @@ final class GlassPanel: NSPanel {
         super.init(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
         isOpaque = false
         backgroundColor = .clear
-        hasShadow = true
+        // No window shadow: it is cut from the window's drawn pixels, and over the glass it showed as a square edge around
+        // the rounded panel. The glass draws its own rim.
+        hasShadow = false
         level = .popUpMenu
         hidesOnDeactivate = false
         isReleasedWhenClosed = false
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         animationBehavior = .none
-    }
-
-    /// The window's shadow is cut from what the window has drawn. A transparent window caches it, so after the panel is
-    /// shown or resized the cache still holds the old frame and the shadow reads as a square edge around the rounded
-    /// glass. Throwing it away once the glass has redrawn gives a shadow that follows the corners.
-    func refreshShadow() {
-        invalidateShadow()
-        DispatchQueue.main.async { [weak self] in self?.invalidateShadow() }
-    }
-
-    override func setFrame(_ frameRect: NSRect, display flag: Bool) {
-        super.setFrame(frameRect, display: flag)
-        refreshShadow()
-    }
-
-    override func orderFrontRegardless() {
-        super.orderFrontRegardless()
-        refreshShadow()
     }
 
     override var canBecomeKey: Bool { true }

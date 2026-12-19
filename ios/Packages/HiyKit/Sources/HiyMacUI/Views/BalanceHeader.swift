@@ -45,20 +45,27 @@ struct BalanceHeader: View {
                 }.buttonStyle(.plain)
             }.padding(.top, 4)
         }
+        .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .background(WalletCardBackground())
     }
 
     // MARK: Compact
 
     private var compact: some View {
-        HStack(spacing: 8) {
-            Text(Copy.text("balance.header.label")).font(Theme.font(Theme.Size.small)).foregroundStyle(Theme.Text.tertiary)
-            amountButton(size: Theme.Size.body + 3)
-            if let line = statusText { Text(line).font(Theme.font(Theme.Size.small)).foregroundStyle(Theme.Text.timeLabel).lineLimit(1) }
+        HStack(alignment: .bottom, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(Copy.text("balance.header.label")).font(Theme.font(Theme.Size.small, .semibold)).foregroundStyle(Theme.Text.secondary)
+                amountButton(size: 30)
+            }
             Spacer(minLength: 0)
+            if let line = statusText {
+                Text(line).font(Theme.font(Theme.Size.small)).foregroundStyle(Theme.Text.secondary).lineLimit(1).padding(.bottom, 4)
+            }
         }
-        .padding(.horizontal, 14).frame(height: 32)
-        .background(Theme.Surface.fill2, in: Capsule())
+        .padding(.horizontal, 18).padding(.vertical, 12)
+        .frame(height: PopoverMetrics.balanceCardHeight)
+        .background(WalletCardBackground())
         .accessibilityElement(children: .combine)
     }
 
@@ -137,5 +144,25 @@ private struct Skeleton: View {
                 withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { dim = true }
             }
             .accessibilityLabel(Copy.text("balance.header.updating"))
+    }
+}
+
+/// The look of the balance: a card of honey glass with a thin warm edge and two soft discs in the corner, as a wallet
+/// card is. It sits on the glass, so what is behind the panel still shows a little through it.
+struct WalletCardBackground: View {
+    private let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+
+    var body: some View {
+        shape.fill(Theme.Surface.walletCard)
+            .overlay(alignment: .topTrailing) {
+                ZStack {
+                    Circle().fill(Theme.Surface.walletCardDisc).frame(width: 120, height: 120).offset(x: 36, y: -44)
+                    Circle().fill(Theme.Surface.walletCardDisc).frame(width: 70, height: 70).offset(x: -4, y: 40)
+                }
+                .clipShape(shape)
+                .allowsHitTesting(false)
+            }
+            .overlay(shape.strokeBorder(Theme.Surface.walletCardRim, lineWidth: 1))
+            .clipShape(shape)
     }
 }

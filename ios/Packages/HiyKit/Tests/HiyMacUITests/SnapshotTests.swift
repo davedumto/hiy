@@ -145,6 +145,7 @@ final class SnapshotTests: XCTestCase {
         let m = try await ModelFixture.model(balance: ScriptedBalance([.value("1234.5678")]))
         m.sampleDataOn = true
         try render(PopoverRootView(model: m), size: PopoverRootView.size, name: "popover-home-light", light: true)
+        try render(ExpandedRootView(model: m), size: ExpandedRootView.size, name: "window-home-wallet-card")
         m.select(SampleData.tobiConversation)
         try render(PopoverRootView(model: m), size: PopoverRootView.size, name: "popover-thread-light", light: true)
         try render(ExpandedRootView(model: m), size: ExpandedRootView.size, name: "window-thread-light", light: true)

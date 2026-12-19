@@ -52,10 +52,11 @@ extension AppModel {
     /// and any click, so the dropdown must not treat that as the person leaving it.
     public var keepsPanelOpen: Bool { send?.step == .sending }
 
-    /// Every pushed screen shows the card under its back bar, except the balance screen, which is the balance.
+    /// Every pushed screen shows the card under its back bar, except the balance screen, which is the balance, and the
+    /// amount sheet, which needs the room for its keypad and shows the balance as a small chip on its bar instead.
     public var routeShowsBalanceCard: Bool {
         guard let route = path.last else { return false }
-        return route != .wallet
+        return route != .wallet && route != .send
     }
 }
 

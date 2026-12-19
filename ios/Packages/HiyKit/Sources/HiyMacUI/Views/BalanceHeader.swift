@@ -4,7 +4,7 @@ import SwiftUI
 /// The balance, always on screen (P8). `.full` is the large block at the top of the sidebar and on the home;
 /// `.compact` is the pill that sits above every screen of the narrow menu bar dropdown.
 struct BalanceHeader: View {
-    enum Style { case full, compact }
+    enum Style { case full, compact, chip }
 
     let model: AppModel
     var style: Style = .full
@@ -16,6 +16,7 @@ struct BalanceHeader: View {
             switch style {
             case .full: full
             case .compact: compact
+            case .chip: chip
             }
         }
         .onChange(of: model.lastBalance) { _, _ in
@@ -67,6 +68,14 @@ struct BalanceHeader: View {
         .frame(height: PopoverMetrics.balanceCardHeight)
         .background(WalletCardBackground())
         .accessibilityElement(children: .combine)
+    }
+
+    /// The balance on one line, small, for a bar that has no room for the card.
+    private var chip: some View {
+        amountButton(size: Theme.Size.body)
+            .padding(.horizontal, 12).frame(height: 28)
+            .background { Capsule().fill(Theme.Accent.honey.opacity(0.22)).overlay(Capsule().strokeBorder(Theme.Surface.walletCardRim, lineWidth: 1)) }
+            .accessibilityElement(children: .combine)
     }
 
     // MARK: Parts

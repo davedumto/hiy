@@ -162,27 +162,22 @@ private struct AmountSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            NavBar(title: Copy.text(flow.mode == .ask ? "amount.sheet.modeAsk" : "home.actions.hiy"), leading: Copy.text("common.cancel"), showsChevron: false) { cancel() }
+            NavBar(title: Copy.text(flow.mode == .ask ? "amount.sheet.modeAsk" : "home.actions.hiy"), leading: Copy.text("common.cancel"), showsChevron: false,
+                   trailing: AnyView(BalanceHeader(model: model, style: .chip)),
+                   center: flow.payingAsk == nil && model.asksEnabled ? AnyView(ModePicker(mode: $flow.mode)) : nil) { cancel() }
                 .keyboardShortcut(.cancelAction)
-            // The middle scrolls, so a tall sheet (the balance card, a voice note chip, the keypad) is never cut off; the title bar
-            // and the button stay where they are.
-            ScrollView {
-                VStack(spacing: 0) {
-                    if flow.payingAsk == nil, model.asksEnabled { ModePicker(mode: $flow.mode).padding(.top, 2) }
-                    Pill { Text(Copy.text(flow.mode == .ask ? "ask.sheet.title" : "hiy.send.amount.title", ["name": flow.recipient.name])).font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.primary) }.padding(.top, 4)
-                    AmountText(text: flow.amountDisplay).padding(.top, 6)
-                    Text(problemText ?? (flow.mode == .ask ? "" : Copy.text("hiy.send.fee")))
-                        .font(Theme.font(Theme.Size.body)).foregroundStyle(problemText == nil ? Theme.Text.tertiary : Theme.Action.destructiveText)
-                    Field(placeholder: Copy.text("amount.sheet.reason"), text: $flow.reason) { confirm() }
-                        .padding(.horizontal, 16).padding(.top, 8)
-                    if flow.canAttachVoice { VoiceButton(flow: flow).padding(.horizontal, 16).padding(.top, 8) }
-                    if flow.payingAsk == nil { Keypad { flow.entry.press($0) }.padding(.horizontal, 16).padding(.top, 10) }
-                    if !model.isOnline {
-                        Text(Copy.text("error.offline")).font(Theme.font(Theme.Size.small)).foregroundStyle(Theme.Text.tertiary).padding(.top, 8)
-                    }
-                }
+            Pill { Text(Copy.text(flow.mode == .ask ? "ask.sheet.title" : "hiy.send.amount.title", ["name": flow.recipient.name])).font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.primary) }.padding(.top, 4)
+            AmountText(text: flow.amountDisplay).padding(.top, 6)
+            Text(problemText ?? (flow.mode == .ask ? "" : Copy.text("hiy.send.fee")))
+                .font(Theme.font(Theme.Size.body)).foregroundStyle(problemText == nil ? Theme.Text.tertiary : Theme.Action.destructiveText)
+            Field(placeholder: Copy.text("amount.sheet.reason"), text: $flow.reason) { confirm() }
+                .padding(.horizontal, 16).padding(.top, 8)
+            if flow.canAttachVoice { VoiceButton(flow: flow).padding(.horizontal, 16).padding(.top, 8) }
+            if flow.payingAsk == nil { Keypad { flow.entry.press($0) }.padding(.horizontal, 16).padding(.top, 10) }
+            if !model.isOnline {
+                Text(Copy.text("error.offline")).font(Theme.font(Theme.Size.small)).foregroundStyle(Theme.Text.tertiary).padding(.top, 8)
             }
-            .scrollBounceBehavior(.basedOnSize)
+            Spacer(minLength: 0)
             PrimaryButton(title: flow.mode == .ask ? Copy.text("amount.sheet.confirmAsk", ["name": flow.recipient.name]) : Copy.text("amount.sheet.confirmHiy"), isEnabled: flow.problemBeforeReview == nil) { confirm() }
                 .keyboardShortcut(.defaultAction).padding(16)
         }

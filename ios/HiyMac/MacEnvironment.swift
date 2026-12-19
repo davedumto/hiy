@@ -47,6 +47,23 @@ enum MacEnvironment {
         return usable
     }
 
+    /// Logs why a signature failed (the error type and text, never a key or a payload), then passes the error on.
+    struct LoggingPasskeySigner: PasskeySigner {
+        let wrapped: any PasskeySigner
+        func sign(challenge: Data) async throws -> WebAuthnAssertion {
+            NSLog("[passkey] asking for a signature")
+            do {
+                let assertion = try await wrapped.sign(challenge: challenge)
+                NSLog("[passkey] signed")
+                return assertion
+            } catch {
+                let ns = error as NSError
+                NSLog("[passkey] signing failed: %@ domain=%@ code=%ld %@", String(describing: type(of: error)), ns.domain, ns.code, ns.localizedDescription)
+                throw error
+            }
+        }
+    }
+
     private static func anchor() -> ASPresentationAnchor { NSApp.keyWindow ?? NSApp.windows.first ?? ASPresentationAnchor() }
 
     static func makeModel() throws -> AppModel {
@@ -81,7 +98,7 @@ enum MacEnvironment {
             }
             let signer = try WebAuthnSigner(
                 verifier: network.webauthnVerifier, publicKey65: descriptor.publicKey65, credentialID: descriptor.credentialID)
-            return AuthEntrySigner(network: network, signer: signer, passkey: passkey)
+            return AuthEntrySigner(network: network, signer: signer, passkey: LoggingPasskeySigner(wrapped: passkey))
         }
         let services = MacServices(
             balance: USDCBalanceReader(network: network),

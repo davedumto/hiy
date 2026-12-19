@@ -49,6 +49,6 @@ public struct FileHiyNotes: HiyNotesStore {
     public func save(_ notes: [String: RecipientNote]) {
         guard let data = try? JSONEncoder().encode(notes) else { return }
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? data.write(to: url, options: [.atomic, .completeFileProtection])
+        try? data.write(to: url, options: .atomic)
     }
 }

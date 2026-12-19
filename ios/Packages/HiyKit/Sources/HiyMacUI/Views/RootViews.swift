@@ -222,17 +222,10 @@ struct ConversationListScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            NavBar(title: Copy.text("home.list.title")) { model.pop() }
+            NavBar(title: Copy.text("home.list.title"), trailing: AnyView(settingsMenu)) { model.pop() }
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     VStack(spacing: 2) { ForEach(model.conversations) { conversation in ConversationRow(conversation: conversation, model: model) } }
-                    GroupedList {
-                        row(Copy.text("home.actions.hiy")) { model.push(.choosePayee) }
-                        RowDivider()
-                        row(Copy.text("common.balance")) { model.push(.wallet) }
-                        RowDivider()
-                        row(Copy.text("common.settings")) { model.push(.settings) }
-                    }
                     SampleDataNote()
                 }
                 .padding(.horizontal, 6).padding(.vertical, 8)
@@ -240,14 +233,16 @@ struct ConversationListScreen: View {
         }
     }
 
-    private func row(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack {
-                Text(title).font(Theme.font(Theme.Size.body + 3)).foregroundStyle(Theme.Text.primary)
-                Spacer()
-                Text("›").font(Theme.font(Theme.Size.body + 4)).foregroundStyle(Theme.Text.secondary)
-            }
-            .padding(.horizontal, 18).frame(height: 54).contentShape(Rectangle())
-        }.buttonStyle(.plain)
+    /// The gear at the top right: Hiy, Balance and Settings, where they were a list under the conversations.
+    private var settingsMenu: some View {
+        Menu {
+            Button(Copy.text("home.actions.hiy")) { model.push(.choosePayee) }
+            Button(Copy.text("common.balance")) { model.push(.wallet) }
+            Button(Copy.text("common.settings")) { model.push(.settings) }
+        } label: {
+            IconView(.settings, size: 20).foregroundStyle(Theme.Text.secondary).frame(width: Theme.minimumTapTarget, height: Theme.minimumTapTarget)
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        .accessibilityLabel(Copy.text("common.settings"))
     }
 }

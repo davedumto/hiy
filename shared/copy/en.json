@@ -173,6 +173,7 @@
   "hiy.send.amount.insufficient": "Not enough in your Hiy",
   "hiy.send.amount.self": "That's your own Hiy",
   "hiy.send.amount.cannotReceive": "This person can't receive yet",
+  "hiy.send.amount.cannotAsk": "You can only ask people who are on Hiy",
   "hiy.send.amount.delete": "Delete",
   "hiy.send.amount.point": "Decimal point",
   "hiy.send.voice": "Hold to add a voice note",

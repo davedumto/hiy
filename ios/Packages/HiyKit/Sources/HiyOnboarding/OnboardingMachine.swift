@@ -92,7 +92,7 @@ public final class OnboardingMachine {
         }
         guard result.credentialID.isEmpty == false, result.publicKey65.count == 65, result.publicKey65.first == 0x04 else {
             log("registration returned an unusable credential")
-            return transition(.offerCreate(problem: .registrationFailed("Couldn't create your wallet. Please try again.")))
+            return transition(.offerCreate(problem: .registrationFailed(Copy.text("onboarding.welcome.error"))))
         }
         registration = result
         await deriveAddress()
@@ -187,7 +187,7 @@ public final class OnboardingMachine {
         case .noPasscode: transition(.passcodeRequired)
         case .other(let detail):
             log("registration failed: \(detail)")
-            transition(.offerCreate(problem: .registrationFailed("Couldn't create your wallet. Please try again.")))
+            transition(.offerCreate(problem: .registrationFailed(Copy.text("onboarding.welcome.error"))))
         }
     }
 

@@ -20,6 +20,15 @@ public struct SendFailure: Error, Equatable, Sendable {
     /// A closed transfer must be prepared again with a new key (D-028). Everything else reuses the key, so a
     /// retry after an unknown outcome can never pay twice.
     public var needsNewIdempotencyKey: Bool { reason == .closedByRelay }
+
+    /// True when the money is certain to be where it was: nothing reached the network, or the network refused it.
+    /// An offline or unknown failure may have happened after the send went out, so the screen makes no promise then.
+    public var moneyDidNotMove: Bool {
+        switch reason {
+        case .insufficientFunds, .signingFailed, .closedByRelay, .failedOnChain: return true
+        case .offline, .other: return false
+        }
+    }
 }
 
 public struct SendReceipt: Equatable, Sendable {
@@ -136,14 +145,14 @@ public struct RelaySendService: SendService {
             let current = try await poll(preparedID)
             status = current.status
             if status == .failed || status == .rejected {
-                throw SendFailure(reason: status == .rejected ? .closedByRelay : .failedOnChain, message: current.failure?.message ?? "The payment did not go through.")
+                throw SendFailure(reason: status == .rejected ? .closedByRelay : .failedOnChain, message: Copy.text("error.send.failed"))
             }
         }
         switch status {
         case .success, .pending: return status
-        case .failed: throw SendFailure(reason: .failedOnChain, message: "The payment did not go through.")
-        case .rejected: throw SendFailure(reason: .closedByRelay, message: "This payment was closed. Try sending again.")
-        case .prepared: throw SendFailure(reason: .other, message: "The payment was prepared but not sent. Try again.")
+        case .failed: throw SendFailure(reason: .failedOnChain, message: Copy.text("error.send.failed"))
+        case .rejected: throw SendFailure(reason: .closedByRelay, message: Copy.text("error.send.closed"))
+        case .prepared: throw SendFailure(reason: .other, message: Copy.text("error.send.notSent"))
         }
     }
 
@@ -153,24 +162,24 @@ public struct RelaySendService: SendService {
         case let relay as RelayError:
             switch relay {
             case .transport:
-                return SendFailure(reason: .offline, message: "You're offline. Hiy will send when you're back.")
+                return SendFailure(reason: .offline, message: Copy.text("error.offline"))
             case .server(_, let code, _, let cause):
-                if code == "unavailable" { return SendFailure(reason: .other, message: "This kind of payment isn't available right now. Try again later.") }
-                if code == "expired" { return SendFailure(reason: .other, message: "This payment has expired. The money went back to the sender.") }
-                if code == "network_error" { return SendFailure(reason: .offline, message: "Hiy couldn't reach the network. Try again.") }
-                if code == "conflict" { return SendFailure(reason: .closedByRelay, message: "This payment was closed. Try sending again.") }
+                if code == "unavailable" { return SendFailure(reason: .other, message: Copy.text("error.send.kindUnavailable")) }
+                if code == "expired" { return SendFailure(reason: .other, message: Copy.text("error.send.expired")) }
+                if code == "network_error" { return SendFailure(reason: .offline, message: Copy.text("error.send.network")) }
+                if code == "conflict" { return SendFailure(reason: .closedByRelay, message: Copy.text("error.send.closed")) }
                 if let cause, cause.localizedCaseInsensitiveContains("balance") || cause.localizedCaseInsensitiveContains("underfunded") {
-                    return SendFailure(reason: .insufficientFunds, message: "Not enough money in your wallet.")
+                    return SendFailure(reason: .insufficientFunds, message: Copy.text("error.send.insufficient"))
                 }
-                if code == "simulation_failed" { return SendFailure(reason: .insufficientFunds, message: "Not enough money in your wallet, or the person can't receive it yet.") }
-                return SendFailure(reason: .other, message: "The payment didn't go through. Try again.")
+                if code == "simulation_failed" { return SendFailure(reason: .insufficientFunds, message: Copy.text("error.send.insufficientOrNoAccount")) }
+                return SendFailure(reason: .other, message: Copy.text("error.send.retry"))
             case .networkMismatch, .invalidResponse, .unexpectedStatus, .invalidIdempotencyKey, .invalidPreparedID:
-                return SendFailure(reason: .other, message: "The payment didn't go through. Try again.")
+                return SendFailure(reason: .other, message: Copy.text("error.send.retry"))
             }
         case is AuthEntrySignerError, is InvocationGuardError, is EscrowIntentError:
-            return SendFailure(reason: .signingFailed, message: "Hiy stopped this payment because it didn't match what you approved. Nothing was sent.")
+            return SendFailure(reason: .signingFailed, message: Copy.text("error.send.mismatch"))
         default:
-            return SendFailure(reason: .signingFailed, message: "Hiy couldn't confirm it was you. Nothing was sent.")
+            return SendFailure(reason: .signingFailed, message: Copy.text("error.send.notYou"))
         }
     }
 }

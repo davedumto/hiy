@@ -93,14 +93,14 @@ public struct RelayPaymentsRepository: PaymentsRepository {
             let submitted = try await relayer.submitAttested(
                 dropID: dropID, recipient: account, attestation: attestation, idempotencyKey: "attested-\(attestation.op.rawValue)-\(dropID.hex)")
             if submitted.status == .failed || submitted.status == .rejected {
-                throw SendFailure(reason: .failedOnChain, message: "The payment did not go through.")
+                throw SendFailure(reason: .failedOnChain, message: Copy.text("error.send.failed"))
             }
         } catch let failure as SendFailure {
             throw failure
         } catch RelayError.server(_, "policy_denied", _, _) {
-            throw SendFailure(reason: .other, message: "That code or phone number isn't right for this payment.")
+            throw SendFailure(reason: .other, message: Copy.text("error.settle.code"))
         } catch RelayError.server(_, "rate_limited", _, _) {
-            throw SendFailure(reason: .other, message: "Too many tries. Ask for a new code.")
+            throw SendFailure(reason: .other, message: Copy.text("error.settle.tooMany"))
         } catch {
             throw Self.failure(for: error, op: op)
         }
@@ -110,18 +110,18 @@ public struct RelayPaymentsRepository: PaymentsRepository {
     static func failure(for error: any Error, op: SettleOp) -> SendFailure {
         if case RelayError.server(_, let code, _, _) = error {
             switch code {
-            case "expired": return SendFailure(reason: .other, message: "This payment expired. The money went back to the sender.")
-            case "conflict": return SendFailure(reason: .other, message: "This payment was already settled.")
-            case "not_found": return SendFailure(reason: .other, message: "Hiy can't find this payment.")
+            case "expired": return SendFailure(reason: .other, message: Copy.text("error.settle.expired"))
+            case "conflict": return SendFailure(reason: .other, message: Copy.text("error.settle.done"))
+            case "not_found": return SendFailure(reason: .other, message: Copy.text("error.settle.notFound"))
             default: break
             }
         }
         let base = RelaySendService.failure(for: error)
-        let verb = op == .accept ? "accept" : "decline"
+        let verb = Copy.text(op == .accept ? "common.accept" : "common.decline").lowercased()
         switch base.reason {
-        case .offline: return SendFailure(reason: .offline, message: "You're offline. Try to \(verb) again when you're back.")
+        case .offline: return SendFailure(reason: .offline, message: Copy.text("error.offline.settle", ["verb": verb]))
         case .signingFailed: return SendFailure(reason: .signingFailed, message: base.message)
-        default: return SendFailure(reason: base.reason, message: "Hiy couldn't \(verb) this payment. Try again.")
+        default: return SendFailure(reason: base.reason, message: Copy.text("error.settle.failed", ["verb": verb]))
         }
     }
 }

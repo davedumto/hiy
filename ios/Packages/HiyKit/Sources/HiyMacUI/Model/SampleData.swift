@@ -9,8 +9,8 @@ import HiyCore
 /// The one exception is each person's address: a real, valid testnet contract address derived from the
 /// person's id. Nobody holds a key for it. A payment to it is a real testnet transfer that cannot be recovered.
 public enum SampleData {
-    public static let label = "Sample data"
-    public static let notice = "Sample data · payments you send are real testnet USDC"
+    public static let label = Copy.text("common.sample.label")
+    public static let notice = Copy.text("common.sample.note")
 
     public static func address(for id: String) -> StellarAddress {
         // SHA-256 of a fixed string is 32 bytes: a valid contract id payload.
@@ -28,15 +28,15 @@ public enum SampleData {
     public static let people = [tobi, ama, rin]
 
     public static let me = Channel(
-        id: "me", title: "Me", subtitle: "Personal channel", kind: .person, tintKey: "Me / Kemi", person: nil)
+        id: "me", title: Copy.text("common.me"), subtitle: Copy.text("home.thread.subtitle.me"), kind: .person, tintKey: "Me / Kemi", person: nil)
     public static let flat4B = Channel(
-        id: "flat4b", title: "Flat 4B", subtitle: "4 seats", kind: .group, tintKey: "Flat 4B", person: nil)
+        id: "flat4b", title: "Flat 4B", subtitle: Copy.text("hiyve.sample.members", ["count": "4"]), kind: .group, tintKey: "Flat 4B", person: nil)
     public static let sundayLunch = Channel(
-        id: "sunday", title: "Sunday lunch", subtitle: "3 seats · split open", kind: .group, tintKey: "Sunday lunch", person: nil)
+        id: "sunday", title: "Sunday lunch", subtitle: Copy.text("hiyve.sample.open", ["count": "3"]), kind: .group, tintKey: "Sunday lunch", person: nil)
     public static let tobiChannel = Channel(
-        id: "tobi", title: "Tobi", subtitle: "Channel", kind: .person, tintKey: "Tobi", person: tobi)
+        id: "tobi", title: "Tobi", subtitle: Copy.text("home.thread.subtitle.person"), kind: .person, tintKey: "Tobi", person: tobi)
     public static let amaChannel = Channel(
-        id: "ama", title: "Ama", subtitle: "Channel", kind: .person, tintKey: "Ama", person: ama)
+        id: "ama", title: "Ama", subtitle: Copy.text("home.thread.subtitle.person"), kind: .person, tintKey: "Ama", person: ama)
 
     public static let channels = [me, flat4B, sundayLunch, tobiChannel, amaChannel]
 
@@ -85,8 +85,8 @@ public enum SampleData {
 
     public static func initialWalletHistory() -> [WalletEntry] {
         [
-            WalletEntry(id: "w1", day: "Yesterday", title: "To Sunday lunch", detail: "Your share", amountText: "−$48.00", tintKey: "Sunday lunch"),
-            WalletEntry(id: "w2", day: "Yesterday", title: "Added money", detail: "Bank transfer", amountText: "+$100.00", tintKey: nil),
+            WalletEntry(id: "w1", day: "Yesterday", title: Copy.text("balance.history.to", ["name": "Sunday lunch"]), detail: Copy.text("hiyve.card.share"), amountText: "−$48.00", tintKey: "Sunday lunch"),
+            WalletEntry(id: "w2", day: "Yesterday", title: Copy.text("balance.actions.addMoney"), detail: Copy.text("balance.history.fromBank"), amountText: "+$100.00", tintKey: nil),
         ]
     }
 

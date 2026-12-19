@@ -28,15 +28,15 @@ final class MacOnboardingScreenTests: XCTestCase {
     func testWelcomeMatchesTheMacFrame() {
         let s = MacOnboardingScreen.screen(for: .offerCreate(problem: nil))
         XCTAssertEqual(s.kind, .welcome)
-        XCTAssertEqual(s.title, "No sign-up. Just your iCloud.")
-        XCTAssertEqual(s.message, "One Touch ID. No passwords, no seed phrase.")
-        XCTAssertEqual(s.buttons, [.init("Create my wallet", .createWallet)])
+        XCTAssertEqual(s.title, "No sign-up. Just your Touch ID.")
+        XCTAssertEqual(s.message, "Your Hiy is ready in one touch. No passwords, no seed phrase.")
+        XCTAssertEqual(s.buttons, [.init("Get my Hiy", .createWallet)])
         XCTAssertNil(s.banner)
     }
 
     func testAFailedAttemptShowsTheFixedInlineLineNotTheTechnicalText() {
         let s = MacOnboardingScreen.screen(for: .offerCreate(problem: .registrationFailed("ASAuthorizationError 1004 ...")))
-        XCTAssertEqual(s.banner, "Something went wrong. Please try again.")
+        XCTAssertEqual(s.banner, "Something went wrong. Try again.")
         XCTAssertFalse(s.banner!.contains("1004"))
     }
 
@@ -52,11 +52,11 @@ final class MacOnboardingScreenTests: XCTestCase {
     func testSyncingScreensAndTheSafetyStop() {
         XCTAssertEqual(MacOnboardingScreen.screen(for: .waitingForICloud(credentialID: Data([1]), stalled: false)).kind, .busy)
         let stalled = MacOnboardingScreen.screen(for: .waitingForICloud(credentialID: Data([1]), stalled: true))
-        XCTAssertEqual(stalled.title, "Still syncing from iCloud")
+        XCTAssertEqual(stalled.title, "Still syncing. Give it a moment.")
         XCTAssertEqual(stalled.buttons.map(\.action), [.retry])
         let stop = MacOnboardingScreen.screen(for: .fatalAddressMismatch(local: address, other: address, source: .relay))
-        XCTAssertEqual(stop.title, "We paused your wallet to keep it safe")
-        XCTAssertEqual(stop.message, "Sending is turned off while we look into a setup problem. Your money is not lost.")
+        XCTAssertEqual(stop.title, "We paused your Hiy to keep it safe. Your money is not lost.")
+        XCTAssertEqual(stop.message, "Sending is turned off while we look into a setup problem.")
         XCTAssertEqual(stop.buttons.map(\.action), [.contactSupport])
     }
 

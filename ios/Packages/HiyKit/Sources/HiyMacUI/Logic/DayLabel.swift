@@ -1,10 +1,11 @@
 import Foundation
+import HiyCore
 
 /// The small label above a day's items in a thread: "Today", "Yesterday", or the date.
 enum DayLabel {
     static func text(for date: Date, now: Date, calendar: Calendar = .current) -> String {
-        if calendar.isDate(date, inSameDayAs: now) { return "Today" }
-        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) { return "Yesterday" }
+        if calendar.isDate(date, inSameDayAs: now) { return Copy.text("common.today") }
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) { return Copy.text("common.yesterday") }
         return date.formatted(.dateTime.day().month(.abbreviated).locale(Locale(identifier: "en_GB")))
     }
 }

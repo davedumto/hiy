@@ -114,13 +114,15 @@ public struct PaymentCard: Identifiable, Equatable, Sendable {
     public var status: Status
     /// True when the card is part of the labelled local sample data and not a transfer on the network.
     public let isSample: Bool
+    /// True when the money is held for someone who is not on Hiy yet, so the words are the claim's (a phone number, no account).
+    public let heldForNonUser: Bool
 
     /// The card id of an escrow payment: the same in the sender's thread, the recipient's thread and the relay's list.
     public static func id(for dropID: DropID) -> String { "drop-\(dropID.hex)" }
 
     public init(
         id: String, direction: Direction, counterpart: String, amount: USDCAmount, reason: String, status: Status, isSample: Bool,
-        dropID: DropID? = nil
+        dropID: DropID? = nil, heldForNonUser: Bool = false
     ) {
         self.id = id
         self.dropID = dropID
@@ -130,6 +132,7 @@ public struct PaymentCard: Identifiable, Equatable, Sendable {
         self.reason = reason
         self.status = status
         self.isSample = isSample
+        self.heldForNonUser = heldForNonUser
     }
 }
 

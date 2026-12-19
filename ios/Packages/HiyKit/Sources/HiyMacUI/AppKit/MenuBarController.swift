@@ -1,5 +1,6 @@
 #if canImport(AppKit)
 import AppKit
+import HiyCore
 import Network
 import SwiftUI
 
@@ -51,11 +52,11 @@ public final class MenuBarController: NSObject, NSWindowDelegate {
     private func configureStatusItem() {
         guard let button = statusItem.button else { return }
         button.image = Self.statusImage()
-        button.image?.accessibilityDescription = "Hiy"
+        button.image?.accessibilityDescription = Copy.text("common.brand")
         button.target = self
         button.action = #selector(statusItemClicked)
         button.sendAction(on: [.leftMouseUp, .rightMouseUp])
-        button.setAccessibilityLabel("Hiy")
+        button.setAccessibilityLabel(Copy.text("common.brand"))
     }
 
     /// The app icon from the design assets at menu bar size. If the SVG ever fails to load, the word "Hiy" is drawn
@@ -69,7 +70,7 @@ public final class MenuBarController: NSObject, NSWindowDelegate {
             image.isTemplate = false
             return image
         }
-        let text = NSAttributedString(string: "Hiy", attributes: [.font: NSFont.systemFont(ofSize: 11, weight: .heavy)])
+        let text = NSAttributedString(string: Copy.text("common.brand"), attributes: [.font: NSFont.systemFont(ofSize: 11, weight: .heavy)])
         let image = NSImage(size: NSSize(width: 22, height: 18), flipped: false) { rect in
             let size = text.size()
             text.draw(at: NSPoint(x: (rect.width - size.width) / 2, y: (rect.height - size.height) / 2))
@@ -236,12 +237,14 @@ public final class MenuBarController: NSObject, NSWindowDelegate {
 
     private func showMenu() {
         let menu = NSMenu()
-        let new = NSMenuItem(title: "New channel…", action: #selector(newChannel), keyEquivalent: "")
-        new.attributedTitle = Self.titleWithBadge("New channel…", badge: "\(SampleData.hostedChannels) of \(SampleData.hostedChannelLimit)")
+        let new = NSMenuItem(title: Copy.text("menu.item.hiyve"), action: #selector(newChannel), keyEquivalent: "")
+        new.attributedTitle = Self.titleWithBadge(
+            Copy.text("menu.item.hiyve"),
+            badge: Copy.text("home.list.limit", ["n": "\(SampleData.hostedChannels)", "limit": "\(SampleData.hostedChannelLimit)"]))
         new.target = self
         menu.addItem(new)
-        menu.addItem(item("Search…", #selector(search)))
-        let more = NSMenuItem(title: "More channels", action: nil, keyEquivalent: "")
+        menu.addItem(item(Copy.text("menu.item.search"), #selector(search)))
+        let more = NSMenuItem(title: Copy.text("menu.item.more"), action: nil, keyEquivalent: "")
         let sub = NSMenu()
         for channel in SampleData.channels + model.paymentChannels {
             let entry = NSMenuItem(title: channel.title, action: #selector(openChannel(_:)), keyEquivalent: "")
@@ -252,9 +255,9 @@ public final class MenuBarController: NSObject, NSWindowDelegate {
         more.submenu = sub
         menu.addItem(more)
         menu.addItem(.separator())
-        menu.addItem(item("Open Hiy", #selector(openHiy)))
-        menu.addItem(item("Settings…", #selector(openSettings), key: ","))
-        menu.addItem(item("Quit Hiy", #selector(quit), key: "q"))
+        menu.addItem(item(Copy.text("menu.item.open"), #selector(openHiy)))
+        menu.addItem(item(Copy.text("menu.item.settings"), #selector(openSettings), key: ","))
+        menu.addItem(item(Copy.text("menu.item.quit"), #selector(quit), key: "q"))
         statusItem.menu = menu
         statusItem.button?.performClick(nil)
         statusItem.menu = nil
@@ -272,8 +275,8 @@ public final class MenuBarController: NSObject, NSWindowDelegate {
         return item
     }
 
-    @objc private func newChannel() { showPopover(); model.push(.info("New channel")) }
-    @objc private func search() { showPopover(); model.push(.info("Search")) }
+    @objc private func newChannel() { showPopover(); model.push(.info(Copy.text("menu.item.hiyve.title"))) }
+    @objc private func search() { showPopover(); model.push(.info(Copy.text("home.toolbar.search"))) }
     @objc private func openHiy() { showPopover() }
     @objc private func openSettings() { showPopover(); model.push(.settings) }
     @objc private func quit() { NSApp.terminate(nil) }

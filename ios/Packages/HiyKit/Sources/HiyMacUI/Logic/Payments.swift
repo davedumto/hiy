@@ -106,9 +106,9 @@ public struct NoPayments: PaymentsRepository {
     public init() {}
     public func payments(for account: StellarAddress) async throws -> [Payment] { [] }
     public func settle(_ op: SettleOp, dropID: DropID, as account: StellarAddress) async throws(SendFailure) {
-        throw SendFailure(reason: .other, message: "Payments aren't available.")
+        throw SendFailure(reason: .other, message: Copy.text("error.hiy.unavailable"))
     }
     public func settleWithPhone(_ op: SettleOp, dropID: DropID, phone: String, code: String, as account: StellarAddress) async throws(SendFailure) {
-        throw SendFailure(reason: .other, message: "Payments aren't available.")
+        throw SendFailure(reason: .other, message: Copy.text("error.hiy.unavailable"))
     }
 }

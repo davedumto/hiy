@@ -103,7 +103,7 @@ final class RelayPaymentsRepositoryTests: XCTestCase {
             XCTFail("an entry for another drop was signed")
         } catch {
             XCTAssertEqual(error.reason, .signingFailed)
-            XCTAssertEqual(error.message, "Hiy stopped this payment because it didn't match what you approved. Nothing was sent.")
+            XCTAssertEqual(error.message, "Hiy stopped this hiy because it didn't match what you approved. Nothing was sent.")
         }
         let submitted = await r.transport.bodies(for: "POST /v1/drops/submit")
         XCTAssertTrue(submitted.isEmpty)
@@ -115,7 +115,7 @@ final class RelayPaymentsRepositoryTests: XCTestCase {
             try await r.repository().settle(.accept, dropID: EscrowRig.dropID, as: EscrowRig.recipient)
             XCTFail("an expired payment was accepted")
         } catch {
-            XCTAssertEqual(error.message, "This payment expired. The money went back to the sender.")
+            XCTAssertEqual(error.message, "This hiy expired. The money went back to the sender.")
         }
         let paths = await r.transport.paths()
         XCTAssertEqual(paths, [claimKey])
@@ -130,7 +130,7 @@ final class RelayPaymentsRepositoryTests: XCTestCase {
             try await r.repository().settle(.accept, dropID: EscrowRig.dropID, as: EscrowRig.recipient)
             XCTFail("a settled payment was accepted again")
         } catch {
-            XCTAssertEqual(error.message, "This payment was already settled.")
+            XCTAssertEqual(error.message, "This hiy was already settled.")
         }
     }
 
@@ -210,7 +210,7 @@ final class RelayPaymentsRepositoryTests: XCTestCase {
             try await r.repository().settleWithPhone(.accept, dropID: EscrowRig.phoneDropID, phone: "+2348012345678", code: "000000", as: EscrowRig.recipient)
             XCTFail("a wrong code was accepted")
         } catch {
-            XCTAssertEqual(error.message, "That code or phone number isn't right for this payment.")
+            XCTAssertEqual(error.message, "That code or phone number isn't right for this hiy.")
         }
         let paths = await r.transport.paths()
         XCTAssertEqual(paths, ["POST /v1/phone/verify"], "no claim is sent without an attestation")

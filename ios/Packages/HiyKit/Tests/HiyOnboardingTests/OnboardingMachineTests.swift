@@ -216,7 +216,7 @@ final class OnboardingMachineTransitionTests: XCTestCase {
     func testT18_anyOtherRegistrationErrorOffersCreateWithAShortMessage() async {
         let w = await World.offering(registrar: [.failure(.other("ASAuthorizationError 1004: the operation couldn't be completed (secret detail)"))])
         await w.machine.createWallet()
-        XCTAssertEqual(w.state, .offerCreate(problem: .registrationFailed("Couldn't create your wallet. Please try again.")))
+        XCTAssertEqual(w.state, .offerCreate(problem: .registrationFailed("Couldn't create your Hiy. Try again.")))
         XCTAssertTrue(w.logText.contains("secret detail"), "the detail goes to the log")
         XCTAssertEqual(w.store.saveCalls.withLock { $0 }, 0)
     }
@@ -225,7 +225,7 @@ final class OnboardingMachineTransitionTests: XCTestCase {
         let bad = PasskeyRegistration(credentialID: World.credentialID, publicKey65: Data(repeating: 4, count: 64))
         let w = await World.offering(registrar: [.success(bad)])
         await w.machine.createWallet()
-        XCTAssertEqual(w.state, .offerCreate(problem: .registrationFailed("Couldn't create your wallet. Please try again.")))
+        XCTAssertEqual(w.state, .offerCreate(problem: .registrationFailed("Couldn't create your Hiy. Try again.")))
         XCTAssertEqual(w.store.saveCalls.withLock { $0 }, 0)
     }
 

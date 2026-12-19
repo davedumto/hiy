@@ -209,19 +209,24 @@ private struct SendingScreen: View {
     }
 }
 
-private struct SentScreen: View {
+struct SentScreen: View {
     let model: AppModel
     let flow: SendFlow
+    @Environment(\.hiyChime) private var chime
 
     var body: some View {
         VStack(spacing: 14) {
             Spacer()
-            PlaceholderTile(word: Copy.text("hiy.card.sent"))
+            ZStack {
+                SuccessWave()
+                PlaceholderTile(word: Copy.text("hiy.card.sent"))
+            }
             Text(Copy.text("hiy.send.success.title", ["name": flow.recipient.name, "amount": flow.entry.display])).font(Theme.font(Theme.Size.onboardingHeadline, Theme.Weight.headline)).foregroundStyle(Theme.Text.primary)
             Text(flow.trimmedReason).font(Theme.font(Theme.Size.body + 3)).foregroundStyle(Theme.Text.secondary)
             PrimaryButton(title: Copy.text("common.done")) { model.finishSend() }.padding(.horizontal, 28).padding(.top, 6)
             Spacer()
         }
+        .onAppear { chime.play() }
     }
 }
 

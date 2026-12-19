@@ -7,36 +7,11 @@ import SwiftUI
 import XCTest
 @testable import HiyMacUI
 
-private struct ZeroBalance: BalanceReading {
-    func balance(of holder: StellarAddress) async throws -> USDCAmount { try USDCAmount(parsing: "112") }
-}
-
-private struct NoSend: SendService {
-    func send(_ payment: OutgoingPayment, idempotencyKey: String) async throws(SendFailure) -> SendReceipt {
-        throw SendFailure(reason: .offline, message: "You're offline. Hiy will send when you're back.")
-    }
-}
-
 /// Renders screens offscreen to PNG so they can be compared with the design frames without capturing the user's
 /// screen. Runs only when HIY_SNAPSHOT_DIR is set; it also asserts that each render is not blank.
 @MainActor
 final class SnapshotTests: XCTestCase {
-    private func model(name: String? = "Kemi") async throws -> AppModel {
-        let address = try StellarAddress(kind: .contract, payload: Data(SHA256.hash(data: Data("snap".utf8))))
-        let descriptor = try WalletDescriptor(
-            credentialID: Data([1, 2, 3]), publicKey65: P256.Signing.PrivateKey().publicKey.x963Representation, cAddress: address,
-            network: "testnet", createdAt: Date(timeIntervalSince1970: 1_766_000_000))
-        let machine = OnboardingMachine(
-            probe: FakeCredentialProbe([], then: .found(credentialID: Data([1, 2, 3]))), registrar: FakePasskeyRegistrar([]),
-            store: FakeDescriptorStore(descriptor), deriver: FakeAddressDeriver(derived: address), profile: InMemoryProfileStore(name: name),
-            configuration: OnboardingConfiguration(networkName: "testnet"))
-        await machine.start()
-        let model = AppModel(machine: machine, services: MacServices(
-            balance: ZeroBalance(), makeSendService: { _ in NoSend() }, copyToPasteboard: { _ in }, openSystemSettings: {}))
-        model.refreshBalance()
-        await model.waitForBalance()
-        return model
-    }
+    private func model(name: String? = "Kemi") async throws -> AppModel { try await ModelFixture.model(name: name) }
 
     private func render<V: View>(_ view: V, size: CGSize, name: String) throws {
         let dir = ProcessInfo.processInfo.environment["HIY_SNAPSHOT_DIR"]

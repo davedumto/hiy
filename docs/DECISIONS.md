@@ -66,6 +66,7 @@
 | D-056 | B9: a tag is reserved, never claimed, in code and the API; the button says "Get @{tag}" | Accepted, not built | none |
 | D-057 | B10: Mac copy says Touch ID; the future web app says Face ID or fingerprint | Accepted | none |
 | D-058 | The glossary rename: drop to claim, app-level transfer to hiy, Channel to Conversation, Split to Hiyve; escrow redeployed; relay schema v4 | Accepted | D-039, D-040, D-041, D-049, D-050 |
+| D-059 | One celebration for a sent hiy: a short wave and a soft chime, both optional by system settings | Accepted | D-055 |
 
 ---
 
@@ -514,4 +515,13 @@
 - **Retired contract.** `CB3ZG6XBUGLED4CFVEQAHE7I4CT7CNSI2VKZRADMBJXQHSKIEUQTULFO` (wasm `02492fb6...de88f`) is not used any more. Testnet money still locked in it from earlier testing can be refunded by anyone after its 24 hours.
 - **Relay.** `/v1/drops/*` is `/v1/claims/*` and `/v1/transfers/*` is `/v1/hiys/*`, with no alias (nothing outside this repo calls them). Schema v3 to v4 renames the tables, columns and indexes and rewrites the stored `kind` and `params_json` values, keeping every row (`store.test.ts`, "migrates a v3 file to v4"). Idempotency replays of a call prepared before the migration answer as a conflict, because the request hash includes the kind; prepared calls live minutes, so this was accepted.
 - **Kept on purpose.** The Stellar `transfer` call and the types that build it (`TransferIntent`, `TransferParams`, `fundingTransfer`), `payment` in app type names (`PaymentCard` and others), and SwiftUI `Group` and `GroupedList`.
+
+## D-059: The sent-hiy wave and chime
+
+- **Date:** 2026-12-19
+- **Decision:** CTO (Phase 5 of the copy and naming brief). When a hiy is sent, the success screen shows two soft rings growing out of the tile for 0.8 seconds, and plays one soft system chime (Glass, at 40% of the system sound volume).
+- **Reduce Motion.** With Reduce Motion on, no wave is drawn; the tile and the words are the whole message.
+- **Sound.** The chime follows the system setting "Play user interface sound effects" (`com.apple.sound.uiaudio.enabled` in the global domain; unset means on). The key name and that macOS honours it are from public references and were not checked by switching the setting on this machine.
+- **Not built.** The honeycomb waits for the hiyve screens, which do not exist yet.
+- **Where.** `Logic/SuccessFeedback.swift` (the rules, the chime), `Views/SuccessWave.swift` (the rings, the test hook `hiyChime`), `SentScreen` in `Views/SendViews.swift`.
 

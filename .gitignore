@@ -1,0 +1,25 @@
+# Secrets (testnet keys live in .env, never committed)
+.env
+.env.*
+!.env.example
+
+# Node
+node_modules/
+dist/
+
+# Rust
+target/
+
+# Swift / Xcode
+.build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+
+# macOS
+.DS_Store
+
+# SwiftPM / logs / local tooling
+.swiftpm/
+*.log
+.claude/

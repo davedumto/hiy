@@ -157,7 +157,7 @@ final class SnapshotTests: XCTestCase {
     }
 
     func testSettingsMenuCard() throws {
-        let items: [SettingsMenuCard.Item] = [.init(title: "Hiy", glyph: .wave) {}, .init(title: "Balance", glyph: .card) {}, .init(title: "Settings", glyph: .icon(.settings)) {}]
+        let items: [SettingsMenuCard.Item] = [.init(title: "Hiy", glyph: .wave) {}, .init(title: "Wallet", glyph: .card) {}, .init(title: "Settings", glyph: .icon(.settings)) {}]
         try render(SettingsMenuCard(items: items) { _ in }.padding(30), size: CGSize(width: 300, height: 220), name: "settings-menu-card")
         try render(SettingsMenuCard(items: items) { _ in }.padding(30), size: CGSize(width: 300, height: 220), name: "settings-menu-card-light", light: true)
     }

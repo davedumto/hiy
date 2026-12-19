@@ -260,13 +260,14 @@ struct ConversationListScreen: View {
     private var items: [SettingsMenuCard.Item] {
         [
             .init(title: Copy.text("home.actions.hiy"), glyph: .wave) { model.push(.choosePayee) },
-            .init(title: Copy.text("common.balance"), glyph: .card) { model.push(.wallet) },
+            .init(title: Copy.text("home.menu.wallet"), glyph: .card) { model.push(.wallet) },
             .init(title: Copy.text("common.settings"), glyph: .icon(.settings)) { model.push(.settings) },
         ]
     }
 }
 
-/// The gear's menu: a small glass card with honey glyphs, and a honey wash under the row the pointer is on.
+/// The gear's menu: a pane of the same glass as the panel, rows with a glyph in a small glass tile, and a honey rim of light
+/// on the row the pointer is on. Nothing is filled with a flat colour, so what is behind the panel still shows through.
 struct SettingsMenuCard: View {
     struct Item: Identifiable {
         enum Glyph { case wave, card, icon(HiyIcon) }
@@ -279,29 +280,30 @@ struct SettingsMenuCard: View {
     let items: [Item]
     let choose: (@escaping () -> Void) -> Void
     @State private var hovered: UUID?
+    private let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
 
     var body: some View {
-        VStack(spacing: 2) {
+        VStack(spacing: 4) {
             ForEach(items) { item in
                 Button { choose(item.action) } label: {
                     HStack(spacing: 12) {
-                        glyph(item.glyph).frame(width: 26, height: 26)
-                            .background(Theme.Accent.honey.opacity(hovered == item.id ? 0.30 : 0.16), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        glyph(item.glyph).frame(width: 30, height: 30)
+                            .background(Theme.Surface.fill3, in: Circle())
+                            .overlay(Circle().strokeBorder(hovered == item.id ? Theme.Accent.honey.opacity(0.9) : Theme.Surface.frameRim, lineWidth: 1))
                         Text(item.title).font(Theme.font(Theme.Size.body + 2, Theme.Weight.button)).foregroundStyle(Theme.Text.primary)
-                        Spacer(minLength: 16)
+                        Spacer(minLength: 18)
                     }
-                    .padding(.horizontal, 10).frame(height: 44).frame(minWidth: 178)
-                    .background(hovered == item.id ? Theme.Accent.honey.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .contentShape(Rectangle())
+                    .padding(.horizontal, 10).frame(height: 46).frame(minWidth: 184)
+                    .background(hovered == item.id ? Theme.Surface.fill2 : .clear, in: Capsule())
+                    .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
                 .onHover { inside in hovered = inside ? item.id : (hovered == item.id ? nil : hovered) }
             }
         }
-        .padding(6)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.Surface.walletCardRim, lineWidth: 1))
-        .shadow(color: .black.opacity(0.28), radius: 18, y: 8)
+        .padding(8)
+        .modifier(MenuGlass(shape: shape))
+        .shadow(color: .black.opacity(0.22), radius: 22, y: 10)
         .fixedSize()
     }
 
@@ -313,6 +315,19 @@ struct SettingsMenuCard: View {
         case .card:
             RoundedRectangle(cornerRadius: 3, style: .continuous).strokeBorder(Theme.Accent.honey, lineWidth: 1.6).frame(width: 15, height: 11)
                 .overlay(alignment: .top) { Rectangle().fill(Theme.Accent.honey).frame(height: 2.5).padding(.top, 2.5) }
+        }
+    }
+}
+
+/// The glass behind the menu: the system's Liquid Glass where there is one, the blurred material before it.
+private struct MenuGlass: ViewModifier {
+    let shape: RoundedRectangle
+
+    func body(content: Content) -> some View {
+        if #available(macOS 26.0, *) {
+            content.glassEffect(.regular, in: shape)
+        } else {
+            content.background(.ultraThinMaterial, in: shape).overlay(shape.strokeBorder(Theme.Surface.frameRim, lineWidth: 1))
         }
     }
 }

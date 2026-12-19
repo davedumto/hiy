@@ -131,6 +131,7 @@
   "home.empty.title": "No hiys yet. Share @{tag} and let the money say hi.",
   "home.actions.share": "Share my tag",
   "home.list.title": "Hiys",
+  "home.menu.wallet": "Wallet",
   "home.list.all": "All hiys",
   "home.list.empty": "No hiys yet.",
   "home.list.preview.hiyve": "Hiyve · {settled} of {total}",

@@ -48,10 +48,12 @@ public struct PopoverRootView: View {
             }
         }
         // Margins around every screen, so nothing sits against the popover's edge. The background stays full-bleed.
-        .padding(.horizontal, 10).padding(.top, 6).padding(.bottom, 18)
+        .padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 18)
         .background(PopoverBackground())
         .frame(width: Self.size.width, height: Self.size.height)
         .ignoresSafeArea()
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.popover, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.popover, style: .continuous).strokeBorder(Theme.Surface.frameRim, lineWidth: 1))
         .environment(\.colorScheme, .dark)
         .task(id: model.machine.state) { await observeOnboarding() }
         .onAppear { model.refreshBalance() }
@@ -76,10 +78,10 @@ public struct ExpandedRootView: View {
 
     public var body: some View {
         HStack(spacing: 0) {
-            ChannelsSidebar(model: model).frame(width: 400).clipped().background(Theme.Surface.macWindowSidebar)
+            ChannelsSidebar(model: model).frame(width: 400).clipped().background(Theme.Surface.glassSidebarTint)
             Theme.Surface.divider.frame(width: 1)
             ZStack {
-                Theme.Surface.macWindowDetail
+                Theme.Surface.glassTint
                 Group {
                     if let route = model.path.last { RouteScreen(route: route, model: model).id(route) } else { HomeContent(model: model) }
                 }

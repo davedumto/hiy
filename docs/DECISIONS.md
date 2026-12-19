@@ -44,6 +44,7 @@
 | D-034 | Mac pass: real money, local sample data for the rest | Accepted | §3, §4 |
 | D-035 | Mac pass runs on the software passkey; real Touch ID sign-in is UNVERIFIED | Accepted | §3.1 |
 | D-036 | Mac popover 400 x 652 and window 860 x 752, following the reference app | Accepted | none |
+| D-037 | Mac popover is a borderless glass panel; the window is translucent glass | Accepted | none |
 
 ---
 
@@ -343,3 +344,12 @@
 - **Decision:** the Mac popover is 400 x 652 and the expanded window is 860 x 752, with a 400 pt sidebar. Height is unchanged. The "Hosting 1 of 3" pill is one line.
 - **Reason:** CTO, after comparing with the reference app on this Mac (its expanded window measures 860 pt wide; its popover window about 424 pt wide with chrome). 360 / 640 read as cramped. The frames' content layout is otherwise unchanged.
 - **SPEC affected:** none (the sizes come from the design frames, not the SPEC).
+
+## D-037: The Mac popover is a borderless glass panel and the window is translucent
+
+- **Date:** 2026-12-19
+- **Decision:** the menu bar popover is a borderless `NSPanel` holding the system's Liquid Glass (`NSGlassEffectView`, macOS 26 and later; a blurred window material before that), with the design's 40 pt corners and no arrow. The expanded window uses the same glass behind its content. Opaque surface fills become faint dark tints so what is behind shows through.
+- **Reason:** CTO, comparing with the reference app on this Mac, whose panel is translucent. `NSPopover` cannot do 40 pt corners or drop its arrow.
+- **Effect:** the panel closes on Escape, when it loses focus, and on a click outside. Text sits on tints, not solid surfaces, so contrast depends on the wallpaper; the tint is `Theme.Surface.glassTint`.
+- **SPEC affected:** none.
+

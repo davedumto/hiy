@@ -89,13 +89,14 @@ enum MacEnvironment {
         let rpID = Self.rpID
         // Every sponsored transaction is logged here (D-038). The Hiy relay serves the sponsor interface today (D-042).
         let relayer = HiyRelayerClient(relay: relay, log: SponsorshipLog())
-        @Sendable func authSigner(_ descriptor: WalletDescriptor) async throws -> AuthEntrySigner {
-            let passkey: any PasskeySigner
+        @Sendable func passkey(_ descriptor: WalletDescriptor) async throws -> any PasskeySigner {
             if let rpID {
-                passkey = await PlatformPasskeySigner(rpID: rpID, credentialID: descriptor.credentialID, presentationAnchor: { Self.anchor() })
-            } else {
-                passkey = try await vault.currentSigner()
+                return await PlatformPasskeySigner(rpID: rpID, credentialID: descriptor.credentialID, presentationAnchor: { Self.anchor() })
             }
+            return try await vault.currentSigner()
+        }
+        @Sendable func authSigner(_ descriptor: WalletDescriptor) async throws -> AuthEntrySigner {
+            let passkey = try await passkey(descriptor)
             let signer = try WebAuthnSigner(
                 verifier: network.webauthnVerifier, publicKey65: descriptor.publicKey65, credentialID: descriptor.credentialID)
             return AuthEntrySigner(network: network, signer: signer, passkey: LoggingPasskeySigner(wrapped: passkey))
@@ -113,6 +114,15 @@ enum MacEnvironment {
                     makeSigner: { try await authSigner(descriptor) })
             },
             hiyNotes: FileHiyNotes(url: directory.appendingPathComponent("hiy-notes.json")),
+            makeDirectory: { descriptor in
+                RelayDirectory(relay: relay, address: descriptor.cAddress, makeSigner: {
+                    RequestSigner(
+                        address: descriptor.cAddress, credentialID: descriptor.credentialID, publicKey65: descriptor.publicKey65,
+                        passkey: LoggingPasskeySigner(wrapped: try await passkey(descriptor)))
+                })
+            },
+            preferences: UserDefaultsPreferences(),
+            faces: FileFaces(url: directory.appendingPathComponent("faces.json")),
             hiyPollInterval: .seconds(15),
             copyToPasteboard: { text in
                 NSPasteboard.general.clearContents()

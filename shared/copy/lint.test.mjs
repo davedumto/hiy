@@ -46,7 +46,7 @@ describe("banned words in screen text (D-053)", () => {
   it("does not mistake hiyve for hive, or a longer word for a banned one", () => {
     assert.deepEqual(bannedWordsIn("hiyve hiyves"), []);
     assert.deepEqual(bannedWordsIn("stable and tablet and dropdown and transferable"), []);
-    assert.deepEqual(bannedWordsIn("wallet addresses"), ["wallet address"]);
+    assert.deepEqual(bannedWordsIn("wallet addresses"), ["wallet address", "address"]);
   });
 });
 

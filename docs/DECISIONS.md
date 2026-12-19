@@ -71,6 +71,7 @@
 | D-061 | The app says hiy, not payment: `Payment*` types renamed; the glossary lint flags "payment" outside the chain layer; "Conversation" is a code-only term | Accepted | D-049, D-050 |
 | D-062 | A hiy card leads with the amount; the Mac account name only pre-fills the name screen, which is always shown | Accepted | D-045 |
 | D-063 | A hiy to a Hiy user is one direct transfer; the escrow is only for phone numbers not on Hiy; notes ride on the hiy | Accepted | D-041, D-060 |
+| D-064 | Hiy tags, passkey-signed relay requests, test-money faucet, saved faces, no addresses in primary flows | Accepted | D-063 |
 
 ---
 
@@ -557,3 +558,12 @@
 - **Mac.** `HiyRoute.hiyAccount` is sent as a plain hiy; `usesEscrow` is true only for a phone. A sent card and the relay's record of it share one id (`direct-<idempotency key>`), so a hiy is never shown twice. A received direct hiy has the status `received` ("Received"); the balance is read again when one arrives after the first read.
 - **Kept.** The contract's `decline` and known-recipient `create_claim` are unused by the app but kept (a redeploy would be needed to remove them); listed as a QUESTION.
 - **Live check.** `npm run e2e:escrow`: A hiys B as a direct transfer, B hiys A back, both see it in the list, the escrow holds nothing for it; the phone-claim, wrong-address, replay and early-refund cases still pass. Direct hiy transaction `ac64ce4c97cda4156560354e5e1371150afc638b96cae0796b40afc3748a70fd`.
+
+## D-064: Tags, signed requests, faucet, faces
+- **Decision:** CTO (brief Part B, W13/W15/W16/W18/W19/W20). A person is found by an exact `@tag` or a full phone number, never by address or by prefix search.
+- **Tags.** Lowercase `[a-z0-9_]{3,20}`, optional leading "@", reserved words refused, exact lookup only (`GET /v1/tags/:tag`, `GET /v1/tags?address=`), per-IP rate limits. A tag can be changed once per 30 days (the first reserve is not a change); a released tag is locked for everyone for 30 days.
+- **Signed requests.** Writes (`tag.reserve`, `tag.change`, later `session.open`) carry a WebAuthn assertion over SHA-256 of `hiy-signed-v1\n{action}\n{address}\n{subject}\n{nonce}\n{expiresAt}`. The relay requires UP and UV, proves the key belongs to the address (stored key, or the predicted address of the key), accepts each nonce once and a lifetime of at most 300 s.
+- **Faucet.** `POST /v1/faucet {account}` sends 20 test USDC once per address, with per-IP and daily caps. Testnet only: configuration refuses it in production. Offered as "Add money" during onboarding.
+- **Faces.** The Mac remembers people it has hiy'd (name and tag/phone) in `faces.json` and offers them first when choosing a payee. A pasted address is never remembered and exists only in DEBUG builds.
+- **Copy lint.** `address`, `testnet`, `mainnet` and `request` are now banned in screen text (keys under `debug.` are exempt). Schema version 6 adds `tags`, `released_tags`, `signed_nonces`, `faucet_grants`.
+- **Live check.** `npm run e2e:tags` passed, including a faucet transaction `f28b4fbe6c2d04e2539a15057be2020ed7fe3adb3e8f39e7c7a35effadb99aaf`.

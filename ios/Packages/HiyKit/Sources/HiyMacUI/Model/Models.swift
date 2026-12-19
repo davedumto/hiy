@@ -14,10 +14,13 @@ public struct Person: Identifiable, Hashable, Sendable {
     public let phone: String?
     /// True when `address` is a Hiy account that can accept or decline with its own passkey.
     public let isOnHiy: Bool
+    /// `kemi` for `@kemi`, when the person was found by tag.
+    public let tag: String?
 
     public var initial: String { name.first.map { String($0).uppercased() } ?? "?" }
 
-    public init(id: String, name: String, tintKey: String, address: StellarAddress?, phone: String? = nil, isOnHiy: Bool = false) {
+    public init(id: String, name: String, tintKey: String, address: StellarAddress?, phone: String? = nil, isOnHiy: Bool = false, tag: String? = nil) {
+        self.tag = tag
         self.id = id
         self.name = name
         self.tintKey = tintKey

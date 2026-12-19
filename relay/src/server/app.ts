@@ -17,7 +17,9 @@ import { assertAttestationCanBeSkipped, type RelayConfig } from "./config.js";
 import { ApiError } from "./errors.js";
 import { KeyedMutex } from "./mutex.js";
 import type { Policy } from "./policy.js";
+import { FaucetService } from "./faucet.js";
 import { RateLimiter, enforceLimit } from "./rateLimit.js";
+import { TagService } from "./tags.js";
 import * as schemas from "./schemas.js";
 import type { Store } from "./store.js";
 import { HiyService } from "./hiys.js";
@@ -76,6 +78,13 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const accounts = new AccountService({ store, chain, mutex, now, limitAccount });
   const prepared = { store, chain, policy, mutex, now, limitAccount, preparedTtlMs: config.preparedTtlSeconds * 1000 };
   const hiys = new HiyService({ ...prepared, sponsor });
+  const tagWindow = config.rateLimit.windowMs;
+  const tags = new TagService({
+    store, chain, now,
+    lookupLimiter: new RateLimiter(config.tags.lookupPerIp, tagWindow, now),
+    writeLimiter: new RateLimiter(config.tags.writePerIp, tagWindow, now),
+  });
+  const faucet = new FaucetService({ store, chain, mutex, now, config: config.faucet });
 
   // Claims (D-041): present only when an escrow is deployed.
   const escrow = deps.escrow;
@@ -141,6 +150,28 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.get("/v1/claims", async (request) => {
     const { account } = parseWith(schemas.claimsQuery, request.query);
     return schemas.claimsResponse.parse({ claims: await need(claimService, "claims").list(account) });
+  });
+
+  // Tags (D-064): exact lookup only, never a search; writes are signed by the wallet's own key.
+  app.get("/v1/tags/:tag", async (request) => {
+    const { tag } = parseWith(schemas.tagParams, request.params);
+    return schemas.tagView.parse(tags.lookup(tag, request.ip));
+  });
+  app.get("/v1/tags", async (request) => {
+    const { address } = parseWith(schemas.tagOfQuery, request.query);
+    return schemas.tagOfResponse.parse(tags.of(address, request.ip));
+  });
+  app.post("/v1/tags/reserve", async (request) => {
+    const body = parseWith(schemas.tagWriteRequest, request.body);
+    return schemas.tagView.parse(await tags.reserve(body.tag, body, request.ip));
+  });
+  app.post("/v1/tags/change", async (request) => {
+    const body = parseWith(schemas.tagWriteRequest, request.body);
+    return schemas.tagView.parse(await tags.change(body.tag, body, request.ip));
+  });
+  app.post("/v1/faucet", async (request) => {
+    const { account } = parseWith(schemas.faucetRequest, request.body);
+    return schemas.faucetResponse.parse(await faucet.grant(account, request.ip));
   });
 
   app.setNotFoundHandler(async (_request, reply) => {

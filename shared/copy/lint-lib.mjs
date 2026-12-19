@@ -17,7 +17,7 @@ export const PENDING_JSON = "shared/copy/pending.json";
 export const BUNDLED_COPY = "ios/Packages/HiyKit/Sources/HiyCore/Resources/copy-en.json";
 
 /** Keys under these prefixes may use the chain words, because the screens they belong to may (D-053). */
-export const CHAIN_WORD_KEY_PREFIXES = ["receive.outside.", "settings.about.", "details."];
+export const CHAIN_WORD_KEY_PREFIXES = ["receive.outside.", "settings.about.", "details.", "debug."];
 
 /** Shared keys have two parts; every other key is feature.screen.element or longer. */
 export const SHARED_KEY_FEATURES = ["common", "error"];
@@ -37,6 +37,12 @@ const BANNED_UI = [
   ["hiyed", /\bhiyed\b/i],
   ["hive", /\bhives?\b/i],
   ["drop", /\bdrops?\b/i],
+  // W19: the person never sees a wallet address, or which network this is.
+  ["address", /\baddress(es)?\b/i],
+  ["testnet", /\btest ?net\b/i],
+  ["mainnet", /\bmain ?net\b/i],
+  // P2: money asked for is an "ask", never a "request".
+  ["request", /\brequest(s|ed|ing)?\b/i],
 ];
 
 /** The banned words found in one piece of screen text. */

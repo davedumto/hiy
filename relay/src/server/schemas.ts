@@ -150,3 +150,26 @@ export type RefundRequest = z.infer<typeof refundRequest>;
 export type PhoneStartRequest = z.infer<typeof phoneStartRequest>;
 export type PhoneVerifyRequest = z.infer<typeof phoneVerifyRequest>;
 export type ClaimView = z.infer<typeof claimView>;
+
+// --- tags, the faucet and signed requests (D-064) -----------------------------------------------------------
+
+const assertion = z
+  .object({ authenticatorData: base64, clientDataJson: base64, signature: base64 })
+  .strict();
+/** The fields every signed request carries (src/server/signedRequest.ts). */
+const signedFields = {
+  address: contractAddress,
+  publicKey,
+  credentialId,
+  nonce: identifier,
+  expiresAt: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+  assertion,
+};
+export const tagWriteRequest = z.object({ tag: z.string().min(1).max(22), ...signedFields }).strict();
+export const tagView = z.object({ tag: z.string(), address: contractAddress }).strict();
+export const tagParams = z.object({ tag: z.string().min(1).max(22) }).strict();
+export const tagOfQuery = z.object({ address: contractAddress }).strict();
+export const tagOfResponse = z.object({ tag: z.string().nullable() }).strict();
+export const faucetRequest = z.object({ account: contractAddress }).strict();
+export const faucetResponse = z.object({ amount: z.string(), txHash }).strict();
+export type TagWriteRequest = z.infer<typeof tagWriteRequest>;

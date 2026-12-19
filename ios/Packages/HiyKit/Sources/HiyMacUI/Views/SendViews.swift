@@ -5,8 +5,11 @@ import SwiftUI
 struct ChoosePayeeView: View {
     let model: AppModel
     @State private var query = ""
+    @State private var results = RecipientResults()
+    #if DEBUG
     @State private var address = ""
     @State private var addressError: String?
+    #endif
 
     var body: some View {
         VStack(spacing: 0) {
@@ -14,69 +17,107 @@ struct ChoosePayeeView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     Field(placeholder: Copy.text("hiy.send.search"), text: $query)
-                    if !groups.isEmpty {
-                        SectionLabel(Copy.text("hiy.send.section.hiyves"))
-                        GroupedList {
-                            ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
-                                if index > 0 { RowDivider() }
-                                Button { model.select(group); model.sampleDataOn = true } label: {
-                                    HStack(spacing: 12) {
-                                        AvatarView(initial: String(group.title.prefix(1)), tintKey: group.tintKey, size: 34, isHiyve: true)
-                                        VStack(alignment: .leading) {
-                                            Text(group.title).font(Theme.font(Theme.Size.body + 3)).foregroundStyle(Theme.Text.primary)
-                                            Text(group.subtitle.components(separatedBy: " · ").first ?? "").font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
-                                        }
-                                        Spacer()
-                                    }.padding(.horizontal, 16).padding(.vertical, 10).contentShape(Rectangle())
-                                }.buttonStyle(.plain)
-                            }
-                        }
+                    if let tagged = results.tagged { section(Copy.text("hiy.send.section.people"), [tagged]) }
+                    if let phone = results.phone {
+                        section(Copy.text("hiy.send.section.people"), [phone])
+                        Text(Copy.text("hiy.send.search.phone")).font(Theme.font(Theme.Size.small)).foregroundStyle(Theme.Text.secondary).padding(.leading, 6)
                     }
-                    if !people.isEmpty {
-                        SectionLabel(Copy.text("hiy.send.section.people"))
-                        GroupedList {
-                            ForEach(Array(people.enumerated()), id: \.element.id) { index, person in
-                                if index > 0 { RowDivider() }
-                                Button { model.beginHiy(to: person) } label: {
-                                    HStack(spacing: 12) {
-                                        AvatarView(initial: person.initial, tintKey: person.tintKey, size: 34)
-                                        Text(person.name).font(Theme.font(Theme.Size.body + 3)).foregroundStyle(Theme.Text.primary)
-                                        Spacer()
-                                    }.padding(.horizontal, 16).padding(.vertical, 10).contentShape(Rectangle())
-                                }.buttonStyle(.plain)
-                            }
-                        }
+                    if let missing = results.tagNotFound {
+                        Text(Copy.text("hiy.send.search.notFound", ["tag": missing])).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary).padding(.leading, 6)
                     }
-                    SectionLabel(Copy.text("hiy.send.paste"))
-                    Field(placeholder: Copy.text("hiy.send.paste.placeholder"), text: $address) { payToAddress() }
+                    if results.lookupFailed {
+                        Text(Copy.text("hiy.send.search.offline")).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary).padding(.leading, 6)
+                    }
+                    if !results.faces.isEmpty { section(Copy.text("hiy.send.section.faces"), results.faces) }
+                    if model.sampleDataOn {
+                        if !groups.isEmpty { hiyveSection }
+                        if !samplePeople.isEmpty { section(Copy.text("hiy.send.section.people"), samplePeople) }
+                        HStack { SampleDataNote(text: Copy.text("hiy.send.sampleNote")); Spacer() }.padding(.top, 4)
+                    }
+                    #if DEBUG
+                    SectionLabel(Copy.text("debug.send.paste"))
+                    Field(placeholder: Copy.text("debug.send.paste.placeholder"), text: $address) { payToAddress() }
                     if let addressError { Text(addressError).font(Theme.font(Theme.Size.small)).foregroundStyle(Theme.Action.destructiveText) }
-                    HStack { SampleDataNote(text: Copy.text("hiy.send.sampleNote")); Spacer() }.padding(.top, 4)
+                    #endif
                     if let reason = model.sendUnavailableReason {
                         Text(reason).font(Theme.font(Theme.Size.small)).foregroundStyle(Theme.Action.destructiveText)
                     }
                 }.padding(.horizontal, 16).padding(.bottom, 16)
             }
         }
+        .task(id: query) {
+            // A tag is looked up after a short pause, so typing does not ask the relay for every letter.
+            if query.trimmingCharacters(in: .whitespaces).hasPrefix("@") { try? await Task.sleep(for: .milliseconds(350)) }
+            guard !Task.isCancelled else { return }
+            results = await model.recipients(matching: query)
+        }
+    }
+
+    private var hiyveSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionLabel(Copy.text("hiy.send.section.hiyves"))
+            GroupedList {
+                ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
+                    if index > 0 { RowDivider() }
+                    Button { model.select(group); model.sampleDataOn = true } label: {
+                        HStack(spacing: 12) {
+                            AvatarView(initial: String(group.title.prefix(1)), tintKey: group.tintKey, size: 34, isHiyve: true)
+                            VStack(alignment: .leading) {
+                                Text(group.title).font(Theme.font(Theme.Size.body + 3)).foregroundStyle(Theme.Text.primary)
+                                Text(group.subtitle.components(separatedBy: " · ").first ?? "").font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
+                            }
+                            Spacer()
+                        }.padding(.horizontal, 16).padding(.vertical, 10).contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private func section(_ title: String, _ people: [Person]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionLabel(title)
+            GroupedList {
+                ForEach(Array(people.enumerated()), id: \.element.id) { index, person in
+                    if index > 0 { RowDivider() }
+                    Button { Task { await model.chooseRecipient(person) } } label: {
+                        HStack(spacing: 12) {
+                            AvatarView(initial: person.initial, tintKey: person.tintKey, size: 34)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(person.name).font(Theme.font(Theme.Size.body + 3)).foregroundStyle(Theme.Text.primary)
+                                if let tag = person.tag, person.name != "@\(tag)" {
+                                    Text("@\(tag)").font(Theme.font(Theme.Size.small)).foregroundStyle(Theme.Text.secondary)
+                                }
+                            }
+                            Spacer()
+                        }.padding(.horizontal, 16).padding(.vertical, 10).contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                }
+            }
+        }
     }
 
     private var groups: [Conversation] { filtered(SampleData.conversations.filter { $0.kind == .hiyve }) { $0.title } }
-    private var people: [Person] { filtered(SampleData.people) { $0.name } }
+    private var samplePeople: [Person] { filtered(SampleData.people) { $0.name } }
 
     private func filtered<T>(_ items: [T], name: (T) -> String) -> [T] {
         let q = query.trimmingCharacters(in: .whitespaces)
         return q.isEmpty ? items : items.filter { name($0).localizedCaseInsensitiveContains(q) }
     }
 
+    #if DEBUG
+    /// For developers only: a pasted address skips the directory. It is not in release builds (W15).
     private func payToAddress() {
         let text = address.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let parsed = try? StellarAddress(text) else {
-            addressError = Copy.text("hiy.send.paste.invalid")
+            addressError = Copy.text("debug.send.paste.invalid")
             return
         }
         addressError = nil
         let short = AddressText.short(parsed)
-        model.beginHiy(to: Person(id: "address-\(parsed.string)", name: short, tintKey: "Cash", address: parsed))
+        model.beginHiy(to: Person(id: "pasted-\(parsed.string)", name: short, tintKey: "Cash", address: parsed))
     }
+    #endif
 }
 
 struct SectionLabel: View {

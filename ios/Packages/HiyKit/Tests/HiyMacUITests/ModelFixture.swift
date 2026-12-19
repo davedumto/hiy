@@ -10,7 +10,7 @@ struct ZeroBalance: BalanceReading {
 }
 
 struct NoSend: SendService {
-    func send(_ payment: OutgoingPayment, idempotencyKey: String) async throws(SendFailure) -> SendReceipt {
+    func send(_ hiy: OutgoingHiy, idempotencyKey: String) async throws(SendFailure) -> SendReceipt {
         throw SendFailure(reason: .offline, message: "You're offline. Hiy will send when you're back.")
     }
 }

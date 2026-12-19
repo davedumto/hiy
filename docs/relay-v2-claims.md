@@ -19,7 +19,7 @@ The escrow contract is `contracts/escrow` (`README.md` there has the ABI, error 
 ### `POST /v1/claims/prepare`
 
 ```
-request   { "kind": "create" | "claim" | "decline",
+request   { "kind": "create" | "accept" | "decline",
             "account": "C...",            // the signer: the sender for create, the recipient for claim and decline
             "claimId": "<hex 32 bytes>",
             "idempotencyKey",
@@ -35,7 +35,7 @@ response  { "preparedId", "authEntryXdr", "latestLedger", "networkPassphrase" } 
 
 - `account` must be a smart account the factory deployed (policy as v1).
 - `create`: the entry the account signs is root `escrow.create_claim(account, claimId, recipient|none, amount)` with exactly one sub-invocation: `USDC.transfer(account, escrow, amount)`.
-- `claim` / `decline` (known recipient): root `escrow.claim(claimId, account, none, 0)` / `escrow.decline(claimId, account, none, 0)`, no sub-invocations. The relay checks first that the claim exists, is open and has `recipient == account`.
+- `accept` / `decline` (known recipient): root `escrow.claim(claimId, account, none, 0)` / `escrow.decline(claimId, account, none, 0)`, no sub-invocations. The relay checks first that the claim exists, is open and has `recipient == account`.
 - Idempotent on `idempotencyKey` and request hash, and three-strike rules as v1 (D-028).
 - The relay stores `reason` and, for a phone claim, the phone number (E.164), so it can verify the claimant. The phone is never returned by any endpoint.
 
@@ -46,10 +46,10 @@ Same bodies and answers as `/v1/hiys/submit` and `GET /v1/hiys/:preparedId`. On 
 
 ## Calls that need no user signature
 
-### `POST /v1/claims/claim`  (attested claim, or decline)
+### `POST /v1/claims/accept`  (attested claim, or decline)
 
 ```
-request   { "claimId", "recipient": "C...", "op": "claim" | "decline",
+request   { "claimId", "recipient": "C...", "op": "accept" | "decline",
             "attestation": "<hex 64 bytes>", "validUntil": <u64 unix seconds>, "idempotencyKey" }
 response  { "txHash", "status": "success" | "pending" }
 ```
@@ -79,8 +79,8 @@ A code is sent only when `phone` equals the phone the sender gave for this open 
 ### `POST /v1/phone/verify`
 
 ```
-request   { "claimId", "phone", "code": "123456", "recipient": "C...", "op": "claim" | "decline" }
-response  { "attestation": "<hex 64>", "validUntil": <u64 unix seconds>, "op": "claim" | "decline" }
+request   { "claimId", "phone", "code": "123456", "recipient": "C...", "op": "accept" | "decline" }
+response  { "attestation": "<hex 64>", "validUntil": <u64 unix seconds>, "op": "accept" | "decline" }
 ```
 
 On a correct code for an open, unexpired phone claim the relay signs the attestation message (`contracts/escrow/README.md`) for exactly this `recipient` and `op`, valid for 10 minutes and never past the claim's expiry. The code is used up. Errors: `403 policy_denied` (wrong code or phone, with a generic message), `410 expired` (claim expired), `409 conflict` (claim not open), `429 rate_limited`.
@@ -93,7 +93,7 @@ On a correct code for an open, unexpired phone claim the relay signs the attesta
 response  { "claims": [ { "claimId", "sender": "C...", "recipient": "C..." | "G..." | null,
                          "recipientIsPhone": bool, "amount": "<base units>", "reason": "...",
                          "createdAt": <unix s>, "expiresAt": <unix s>,
-                         "state": "open" | "claimed" | "declined" | "refunded",
+                         "state": "open" | "accepted" | "declined" | "refunded",
                          "createTxHash": "<hex>" | null, "settleTxHash": "<hex>" | null } ] }
 ```
 
@@ -111,7 +111,7 @@ Each transaction the relay pays for is logged (`sponsored`: kind `create|claim|d
 
 | HTTP | `code` | When |
 |---|---|---|
-| 403 | `policy_denied` | a contract or function outside the allowlist (now also the escrow: `create_claim`, `claim`, `decline`, `refund`), a wrong phone code |
+| 403 | `policy_denied` | a contract or function outside the allowlist (now also the escrow: `create_claim`, `accept`, `decline`, `refund`), a wrong phone code |
 | 409 | `conflict` | claim not open, not expired yet, already exists, reused key with a different body |
 | 410 | `expired` | the claim expired (claim, decline, verify) |
 

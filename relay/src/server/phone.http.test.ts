@@ -43,7 +43,7 @@ async function setup(): Promise<string> {
 }
 const start = (claimId: string, phone = PHONE) => h.post("/v1/phone/start", { claimId, phone });
 const verify = (claimId: string, code: string, over: Record<string, unknown> = {}) =>
-  h.post("/v1/phone/verify", { claimId, phone: PHONE, code, recipient, op: "claim", ...over });
+  h.post("/v1/phone/verify", { claimId, phone: PHONE, code, recipient, op: "accept", ...over });
 const advance = (seconds: number): void => {
   h.clock.now += seconds * 1000;
   h.chain.chainTime += seconds;
@@ -101,12 +101,12 @@ describe("POST /v1/phone/verify", () => {
     const r = await verify(claimId, otp.last);
     assert.equal(r.status, 200);
     assert.deepEqual(schemas.phoneVerifyResponse.parse(r.body), r.body);
-    assert.equal(r.body.op, "claim");
+    assert.equal(r.body.op, "accept");
     assert.equal(r.body.validUntil, h.chain.chainTime + CODE_VALIDITY_SECONDS);
 
-    const claim = await h.post("/v1/claims/claim", { claimId, recipient, op: "claim", attestation: r.body.attestation, validUntil: r.body.validUntil, idempotencyKey: "claim-1" });
+    const claim = await h.post("/v1/claims/accept", { claimId, recipient, op: "accept", attestation: r.body.attestation, validUntil: r.body.validUntil, idempotencyKey: "claim-1" });
     assert.equal(claim.status, 200);
-    assert.equal(h.chain.claims.get(claimId)?.state, "claimed");
+    assert.equal(h.chain.claims.get(claimId)?.state, "accepted");
 
     // The claim is settled: nothing more is signed.
     assert.equal((await verify(claimId, otp.last)).status, 409);
@@ -125,7 +125,7 @@ describe("POST /v1/phone/verify", () => {
     await start(claimId);
     const r = await verify(claimId, otp.last, { op: "decline" });
     assert.equal(r.body.op, "decline");
-    const wrongOp = await h.post("/v1/claims/claim", { claimId, recipient, op: "claim", attestation: r.body.attestation, validUntil: r.body.validUntil, idempotencyKey: "claim-1" });
+    const wrongOp = await h.post("/v1/claims/accept", { claimId, recipient, op: "accept", attestation: r.body.attestation, validUntil: r.body.validUntil, idempotencyKey: "claim-1" });
     assert.equal(wrongOp.status >= 400, true);
     assert.equal(h.chain.claims.get(claimId)?.state, "open");
   });
@@ -135,7 +135,7 @@ describe("POST /v1/phone/verify", () => {
     await start(claimId);
     const r = await verify(claimId, otp.last);
     const thief = contractAddress("thief");
-    const stolen = await h.post("/v1/claims/claim", { claimId, recipient: thief, op: "claim", attestation: r.body.attestation, validUntil: r.body.validUntil, idempotencyKey: "claim-1" });
+    const stolen = await h.post("/v1/claims/accept", { claimId, recipient: thief, op: "accept", attestation: r.body.attestation, validUntil: r.body.validUntil, idempotencyKey: "claim-1" });
     assert.equal(stolen.status >= 400, true);
     assert.equal(h.chain.claims.get(claimId)?.state, "open");
   });

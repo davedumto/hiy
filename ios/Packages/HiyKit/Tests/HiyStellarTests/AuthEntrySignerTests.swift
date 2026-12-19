@@ -201,7 +201,7 @@ final class AuthEntrySignerTests: XCTestCase {
 
     func testOneContextRuleIDPerAuthorizationContext() throws {
         let world = try EscrowWorld()
-        XCTAssertEqual(AuthEntrySigner.defaultContextRuleIDs(for: try world.settleEntry("claim")), [0], "claim: one context")
+        XCTAssertEqual(AuthEntrySigner.defaultContextRuleIDs(for: try world.settleEntry("accept")), [0], "claim: one context")
         XCTAssertEqual(AuthEntrySigner.defaultContextRuleIDs(for: try world.settleEntry("decline")), [0])
         XCTAssertEqual(AuthEntrySigner.defaultContextRuleIDs(for: try world.createEntry(recipient: world.recipient)), [0, 0], "create: escrow + USDC transfer")
         XCTAssertEqual(AuthEntrySigner.defaultContextRuleIDs(for: chain.recordedEntry), [0], "a plain transfer: one context")
@@ -217,7 +217,7 @@ final class AuthEntrySignerTests: XCTestCase {
 
     func testSignsAnEscrowClaimAndDecline() async throws {
         let (escrowSigner, world) = try escrowSigner()
-        _ = try await escrowSigner.sign(authEntryXDR: try world.settleEntry("claim").base64XDR, escrowIntent: world.claim(), signatureExpirationLedger: 10)
+        _ = try await escrowSigner.sign(authEntryXDR: try world.settleEntry("accept").base64XDR, escrowIntent: world.accept(), signatureExpirationLedger: 10)
         _ = try await escrowSigner.sign(authEntryXDR: try world.settleEntry("decline").base64XDR, escrowIntent: world.decline(), signatureExpirationLedger: 10)
         let count = await counter.count
         XCTAssertEqual(count, 2)
@@ -234,8 +234,8 @@ final class AuthEntrySignerTests: XCTestCase {
             ("a recipient the user did not choose", good.editingRoot { $0.args[2] = .address(try! world.recipient.scAddress()) }, world.createPhone(), .recipient),
             ("another claim", good.editingRoot { $0.args[1] = .bytes(Data(count: 32)) }, world.createPhone(), .claimID),
             ("another escrow", good.editingRoot { $0.contractAddress = try! world.usdc.scAddress() }, world.createPhone(), .escrowContract),
-            ("a claim entry for a create intent", try world.settleEntry("claim"), world.createPhone(), .credentialsAddress),
-            ("a decline entry for a claim intent", try world.settleEntry("decline"), world.claim(), .function),
+            ("a claim entry for a create intent", try world.settleEntry("accept"), world.createPhone(), .credentialsAddress),
+            ("a decline entry for a claim intent", try world.settleEntry("decline"), world.accept(), .function),
         ]
         for (label, entry, intent, field) in cases {
             do {
@@ -278,7 +278,7 @@ final class AuthEntrySignerTests: XCTestCase {
         let (escrowSigner, world) = try escrowSigner()
         for bad in ["", "not base64!", "AAAA"] {
             do {
-                _ = try await escrowSigner.sign(authEntryXDR: bad, escrowIntent: world.claim(), signatureExpirationLedger: 10)
+                _ = try await escrowSigner.sign(authEntryXDR: bad, escrowIntent: world.accept(), signatureExpirationLedger: 10)
                 XCTFail("must throw for \(bad)")
             } catch {
                 guard case .invalidEntryXDR? = error as? AuthEntrySignerError else { return XCTFail("\(bad): \(error)") }
@@ -290,7 +290,7 @@ final class AuthEntrySignerTests: XCTestCase {
     func testATransferEntryIsNotAnEscrowEntryAndTheOtherWayRound() async throws {
         let (escrowSigner, world) = try escrowSigner()
         do {
-            _ = try await escrowSigner.sign(authEntryXDR: recordedXDR, escrowIntent: world.claim(), signatureExpirationLedger: chain.expiration)
+            _ = try await escrowSigner.sign(authEntryXDR: recordedXDR, escrowIntent: world.accept(), signatureExpirationLedger: chain.expiration)
             XCTFail("must throw")
         } catch {
             XCTAssertTrue(error is InvocationGuardError, "\(error)")

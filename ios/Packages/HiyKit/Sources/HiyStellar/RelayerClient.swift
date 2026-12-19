@@ -25,7 +25,7 @@ public enum RelayerError: Error, Equatable, Sendable, CustomStringConvertible, L
 /// The kinds of escrow transaction the app gets sponsored (the relay also logs `transfer` and `deploy`).
 public enum SponsoredKind: String, Sendable, Equatable, Codable {
     case create
-    case claim
+    case accept
     case decline
     case refund
 }
@@ -93,7 +93,7 @@ public typealias SubmitResult = SubmittedHiy
 
 /// Who pays the fees. Every method here is a call the relayer sponsors; none of them holds a user key.
 public protocol RelayerClient: Sendable {
-    /// Builds the authorization entry the user will sign for `create`, `claim` or `decline`.
+    /// Builds the authorization entry the user will sign for `create`, `accept` or `decline`.
     func prepare(_ intent: EscrowIntent, recipientPhone: String?, reason: String?, idempotencyKey: String) async throws -> PreparedInvocation
 
     /// Submits the entry the user signed. Logged as sponsored when the transaction succeeded or is pending.
@@ -134,8 +134,8 @@ public struct HiyRelayerClient: RelayerClient {
     }
 
     public func submitAttested(claimID: ClaimID, recipient: StellarAddress, attestation: ClaimAttestation, idempotencyKey: String) async throws -> SubmitResult {
-        let result = try await relay.attestedClaim(claimID: claimID, recipient: recipient, attestation: attestation, idempotencyKey: idempotencyKey)
-        await record(result, kind: attestation.op == .claim ? .claim : .decline, account: recipient, claimID: claimID)
+        let result = try await relay.attestedAccept(claimID: claimID, recipient: recipient, attestation: attestation, idempotencyKey: idempotencyKey)
+        await record(result, kind: attestation.op == .accept ? .accept : .decline, account: recipient, claimID: claimID)
         return result
     }
 
@@ -150,7 +150,7 @@ public struct HiyRelayerClient: RelayerClient {
     private static func kind(of intent: EscrowIntent) -> SponsoredKind {
         switch intent {
         case .create: .create
-        case .claim: .claim
+        case .accept: .accept
         case .decline: .decline
         }
     }

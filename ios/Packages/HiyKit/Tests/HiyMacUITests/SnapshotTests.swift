@@ -39,25 +39,25 @@ final class SnapshotTests: XCTestCase {
         try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
     }
 
-    /// The card states real payments add: waiting with the refund countdown, not claimed, incoming that failed to settle.
-    func testEscrowPaymentStates() async throws {
+    /// The card states real hiys add: waiting with the refund countdown, not claimed, incoming that failed to settle.
+    func testEscrowHiyStates() async throws {
         let m = try await model()
         let now = Date()
-        func payment(_ direction: Payment.Direction, _ state: ClaimState, hoursAgo: Double, amount: String, reason: String) -> Payment {
+        func hiy(_ direction: Hiy.Direction, _ state: ClaimState, hoursAgo: Double, amount: String, reason: String) -> Hiy {
             let created = now.addingTimeInterval(-hoursAgo * 3600)
-            return Payment(
+            return Hiy(
                 claimID: .random(), direction: direction, counterpart: direction == .received ? SampleData.address(for: "snap-other") : nil,
                 amount: try! USDCAmount(parsing: amount), reason: reason, createdAt: created, expiresAt: created.addingTimeInterval(86_400), state: state)
         }
-        m.applyPayments([
-            payment(.sent, .open, hoursAgo: 0.1, amount: "12", reason: "Dinner on Friday"),
-            payment(.sent, .refunded, hoursAgo: 30, amount: "7.5", reason: "Concert ticket"),
-            payment(.received, .open, hoursAgo: 2, amount: "40", reason: "Rent share"),
+        m.applyHiys([
+            hiy(.sent, .open, hoursAgo: 0.1, amount: "12", reason: "Dinner on Friday"),
+            hiy(.sent, .refunded, hoursAgo: 30, amount: "7.5", reason: "Concert ticket"),
+            hiy(.received, .open, hoursAgo: 2, amount: "40", reason: "Rent share"),
         ], now: now)
-        let incoming = try XCTUnwrap(m.paymentConversations.first(where: { $0.title != "Someone" }))
+        let incoming = try XCTUnwrap(m.hiyConversations.first(where: { $0.title != "Someone" }))
         m.select(incoming)
         try render(PopoverRootView(model: m), size: PopoverRootView.size, name: "popover-escrow-incoming")
-        let someone = try XCTUnwrap(m.paymentConversations.first(where: { $0.title == "Someone" }))
+        let someone = try XCTUnwrap(m.hiyConversations.first(where: { $0.title == "Someone" }))
         m.select(someone)
         try render(PopoverRootView(model: m), size: PopoverRootView.size, name: "popover-escrow-waiting-and-refunded")
     }
@@ -93,7 +93,7 @@ final class SnapshotTests: XCTestCase {
         m.popToRoot(); m.push(.choosePayee); try render(PopoverRootView(model: m), size: size, name: "popover-choose")
         XCTAssertEqual(m.popoverHeight, PopoverMetrics.maxHeight, "a screen that does not measure itself is full height")
         m.popToRoot()
-        XCTAssertTrue(m.beginPayment(to: SampleData.tobi))
+        XCTAssertTrue(m.beginHiy(to: SampleData.tobi))
         let flow = try XCTUnwrap(m.send)
         try render(PopoverRootView(model: m), size: size, name: "popover-amount")
         for c in "12" { flow.entry.press(.digit(Int(String(c))!)) }

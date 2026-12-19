@@ -10,7 +10,7 @@ import stellarsdk
 ///     create           escrow.create_claim(from, claimId, recipient | void, amount i128)
 ///                        exactly one sub-invocation: USDC.transfer(from, escrow, amount), with no
 ///                        sub-invocations of its own
-///     claim / decline  escrow.claim | escrow.decline(claimId, account, void, 0 u64)
+///     accept / decline  escrow.accept | escrow.decline(claimId, account, void, 0 u64)
 ///                        no sub-invocations. The attestation is void and `valid_until` is 0: a
 ///                        claim with a known recipient needs the recipient's own authorization, and
 ///                        the attested variant is submitted by the relay without a user signature.
@@ -19,7 +19,7 @@ import stellarsdk
 /// itself, not the transaction around it: the entry is the only thing the signature authorizes.
 public struct EscrowInvocationGuard: Sendable {
     public static let createFunction = "create_claim"
-    public static let claimFunction = "claim"
+    public static let acceptFunction = "accept"
     public static let declineFunction = "decline"
 
     public let escrowContract: StellarAddress
@@ -57,8 +57,8 @@ public struct EscrowInvocationGuard: Sendable {
             try requireRecipient(call.args[2], equals: recipient)
             try GuardChecks.requireAmountArgument(call.args[3], equals: amount)
             try requireFundingTransfer(entry.rootInvocation.subInvocations, from: from, amount: amount)
-        case .claim(let account, let claimID):
-            try requireSettlement(call, name: Self.claimFunction, account: account, claimID: claimID, entry: entry)
+        case .accept(let account, let claimID):
+            try requireSettlement(call, name: Self.acceptFunction, account: account, claimID: claimID, entry: entry)
         case .decline(let account, let claimID):
             try requireSettlement(call, name: Self.declineFunction, account: account, claimID: claimID, entry: entry)
         }

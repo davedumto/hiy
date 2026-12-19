@@ -3,7 +3,7 @@ import HiyCore
 import HiyStellar
 import Observation
 
-/// One payment from "who" to "done": the state behind the amount, reason, review and result screens.
+/// One hiy from "who" to "done": the state behind the amount, reason, review and result screens.
 /// It owns no network code; `SendService` does the sending, and the flow only decides what the screens show.
 @MainActor @Observable
 public final class SendFlow {
@@ -28,9 +28,9 @@ public final class SendFlow {
     public private(set) var step: Step = .amount
     public var entry = AmountEntry()
     public var reason = ""
-    /// Stable for the life of the flow: it names the payment's card in the thread. The idempotency key may change on a retry; this never does.
-    public let paymentID = UUID().uuidString
-    /// The escrow claim this payment becomes, when it goes through the escrow. Chosen once, so a retry cannot lock the money twice.
+    /// Stable for the life of the flow: it names the hiy's card in the thread. The idempotency key may change on a retry; this never does.
+    public let hiyID = UUID().uuidString
+    /// The escrow claim this hiy becomes, when it goes through the escrow. Chosen once, so a retry cannot lock the money twice.
     public let claimID = ClaimID.random()
     public private(set) var idempotencyKey = RelayClient.newIdempotencyKey()
     /// What the wallet holds, when known. `nil` (unknown, offline) never blocks a send: the network decides.
@@ -38,13 +38,13 @@ public final class SendFlow {
 
     private let from: StellarAddress
     private let service: any SendService
-    /// Called when the payment's state changes, so the thread's card follows it.
-    private let onProgress: @MainActor (PaymentCard.Status) -> Void
+    /// Called when the hiy's state changes, so the thread's card follows it.
+    private let onProgress: @MainActor (HiyCard.Status) -> Void
     private var task: Task<Void, Never>?
 
     public init(
         recipient: Person, from: StellarAddress, service: any SendService, knownBalance: USDCAmount?,
-        onProgress: @escaping @MainActor (PaymentCard.Status) -> Void = { _ in }
+        onProgress: @escaping @MainActor (HiyCard.Status) -> Void = { _ in }
     ) {
         self.recipient = recipient
         self.from = from
@@ -57,7 +57,7 @@ public final class SendFlow {
 
     // MARK: Validation
 
-    /// The first thing wrong with the payment as typed, or nil when it can be reviewed.
+    /// The first thing wrong with the hiy as typed, or nil when it can be reviewed.
     public var problemBeforeReview: Problem? {
         guard let amount = entry.amount else { return .noAmount }
         if recipient.route == nil { return .noAddress }
@@ -90,29 +90,29 @@ public final class SendFlow {
 
     // MARK: Sending
 
-    /// The card the thread shows for this payment.
-    public func card(status: PaymentCard.Status) -> PaymentCard? {
+    /// The card the thread shows for this hiy.
+    public func card(status: HiyCard.Status) -> HiyCard? {
         guard let amount = entry.amount else { return nil }
         let escrow = recipient.route?.usesEscrow ?? false
-        return PaymentCard(
+        return HiyCard(
             id: cardID, direction: .sent, counterpart: recipient.name, amount: amount, reason: trimmedReason,
             status: status, isSample: false, claimID: escrow ? claimID : nil)
     }
 
-    /// The thread's id for this payment. For an escrow payment it is the claim's, so the card the relay reports later is this same card.
-    public var cardID: String { (recipient.route?.usesEscrow ?? false) ? PaymentCard.id(for: claimID) : "send-\(paymentID)" }
+    /// The thread's id for this hiy. For an escrow hiy it is the claim's, so the card the relay reports later is this same card.
+    public var cardID: String { (recipient.route?.usesEscrow ?? false) ? HiyCard.id(for: claimID) : "send-\(hiyID)" }
 
-    /// Sends the reviewed payment. Does nothing unless the flow is on review (or a failed attempt being retried).
+    /// Sends the reviewed hiy. Does nothing unless the flow is on review (or a failed attempt being retried).
     public func confirm() {
         guard step == .review || isFailed, task == nil, problemBeforeReview == nil, let amount = entry.amount, let route = recipient.route else { return }
-        let payment = OutgoingPayment(from: from, route: route, amount: amount, reason: trimmedReason, claimID: claimID)
+        let hiy = OutgoingHiy(from: from, route: route, amount: amount, reason: trimmedReason, claimID: claimID)
         step = .sending
         onProgress(.sending)
         let key = idempotencyKey
         task = Task { [service] in
             let outcome: Result<SendReceipt, SendFailure>
             do throws(SendFailure) {
-                outcome = .success(try await service.send(payment, idempotencyKey: key))
+                outcome = .success(try await service.send(hiy, idempotencyKey: key))
             } catch {
                 outcome = .failure(error)
             }
@@ -123,7 +123,7 @@ public final class SendFlow {
         }
     }
 
-    /// Sending the same payment again. A closed transfer gets a new key; every other failure keeps the key.
+    /// Sending the same hiy again. A closed transfer gets a new key; every other failure keeps the key.
     public func retry() {
         guard case .failed(let failure) = step else { return }
         if failure.needsNewIdempotencyKey { idempotencyKey = RelayClient.newIdempotencyKey() }
@@ -133,7 +133,7 @@ public final class SendFlow {
 
     private var isFailed: Bool { if case .failed = step { return true } else { return false } }
 
-    private func finish(_ step: Step, card status: PaymentCard.Status) {
+    private func finish(_ step: Step, card status: HiyCard.Status) {
         self.step = step
         task = nil
         onProgress(status)

@@ -192,7 +192,7 @@ struct ConversationRow: View {
             switch item {
             case .text(_, _, let text): return text
             case .voice(_, _, let seconds): return Copy.text("home.list.preview.voice", ["duration": String(format: "0:%02d", seconds)])
-            case .payment(let card): return "\(card.reason) · \(card.amount.dollarsDisplay)"
+            case .hiy(let card): return "\(card.reason) · \(card.amount.dollarsDisplay)"
             case .day: continue
             }
         }

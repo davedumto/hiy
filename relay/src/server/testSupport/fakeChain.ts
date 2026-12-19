@@ -34,6 +34,8 @@ export class FakeChain implements ChainGateway {
   readonly deployed = new Set<string>();
   /** Every call, in order, as "method" or "method:detail". */
   readonly calls: string[] = [];
+  /** The contract each refund was sent to, in order. */
+  readonly refundTargets: string[] = [];
   /** Results to hand out, or errors to throw, set by tests. */
   recordError: ApiError | undefined;
   submitError: ApiError | undefined;
@@ -130,6 +132,7 @@ export class FakeChain implements ChainGateway {
 
   async executeCall(call: CallSpec, onSent?: (txHash: string) => void): Promise<SentTransfer> {
     this.calls.push(`executeCall:${call.fn}`);
+    if (call.fn === "refund") this.refundTargets.push(call.contract);
     await this.wait();
     if (this.executeError) {
       const e = this.executeError;
@@ -185,7 +188,7 @@ export class FakeChain implements ChainGateway {
     if (BigInt(this.chainTime) > validUntil) this.fail("AttestationExpired");
     if (!enforce) return;
     if (!this.attesterPublicKeyHex) throw new Error("FakeChain.attesterPublicKeyHex is not set");
-    const digest = attestationDigest({ op: call.fn as "claim" | "decline", escrow: this.escrow, claimId, recipient, validUntil });
+    const digest = attestationDigest({ op: call.fn as "accept" | "decline", escrow: this.escrow, claimId, recipient, validUntil });
     const key = createPublicKey({ key: Buffer.concat([Buffer.from("302a300506032b6570032100", "hex"), Buffer.from(this.attesterPublicKeyHex, "hex")]), format: "der", type: "spki" });
     if (!verify(null, digest, key, Buffer.from(attestation))) {
       throw new ApiError("simulation_failed", "the escrow rejected the call", { cause: "Error(Crypto, InvalidInput) failed ED25519 verification" });
@@ -208,7 +211,7 @@ export class FakeChain implements ChainGateway {
     }
     const claimId = Buffer.from(scValToNative(call.args[0]!) as Uint8Array).toString("hex");
     const d = this.claims.get(claimId)!;
-    d.state = call.fn === "claim" ? "claimed" : call.fn === "decline" ? "declined" : "refunded";
+    d.state = call.fn === "accept" ? "accepted" : call.fn === "decline" ? "declined" : "refunded";
   }
 
   async getTransaction(txHash: string): Promise<TxOutcome> {

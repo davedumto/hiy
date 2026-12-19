@@ -67,6 +67,9 @@
 | D-057 | B10: Mac copy says Touch ID; the future web app says Face ID or fingerprint | Accepted | none |
 | D-058 | The glossary rename: drop to claim, app-level transfer to hiy, Channel to Conversation, Split to Hiyve; escrow redeployed; relay schema v4 | Accepted | D-039, D-040, D-041, D-049, D-050 |
 | D-059 | One celebration for a sent hiy: a short wave and a soft chime, both optional by system settings | Accepted | D-055 |
+| D-060 | The escrow verb `claim` became `accept`; every claim row stores its escrow contract ID; relay schema v5; escrow redeployed (third) | Accepted | D-058 |
+| D-061 | The app says hiy, not payment: `Payment*` types renamed; the glossary lint flags "payment" outside the chain layer; "Conversation" is a code-only term | Accepted | D-049, D-050 |
+| D-062 | A hiy card leads with the amount; the Mac account name only pre-fills the name screen, which is always shown | Accepted | D-045 |
 
 ---
 
@@ -525,3 +528,22 @@
 - **Not built.** The honeycomb waits for the hiyve screens, which do not exist yet.
 - **Where.** `Logic/SuccessFeedback.swift` (the rules, the chime), `Views/SuccessWave.swift` (the rings, the test hook `hiyChime`), `SentScreen` in `Views/SendViews.swift`.
 
+## D-060: The escrow verb is `accept`; claim rows remember their contract
+
+- **Date:** 2026-12-19
+- **Decision:** CTO (brief W2). The contract function `claim` is `accept`; `ClaimState::Claimed` is `Accepted`; the event `claim_claimed` is `claim_accepted`; the relay route `/v1/claims/claim` is `/v1/claims/accept`; the prepared kind `claim-claim` is `claim-accept`. The attestation domain separator (`hiy-escrow-v1`) and op bytes (0x01 accept, 0x02 decline) did not change, so the relay attester key is reused.
+- **Contract IDs.** Third escrow (current): `CDVGB3Y6SWG4YYTL33L3BJ5EGDNG7SOG37WWXEZFG4AREWODXNDCYLJH`, wasm `9fe2686488d0ea23bd12913512ddc7454ee2641279bd6b95d795133e6b4242fa` (backup in `contracts/deployments/wasm/`). Retired: first `CB3ZG6XBUGLED4CFVEQAHE7I4CT7CNSI2VKZRADMBJXQHSKIEUQTULFO` (two open phone claims of 50 and 20 test USDC when retired), second `CABFWHCIIV63PQEMV6VZECYITIPNIEGC4LD4DZ4AE2L4PA7NNKW44L5D`.
+- **Relay schema v4 to v5.** `claims.escrow_id` (NOT NULL) is added and backfilled with the first escrow's ID for rows that existed; state `claimed` becomes `accepted`; kinds are renamed. A claim on a retired contract is refunded by its stored contract ID by the refund job and is never reconciled against the new contract. Tested: a v4 file migrates with every row kept, and a refund goes to the stored contract.
+- **Kept.** `decline` and the known-recipient path stay in the contract even though the app no longer uses them for Hiy users (W1, Part A). Removing them would need another redeploy; they are listed as a QUESTION.
+
+## D-061: The app says hiy, not payment
+
+- **Date:** 2026-12-19
+- **Decision:** CTO (brief W3). `PaymentCard`, `OutgoingPayment`, `PaymentsRepository`, `RelayPaymentsRepository`, `PaymentNotes` and the rest became `HiyCard`, `OutgoingHiy`, `HiysRepository`, `RelayHiysRepository`, `HiyNotes` and so on, with files renamed. "payment" is now a retired word for the glossary lint everywhere except the chain layer (HiyStellar, contracts, relay chain code, scripts, docs). The notes file on disk is `hiy-notes.json` (it was `payment-notes.json`; testnet notes written before this are not carried over).
+- **Kept.** The design canvas names one radius token `paymentCard`; the bundled `colors.json` must stay byte-equal to it, so `Theme.Radius.hiyCard` reads that token and its line is marked `legacy-names:line`.
+- **Conversation** is a code-only term (see GLOSSARY): a list row is a face or a hiyve.
+
+## D-062: Amount first on a hiy card; the Mac name is a suggestion
+
+- **Date:** 2026-12-19
+- **Decision:** CTO (briefs W4, W5). A hiy card shows the amount as its largest line, the sentence "You hiy'd {name}" or "{name} hiy'd you" under it, then the note. A hiy held for someone not on Hiy reads "{amount} is waiting for {name}" until they accept. The Mac account's name now only pre-fills the name screen, which is always shown and can be edited or skipped; nothing is saved unseen. This replaces the auto-submit of D-045.

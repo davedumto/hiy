@@ -3,11 +3,11 @@ import Foundation
 import HiyCore
 
 /// The local sample data for everything that has no backend yet (D-034): conversations, threads, voice notes, pins,
-/// hiyves and bills, and the wallet history before the first real payment. It is shown with a visible
+/// hiyves and bills, and the wallet history before the first real hiy. It is shown with a visible
 /// "Sample data" label, and nothing in it is read from or written to the network.
 ///
 /// The one exception is each person's address: a real, valid testnet contract address derived from the
-/// person's id. Nobody holds a key for it. A payment to it is a real testnet transfer that cannot be recovered.
+/// person's id. Nobody holds a key for it. A hiy to it is a real testnet transfer that cannot be recovered.
 public enum SampleData {
     public static let label = Copy.text("common.sample.label")
     public static let notice = Copy.text("common.sample.note")
@@ -18,7 +18,7 @@ public enum SampleData {
         try! StellarAddress(kind: .contract, payload: Data(SHA256.hash(data: Data("hiy-sample-person:\(id)".utf8))))
     }
 
-    /// Tobi and Ama stand for people who are not on Hiy yet: a payment to them is locked in the escrow for 24 hours and
+    /// Tobi and Ama stand for people who are not on Hiy yet: a hiy to them is locked in the escrow for 24 hours and
     /// refunded if nobody claims it (D-040), so sending to a sample person never loses money. The phone numbers are
     /// invented. Rin keeps an address nobody holds a key for and is paid with a plain transfer.
     public static let tobi = Person(id: "tobi", name: "Tobi", tintKey: "Tobi", address: address(for: "tobi"), phone: "+2348012340001")
@@ -40,7 +40,7 @@ public enum SampleData {
 
     public static let conversations = [me, flat4B, sundayLunch, tobiConversation, amaConversation]
 
-    /// Conversations a person can start for a payment, besides the hiyves.
+    /// Conversations a person can start for a hiy, besides the hiyves.
     public static func conversation(for person: Person) -> Conversation? { conversations.first { $0.person == person } }
 
     /// How many conversations the user hosts, out of how many the plan allows (menu "1 of 3", sidebar "Hosting 1 of 3").
@@ -52,9 +52,9 @@ public enum SampleData {
         try! USDCAmount(parsing: text)
     }
 
-    /// The Me conversation with an incoming payment waiting (frame E1).
-    public static func incomingCard() -> PaymentCard {
-        PaymentCard(
+    /// The Me conversation with an incoming hiy waiting (frame E1).
+    public static func incomingCard() -> HiyCard {
+        HiyCard(
             id: "sample-incoming-tobi", direction: .received, counterpart: "Tobi", amount: amount("12"),
             reason: "Taxi from the airport", status: .incoming, isSample: true)
     }
@@ -62,7 +62,7 @@ public enum SampleData {
     public static func initialThreads() -> [String: [ThreadItem]] {
         [
             "me": [
-                .payment(incomingCard()),
+                .hiy(incomingCard()),
                 .day(id: "me-d1", label: "Today 9:14"),
                 .text(id: "me-t1", fromThem: false, text: "Rent is due on the 1st"),
             ],

@@ -11,7 +11,7 @@ private struct NullBalance: BalanceReading {
 }
 
 private struct NullSend: SendService {
-    func send(_ payment: OutgoingPayment, idempotencyKey: String) async throws(SendFailure) -> SendReceipt {
+    func send(_ hiy: OutgoingHiy, idempotencyKey: String) async throws(SendFailure) -> SendReceipt {
         throw SendFailure(reason: .other, message: "no")
     }
 }

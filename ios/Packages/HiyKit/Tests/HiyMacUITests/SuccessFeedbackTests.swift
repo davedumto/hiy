@@ -7,7 +7,7 @@ import XCTest
 @testable import HiyMacUI
 
 private struct OKSend: SendService {
-    func send(_ payment: OutgoingPayment, idempotencyKey: String) async throws(SendFailure) -> SendReceipt {
+    func send(_ hiy: OutgoingHiy, idempotencyKey: String) async throws(SendFailure) -> SendReceipt {
         SendReceipt(txHash: String(repeating: "a", count: 64), confirmed: true)
     }
 }

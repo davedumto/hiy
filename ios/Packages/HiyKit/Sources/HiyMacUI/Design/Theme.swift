@@ -81,7 +81,7 @@ public enum Theme {
         public static let popover = Theme.resolve { try Theme.tokens.radius("popover") }
         public static let macWindow = Theme.resolve { try Theme.tokens.radius("macWindow") }
         public static let bubble = Theme.resolve { try Theme.tokens.radius("bubble") }
-        public static let paymentCard = Theme.resolve { try Theme.tokens.radius("paymentCard") }
+        public static let hiyCard = Theme.resolve { try Theme.tokens.radius("paymentCard") } // legacy-names:line the design canvas names this token paymentCard
         public static let groupedList = Theme.resolve { try Theme.tokens.radius("groupedList") }
         public static let field = Theme.resolve { try Theme.tokens.radius("field") }
         public static let button = Theme.resolve { try Theme.tokens.radius("button") }
@@ -93,6 +93,8 @@ public enum Theme {
 
     public enum Size {
         public static let amountLarge = Theme.resolve { try Theme.tokens.size("amountLarge") }
+        /// A hiy card's amount: the largest thing on the card, a step under the amount screen (W4).
+        public static let amountCard = Theme.resolve { try Theme.tokens.size("amountLarge") * 0.8 }
         public static let onboardingHeadline = Theme.resolve { try Theme.tokens.size("onboardingHeadline") }
         public static let screenTitle = Theme.resolve { try Theme.tokens.size("screenTitle") }
         public static let sidebarTitleMac = Theme.resolve { try Theme.tokens.size("sidebarTitleMac") }
@@ -131,9 +133,9 @@ public enum Theme {
              Text.timeLabel, Text.disabled, Action.primaryButtonBackground, Action.primaryButtonText,
              Action.secondaryButtonBackground, Action.error, Action.destructiveText]
         _ = Surface.menuBarPopover
-        _ = [Radius.popover, Radius.macWindow, Radius.bubble, Radius.paymentCard, Radius.groupedList, Radius.field, Radius.button,
+        _ = [Radius.popover, Radius.macWindow, Radius.bubble, Radius.hiyCard, Radius.groupedList, Radius.field, Radius.button,
              Radius.composer, Radius.pill]
-        _ = [Size.amountLarge, Size.onboardingHeadline, Size.screenTitle, Size.sidebarTitleMac, Size.body, Size.small, Size.label]
+        _ = [Size.amountLarge, Size.amountCard, Size.onboardingHeadline, Size.screenTitle, Size.sidebarTitleMac, Size.body, Size.small, Size.label]
         _ = [Weight.headline, Weight.button, Weight.wordmark]
         _ = minimumTapTarget
     }

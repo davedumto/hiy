@@ -21,12 +21,12 @@ export const callOp = (call: CallSpec, auth?: xdr.SorobanAuthorizationEntry[]): 
   callOperation(call.contract, call.fn, call.args, auth);
 
 export const CREATE_CLAIM = "create_claim";
-export const CLAIM = "claim";
+export const ACCEPT = "accept";
 export const DECLINE = "decline";
 export const REFUND = "refund";
 export const GET_CLAIM = "get_claim";
 /** Functions of the escrow the relay will ever invoke (policy). */
-export const ESCROW_FUNCTIONS: readonly string[] = [CREATE_CLAIM, CLAIM, DECLINE, REFUND, GET_CLAIM];
+export const ESCROW_FUNCTIONS: readonly string[] = [CREATE_CLAIM, ACCEPT, DECLINE, REFUND, GET_CLAIM];
 
 /** Error numbers of `contracts/escrow` (its README). */
 export const ESCROW_ERROR = {
@@ -47,8 +47,8 @@ export const ATTESTATION_BYTES = 64;
 /** An attestation is good for 10 minutes, and never past the claim's own expiry. */
 export const ATTESTATION_VALIDITY_SECONDS = 600;
 
-export type AttestOp = "claim" | "decline";
-const OP_BYTE: Record<AttestOp, number> = { claim: 0x01, decline: 0x02 };
+export type AttestOp = "accept" | "decline";
+const OP_BYTE: Record<AttestOp, number> = { accept: 0x01, decline: 0x02 };
 const DOMAIN = Buffer.from("hiy-escrow-v1", "ascii");
 
 const bytesScVal = (hex: string, length: number): xdr.ScVal => {
@@ -90,7 +90,7 @@ export interface SettleClaimParams {
   validUntil: number | bigint;
 }
 
-const settleCall = (fn: typeof CLAIM | typeof DECLINE, p: SettleClaimParams): CallSpec => ({
+const settleCall = (fn: typeof ACCEPT | typeof DECLINE, p: SettleClaimParams): CallSpec => ({
   contract: p.escrow,
   fn,
   args: [claimIdScVal(p.claimId), Address.fromString(p.recipient).toScVal(), optionalAttestationScVal(p.attestation), u64ScVal(p.validUntil)],
@@ -98,9 +98,9 @@ const settleCall = (fn: typeof CLAIM | typeof DECLINE, p: SettleClaimParams): Ca
   argNames: ["claimId", "recipient", "attestation", "validUntil"],
 });
 
-export const claimCall = (p: SettleClaimParams): CallSpec => settleCall(CLAIM, p);
+export const acceptCall = (p: SettleClaimParams): CallSpec => settleCall(ACCEPT, p);
 export const declineCall = (p: SettleClaimParams): CallSpec => settleCall(DECLINE, p);
-export const settleCallFor = (op: AttestOp, p: SettleClaimParams): CallSpec => (op === "claim" ? claimCall(p) : declineCall(p));
+export const settleCallFor = (op: AttestOp, p: SettleClaimParams): CallSpec => (op === "accept" ? acceptCall(p) : declineCall(p));
 
 export const refundCall = (escrow: string, claimId: string): CallSpec => ({ contract: escrow, fn: REFUND, args: [claimIdScVal(claimId)] });
 export const getClaimCall = (escrow: string, claimId: string): CallSpec => ({ contract: escrow, fn: GET_CLAIM, args: [claimIdScVal(claimId)] });

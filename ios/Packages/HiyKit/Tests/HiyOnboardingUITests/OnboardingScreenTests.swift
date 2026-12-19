@@ -20,7 +20,7 @@ final class OnboardingScreenTests: XCTestCase {
         // {biometric} is the platform's own: Face ID on the iPhone, Touch ID on the Mac these tests run on (D-057).
         XCTAssertEqual(s.title, "No sign-up. Just your \(Copy.biometric).")
         XCTAssertEqual(s.message, "Your Hiy is ready in one touch. No passwords, no seed phrase.")
-        XCTAssertEqual(s.buttons, [.init("Get my Hiy", .createWallet)])
+        XCTAssertEqual(s.buttons, [.init("Get Hiy", .createWallet)])
         XCTAssertNil(s.banner)
     }
 

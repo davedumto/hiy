@@ -28,12 +28,12 @@ struct EscrowCaller: Sendable {
     }
 }
 
-/// The payments of this wallet, read from the relay (which follows the contract) and settled with the wallet's passkey
+/// The hiys of this wallet, read from the relay (which follows the contract) and settled with the wallet's passkey
 /// through the relayer (D-038).
-public struct RelayPaymentsRepository: PaymentsRepository {
+public struct RelayHiysRepository: HiysRepository {
     private let relay: RelayClient
     private let relayer: any RelayerClient
-    /// Built when a payment is accepted or declined, because that needs the passkey. Listing never does.
+    /// Built when a hiy is accepted or declined, because that needs the passkey. Listing never does.
     private let makeSigner: @Sendable () async throws -> AuthEntrySigner
     /// A wallet that has only ever received money may not be on chain yet, and the relay settles only for deployed accounts.
     /// With this set, accepting or declining deploys the account first (idempotent on the relay).
@@ -53,8 +53,8 @@ public struct RelayPaymentsRepository: PaymentsRepository {
         self.pollDelay = pollDelay
     }
 
-    public func payments(for account: StellarAddress) async throws -> [Payment] {
-        try await relay.listClaims(account: account).compactMap { Payment($0, as: account) }
+    public func hiys(for account: StellarAddress) async throws -> [Hiy] {
+        try await relay.listClaims(account: account).compactMap { Hiy($0, as: account) }
     }
 
     public func settle(_ op: SettleOp, claimID: ClaimID, as account: StellarAddress) async throws(SendFailure) {
@@ -63,11 +63,11 @@ public struct RelayPaymentsRepository: PaymentsRepository {
                 _ = try await relay.deployAccount(
                     credentialID: identity.credentialID, publicKey65: identity.publicKey65, idempotencyKey: "deploy-\(identity.credentialID.hexString)")
             }
-            let intent: EscrowIntent = op == .accept ? .claim(account: account, claimID: claimID) : .decline(account: account, claimID: claimID)
+            let intent: EscrowIntent = op == .accept ? .accept(account: account, claimID: claimID) : .decline(account: account, claimID: claimID)
             let caller = EscrowCaller(relay: relay, relayer: relayer, signer: try await makeSigner(), pollAttempts: pollAttempts, pollDelay: pollDelay)
             // The same key for the same claim and op: a retry after an unknown outcome cannot settle twice. A prepared call the
             // relay closed (three rejected submits, D-028) cannot be reused, so only that case moves on to a new key.
-            let base = "settle-\(op == .accept ? "claim" : "decline")-\(claimID.hex)"
+            let base = "settle-\(op == .accept ? "accept" : "decline")-\(claimID.hex)"
             for attempt in 1...3 {
                 do {
                     _ = try await caller.run(intent, idempotencyKey: attempt == 1 ? base : "\(base)-\(attempt)")
@@ -89,7 +89,7 @@ public struct RelayPaymentsRepository: PaymentsRepository {
 
     public func settleWithPhone(_ op: SettleOp, claimID: ClaimID, phone: String, code: String, as account: StellarAddress) async throws(SendFailure) {
         do {
-            let attestation = try await relay.phoneVerify(claimID: claimID, phone: phone, code: code, recipient: account, op: op == .accept ? .claim : .decline)
+            let attestation = try await relay.phoneVerify(claimID: claimID, phone: phone, code: code, recipient: account, op: op == .accept ? .accept : .decline)
             let submitted = try await relayer.submitAttested(
                 claimID: claimID, recipient: account, attestation: attestation, idempotencyKey: "attested-\(attestation.op.rawValue)-\(claimID.hex)")
             if submitted.status == .failed || submitted.status == .rejected {

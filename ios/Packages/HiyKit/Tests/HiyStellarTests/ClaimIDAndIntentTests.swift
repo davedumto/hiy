@@ -91,14 +91,14 @@ final class EscrowIntentTests: XCTestCase {
         try EscrowIntent.create(from: sender, claimID: claim, recipient: nil, amount: amount).validate()
         try EscrowIntent.create(from: sender, claimID: claim, recipient: recipient, amount: amount).validate()
         try EscrowIntent.create(from: sender, claimID: claim, recipient: account, amount: amount).validate()
-        try EscrowIntent.claim(account: recipient, claimID: claim).validate()
+        try EscrowIntent.accept(account: recipient, claimID: claim).validate()
         try EscrowIntent.decline(account: recipient, claimID: claim).validate()
     }
 
     func testTheSignerMustBeAContract() {
         for intent in [
             EscrowIntent.create(from: account, claimID: claim, recipient: nil, amount: amount),
-            .claim(account: account, claimID: claim), .decline(account: account, claimID: claim),
+            .accept(account: account, claimID: claim), .decline(account: account, claimID: claim),
         ] {
             XCTAssertThrowsError(try intent.validate()) { XCTAssertEqual($0 as? EscrowIntentError, .accountNotContract) }
         }
@@ -118,19 +118,19 @@ final class EscrowIntentTests: XCTestCase {
 
     func testAccessors() {
         XCTAssertEqual(EscrowIntent.create(from: sender, claimID: claim, recipient: recipient, amount: amount).account, sender)
-        XCTAssertEqual(EscrowIntent.claim(account: recipient, claimID: claim).account, recipient)
+        XCTAssertEqual(EscrowIntent.accept(account: recipient, claimID: claim).account, recipient)
         XCTAssertEqual(EscrowIntent.decline(account: recipient, claimID: claim).account, recipient)
         for intent in [
             EscrowIntent.create(from: sender, claimID: claim, recipient: nil, amount: amount),
-            .claim(account: recipient, claimID: claim), .decline(account: recipient, claimID: claim),
+            .accept(account: recipient, claimID: claim), .decline(account: recipient, claimID: claim),
         ] {
             XCTAssertEqual(intent.claimID, claim)
         }
     }
 
     func testEquality() {
-        XCTAssertEqual(EscrowIntent.claim(account: recipient, claimID: claim), .claim(account: recipient, claimID: claim))
-        XCTAssertNotEqual(EscrowIntent.claim(account: recipient, claimID: claim), .decline(account: recipient, claimID: claim))
+        XCTAssertEqual(EscrowIntent.accept(account: recipient, claimID: claim), .accept(account: recipient, claimID: claim))
+        XCTAssertNotEqual(EscrowIntent.accept(account: recipient, claimID: claim), .decline(account: recipient, claimID: claim))
         XCTAssertNotEqual(
             EscrowIntent.create(from: sender, claimID: claim, recipient: nil, amount: amount),
             .create(from: sender, claimID: claim, recipient: recipient, amount: amount))

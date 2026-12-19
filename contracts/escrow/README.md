@@ -10,7 +10,7 @@ every escrow and refund rule itself; the app and the relayer are not trusted for
 | `__constructor(usdc: Address, attester: BytesN<32>)` | none | `usdc` = USDC Stellar Asset Contract, `attester` = ed25519 public key. Immutable: no admin, no upgrade, no rotation. Rotate = redeploy (testnet). |
 | `create_claim(sender, claim_id: BytesN<32>, recipient: Option<Address>, amount: i128) -> u64` | `sender` (and the USDC `transfer` sub-invocation) | Locks `amount`, returns `expires_at = ledger timestamp + 86400`. |
 | `claim(claim_id, recipient: Address, attestation: Option<BytesN<64>>, valid_until: u64)` | `recipient` if the claim has a known recipient; none if attestation-gated | Only while `timestamp < expires_at`. Pays `recipient`. |
-| `decline(claim_id, recipient, attestation, valid_until)` | same as `claim` | Same checks, pays the sender back immediately. |
+| `decline(claim_id, recipient, attestation, valid_until)` | same as `accept` | Same checks, pays the sender back immediately. |
 | `refund(claim_id)` | none (permissionless) | Only when `timestamp >= expires_at` and still Open. Pays the stored sender. |
 | `get_claim(claim_id) -> Claim`, `attester() -> BytesN<32>`, `usdc() -> Address` | none | Read-only. |
 
@@ -21,12 +21,12 @@ Errors: 1 InvalidAmount, 2 ClaimExists, 3 NoSuchClaim, 4 NotOpen, 5 Expired,
 6 NotExpired, 7 WrongRecipient, 8 AttestationRequired, 9 AttestationExpired,
 10 InvalidAddress.
 
-Events: `claim_created`, `claim_claimed`, `claim_declined`, `claim_refunded` (first topic
+Events: `claim_created`, `claim_accepted`, `claim_declined`, `claim_refunded` (first topic
 is the name, second the `claim_id`).
 
 ## Attestation message (the TypeScript relay must reproduce this exactly)
 
-For a claim with `recipient = None`, `claim` / `decline` need an ed25519 signature
+For a claim with `recipient = None`, `accept` / `decline` need an ed25519 signature
 over a 32-byte digest:
 
 ```

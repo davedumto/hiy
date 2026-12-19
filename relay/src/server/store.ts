@@ -46,7 +46,7 @@ export interface HiyRecord {
   failure: StoredFailure | null;
   /** Rejected submissions so far (D-028). The transfer becomes `rejected` at `MAX_STRIKES`. */
   strikes: number;
-  /** What this prepared call is: "hiy" (a plain hiy), or a claim call: "claim-create", "claim-claim", "claim-decline". Defaults to "hiy". */
+  /** What this prepared call is: "hiy" (a plain hiy), or a claim call: "claim-create", "claim-accept", "claim-decline". Defaults to "hiy". */
   kind?: string;
   /** JSON of the parameters of a claim call (the transfer's are in `from`, `to` and `amount`). */
   params?: string | null;
@@ -54,7 +54,7 @@ export interface HiyRecord {
   updatedAt: number;
 }
 
-export type ClaimState = "open" | "claimed" | "declined" | "refunded";
+export type ClaimState = "open" | "accepted" | "declined" | "refunded";
 
 /** What the relay keeps about a claim. The escrow contract is the truth for `state`; this follows it. */
 export interface ClaimRecord {
@@ -73,6 +73,8 @@ export interface ClaimRecord {
   settleTxHash: string | null;
   /** Set when a refund was sent, so a second job run does not send another. */
   refundTxHash: string | null;
+  /** The escrow contract this claim was made on. A redeploy leaves older claims on the older contract. */
+  escrowId: string;
 }
 
 export interface PhoneCodeRecord {
@@ -96,7 +98,7 @@ export interface SponsoredRecord {
 /** Rejected submits one prepared transfer survives (D-028). */
 export const MAX_STRIKES = 3;
 
-const SCHEMA_VERSION = 4;
+const SCHEMA_VERSION = 5;
 
 // legacy-names:begin (older relays' databases; these statements keep the retired names on purpose)
 /** The prepared-transfers table. A function of the name so the v1 -> v2 migration can build the new table beside the old one. */
@@ -225,11 +227,49 @@ ALTER TABLE drop_calls RENAME TO claim_calls;
 ALTER TABLE sponsored_txs RENAME COLUMN drop_id TO claim_id;
 UPDATE sponsored_txs SET kind = 'hiy' WHERE kind = 'transfer';
 `;
+
+/**
+ * v4 -> v5 (D-060): the escrow's `claim` is `accept`, so the state `claimed` is `accepted` and the prepared and sponsored
+ * kinds follow; and every claim stores the escrow contract it lives on. SQLite cannot change a CHECK constraint, so the
+ * claims table is rebuilt. Every claim before v5 was made on the first escrow (the redeploy of D-058 was the only one, and
+ * it happened before any claim on it was stored), so those rows get its id.
+ */
+const FIRST_ESCROW_ID = "CB3ZG6XBUGLED4CFVEQAHE7I4CT7CNSI2VKZRADMBJXQHSKIEUQTULFO";
+const MIGRATE_V4_TO_V5 = `
+CREATE TABLE claims_v5 (
+  claim_id        TEXT PRIMARY KEY,
+  sender         TEXT NOT NULL,
+  recipient      TEXT,
+  phone          TEXT,
+  amount         TEXT NOT NULL,
+  reason         TEXT NOT NULL,
+  created_at     INTEGER NOT NULL,
+  expires_at     INTEGER NOT NULL,
+  state          TEXT NOT NULL CHECK (state IN ('open','accepted','declined','refunded')),
+  create_tx_hash TEXT,
+  settle_tx_hash TEXT,
+  refund_tx_hash TEXT,
+  escrow_id      TEXT NOT NULL
+);
+INSERT INTO claims_v5
+SELECT claim_id, sender, recipient, phone, amount, reason, created_at, expires_at,
+  CASE state WHEN 'claimed' THEN 'accepted' ELSE state END, create_tx_hash, settle_tx_hash, refund_tx_hash, '${FIRST_ESCROW_ID}'
+FROM claims;
+DROP TABLE claims;
+ALTER TABLE claims_v5 RENAME TO claims;
+CREATE INDEX claims_sender ON claims (sender);
+CREATE INDEX claims_recipient ON claims (recipient);
+CREATE INDEX claims_open_expiry ON claims (state, expires_at);
+UPDATE prepared_hiys SET kind = 'claim-accept' WHERE kind = 'claim-claim';
+UPDATE prepared_hiys SET params_json = replace(params_json, '"kind":"claim"', '"kind":"accept"') WHERE params_json IS NOT NULL;
+UPDATE sponsored_txs SET kind = 'accept' WHERE kind = 'claim';
+`;
 // legacy-names:end
 
 interface ClaimRow {
   claim_id: string; sender: string; recipient: string | null; phone: string | null; amount: string; reason: string;
   created_at: number; expires_at: number; state: ClaimState; create_tx_hash: string | null; settle_tx_hash: string | null; refund_tx_hash: string | null;
+  escrow_id: string;
 }
 interface PhoneCodeRow { id: number; claim_id: string; code_hash: string; expires_at: number; attempts: number; used: number; created_at: number }
 
@@ -263,6 +303,7 @@ export class Store {
       if (from === 2) this.db.exec(MIGRATE_V2_TO_V3);
       if (from < 3) this.db.exec(LEGACY_V3_TABLES);
       if (from < 4) this.db.exec(MIGRATE_V3_TO_V4);
+      if (from < 5) this.db.exec(MIGRATE_V4_TO_V5);
       this.db.pragma(`user_version = ${SCHEMA_VERSION}`);
     })();
   }
@@ -379,10 +420,10 @@ export class Store {
   insertClaim(d: ClaimRecord): void {
     this.db
       .prepare(
-        `INSERT INTO claims (claim_id, sender, recipient, phone, amount, reason, created_at, expires_at, state, create_tx_hash, settle_tx_hash, refund_tx_hash)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (claim_id) DO NOTHING`,
+        `INSERT INTO claims (claim_id, sender, recipient, phone, amount, reason, created_at, expires_at, state, create_tx_hash, settle_tx_hash, refund_tx_hash, escrow_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (claim_id) DO NOTHING`,
       )
-      .run(d.claimId, d.sender, d.recipient, d.phone, d.amount.toString(), d.reason, d.createdAt, d.expiresAt, d.state, d.createTxHash, d.settleTxHash, d.refundTxHash);
+      .run(d.claimId, d.sender, d.recipient, d.phone, d.amount.toString(), d.reason, d.createdAt, d.expiresAt, d.state, d.createTxHash, d.settleTxHash, d.refundTxHash, d.escrowId);
   }
 
   getClaim(claimId: string): ClaimRecord | undefined {
@@ -425,7 +466,7 @@ export class Store {
     return {
       claimId: r.claim_id, sender: r.sender, recipient: r.recipient, phone: r.phone, amount: BigInt(r.amount), reason: r.reason,
       createdAt: r.created_at, expiresAt: r.expires_at, state: r.state, createTxHash: r.create_tx_hash, settleTxHash: r.settle_tx_hash,
-      refundTxHash: r.refund_tx_hash,
+      refundTxHash: r.refund_tx_hash, escrowId: r.escrow_id,
     };
   }
 

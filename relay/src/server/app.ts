@@ -120,8 +120,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 
   post("/v1/claims/prepare", schemas.claimPrepareRequest, schemas.prepareResponse, (req) => need(claimPrepare, "claims").prepare(req));
   post("/v1/claims/submit", schemas.submitRequest, schemas.submitResponse, (req) => need(claimPrepare, "claims").submit(req));
-  post("/v1/claims/claim", schemas.attestedClaimRequest, schemas.claimCallResponse, (req) => need(claimService, "claims").attested(req));
-  post("/v1/claims/refund", schemas.refundRequest, schemas.claimCallResponse, (req) => need(claimService, "claims").refund(req));
+  post("/v1/claims/accept", schemas.attestedAcceptRequest, schemas.acceptCallResponse, (req) => need(claimService, "claims").attested(req));
+  post("/v1/claims/refund", schemas.refundRequest, schemas.acceptCallResponse, (req) => need(claimService, "claims").refund(req));
   post("/v1/phone/start", schemas.phoneStartRequest, schemas.phoneStartResponse, (req) => need(phone, "phone verification").start(req));
   post("/v1/phone/verify", schemas.phoneVerifyRequest, schemas.phoneVerifyResponse, (req) => need(phone, "phone verification").verify(req));
 

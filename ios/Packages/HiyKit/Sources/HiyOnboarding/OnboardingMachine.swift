@@ -25,7 +25,7 @@ public final class OnboardingMachine {
     private let store: any DescriptorStore
     private let deriver: any AddressDeriver
     private let profile: any ProfileStore
-    private let configuration: OnboardingConfiguration
+    public let configuration: OnboardingConfiguration
     private let sleep: @Sendable (Duration) async throws -> Void
     private let now: @Sendable () -> Date
     private let log: OnboardingLog

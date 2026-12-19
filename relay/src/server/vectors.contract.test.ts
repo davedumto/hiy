@@ -15,10 +15,10 @@ const load = (name: string): { request: unknown; response: unknown } => JSON.par
 
 const cases: Array<[string, ZodType | null, ZodType | null]> = [
   ["prepare-create.json", schemas.claimPrepareRequest, schemas.prepareResponse],
-  ["prepare-claim.json", schemas.claimPrepareRequest, schemas.prepareResponse],
+  ["prepare-accept.json", schemas.claimPrepareRequest, schemas.prepareResponse],
   ["submit.json", schemas.submitRequest, schemas.submitResponse],
-  ["claim-attested.json", schemas.attestedClaimRequest, schemas.claimCallResponse],
-  ["refund.json", schemas.refundRequest, schemas.claimCallResponse],
+  ["accept-attested.json", schemas.attestedAcceptRequest, schemas.acceptCallResponse],
+  ["refund.json", schemas.refundRequest, schemas.acceptCallResponse],
   ["phone-start.json", schemas.phoneStartRequest, schemas.phoneStartResponse],
   ["phone-verify.json", schemas.phoneVerifyRequest, schemas.phoneVerifyResponse],
   ["claims-list.json", null, schemas.claimsResponse],

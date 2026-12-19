@@ -6,14 +6,14 @@
  * only builds, sponsors and records; every check below is a courtesy that gives a clear error before a failing
  * transaction, and the contract repeats it.
  */
-import { createClaimCall, claimCall, declineCall, refundCall, settleCallFor, type CallSpec } from "./escrow.js";
+import { createClaimCall, acceptCall, declineCall, refundCall, settleCallFor, type CallSpec } from "./escrow.js";
 import type { ChainClaim, ChainGateway } from "./chain.js";
 import { ApiError } from "./errors.js";
 import type { KeyedMutex } from "./mutex.js";
 import type { ExpectedInvocation, Policy } from "./policy.js";
 import type { CallStrategy } from "./prepared.js";
 import { requestHash } from "./requestHash.js";
-import type { AttestedClaimRequest, ClaimPrepareRequest, ClaimView, RefundRequest } from "./schemas.js";
+import type { AttestedAcceptRequest, ClaimPrepareRequest, ClaimView, RefundRequest } from "./schemas.js";
 import type { ClaimRecord, Store, HiyRecord } from "./store.js";
 import type { TxOutcome } from "./chain.js";
 
@@ -23,7 +23,7 @@ const CLAIM_LIFETIME_SECONDS = 86_400;
 const RECONCILE_LIMIT = 10;
 const LIST_LIMIT = 100;
 
-export type SponsoredKind = "create" | "claim" | "decline" | "refund" | "hiy" | "deploy";
+export type SponsoredKind = "create" | "accept" | "decline" | "refund" | "hiy" | "deploy";
 
 /** Every transaction the relay pays for is logged here (D-038): to the log, and to the `sponsored_txs` table. No keys, no codes. */
 export class SponsorshipLog {
@@ -42,7 +42,7 @@ export class SponsorshipLog {
 const nowSeconds = (now: () => number): number => Math.floor(now() / 1000);
 
 interface ClaimParams {
-  kind: "create" | "claim" | "decline";
+  kind: "create" | "accept" | "decline";
   claimId: string;
   recipient?: string | null;
   phone?: string | null;
@@ -61,7 +61,7 @@ export interface ClaimStrategyDeps {
 }
 
 export class ClaimStrategy implements CallStrategy<ClaimPrepareRequest> {
-  readonly kinds = ["claim-create", "claim-claim", "claim-decline"] as const;
+  readonly kinds = ["claim-create", "claim-accept", "claim-decline"] as const;
 
   constructor(private readonly d: ClaimStrategyDeps) {}
 
@@ -74,7 +74,7 @@ export class ClaimStrategy implements CallStrategy<ClaimPrepareRequest> {
   async precheck(req: ClaimPrepareRequest): Promise<void> {
     if (req.kind === "create") {
       if (req.phone !== undefined && !this.d.canAttest) {
-        throw new ApiError("unavailable", "phone payments are off: this relay has no attester key, so nobody could claim the claim");
+        throw new ApiError("unavailable", "hiys to phone numbers are off: this relay has no attester key, so nobody could accept the claim");
       }
       if (this.d.store.getClaim(req.claimId)) throw new ApiError("conflict", "a claim with this claimId already exists");
       return;
@@ -127,7 +127,7 @@ export class ClaimStrategy implements CallStrategy<ClaimPrepareRequest> {
     this.d.sponsor.record(params.kind, t.from, params.claimId, txHash);
     if (outcome !== "success") return;
     if (params.kind === "create") return this.recordCreated(t, params, txHash);
-    this.d.store.settleClaim(params.claimId, params.kind === "claim" ? "claimed" : "declined", txHash);
+    this.d.store.settleClaim(params.claimId, params.kind === "accept" ? "accepted" : "declined", txHash);
   }
 
   private async recordCreated(t: HiyRecord, p: ClaimParams, txHash: string): Promise<void> {
@@ -141,7 +141,7 @@ export class ClaimStrategy implements CallStrategy<ClaimPrepareRequest> {
     this.d.store.insertClaim({
       claimId: p.claimId, sender: t.from, recipient: p.recipient ?? null, phone: p.phone ?? null, amount: t.amount, reason: p.reason ?? "",
       createdAt: created, expiresAt: chainClaim?.expiresAt ?? created + CLAIM_LIFETIME_SECONDS, state: chainClaim?.state ?? "open",
-      createTxHash: txHash, settleTxHash: null, refundTxHash: null,
+      createTxHash: txHash, settleTxHash: null, refundTxHash: null, escrowId: this.d.escrow,
     });
   }
 
@@ -150,8 +150,8 @@ export class ClaimStrategy implements CallStrategy<ClaimPrepareRequest> {
     switch (req.kind) {
       case "create":
         return createClaimCall({ escrow, sender: req.account, claimId: req.claimId, recipient: req.recipient ?? null, amount: BigInt(req.amount) });
-      case "claim":
-        return claimCall({ escrow, claimId: req.claimId, recipient: req.account, attestation: null, validUntil: 0 });
+      case "accept":
+        return acceptCall({ escrow, claimId: req.claimId, recipient: req.account, attestation: null, validUntil: 0 });
       case "decline":
         return declineCall({ escrow, claimId: req.claimId, recipient: req.account, attestation: null, validUntil: 0 });
     }
@@ -201,6 +201,8 @@ export class ClaimService {
   private async reconcile(open: ClaimRecord[]): Promise<void> {
     for (const claim of open) {
       try {
+        // A claim on a retired escrow can only be refunded; the new contract knows nothing about it.
+        if (claim.escrowId !== this.d.escrow) continue;
         const onChain = await this.d.chain.readClaim(this.d.escrow, claim.claimId);
         if (onChain && onChain.state !== "open") this.d.store.settleClaim(claim.claimId, onChain.state, null);
       } catch {
@@ -212,7 +214,7 @@ export class ClaimService {
   // attested claim / decline ---------------------------------------------------------------------------
 
   /** Submits a claim or decline whose recipient is not known to the contract: it carries the phone attestation. */
-  attested(req: AttestedClaimRequest): Promise<{ txHash: string; status: "success" | "pending" }> {
+  attested(req: AttestedAcceptRequest): Promise<{ txHash: string; status: "success" | "pending" }> {
     this.d.limitAccount(req.recipient);
     const hash = requestHash([req.claimId, req.recipient, req.op, req.attestation, String(req.validUntil)]);
     return this.d.mutex.run(`claim:${req.claimId}`, async () => {
@@ -229,7 +231,7 @@ export class ClaimService {
       const sent = await this.d.chain.executeCall(call, (txHash) => this.d.store.putClaimCall(req.idempotencyKey, hash, txHash, "pending", this.d.now()));
       this.d.sponsor.record(req.op, req.recipient, req.claimId, sent.txHash);
       return this.finish(req.idempotencyKey, hash, sent.txHash, sent.outcome, () => {
-        this.d.store.settleClaim(req.claimId, req.op === "claim" ? "claimed" : "declined", sent.txHash);
+        this.d.store.settleClaim(req.claimId, req.op === "accept" ? "accepted" : "declined", sent.txHash);
       });
     });
   }
@@ -269,7 +271,10 @@ export class ClaimService {
   }
 
   private async refundLocked(claimId: string): Promise<RefundOutcome> {
-    const claim = await this.d.chain.readClaim(this.d.escrow, claimId);
+    const stored = this.d.store.getClaim(claimId);
+    // The escrow this claim lives on is stored with it. A retired escrow has other function names, so it is not read, only refunded.
+    const escrow = stored?.escrowId ?? this.d.escrow;
+    const claim = escrow === this.d.escrow ? await this.d.chain.readClaim(this.d.escrow, claimId) : stored && { state: stored.state, expiresAt: stored.expiresAt };
     if (!claim) return { result: "unknown_claim" };
     if (claim.state !== "open") {
       this.d.store.settleClaim(claimId, claim.state, null);
@@ -290,7 +295,7 @@ export class ClaimService {
       // It failed on chain: fall through and send again.
     }
 
-    const sent = await this.d.chain.executeCall(refundCall(this.d.escrow, claimId), (txHash) => this.d.store.markRefundSent(claimId, txHash));
+    const sent = await this.d.chain.executeCall(refundCall(escrow, claimId), (txHash) => this.d.store.markRefundSent(claimId, txHash));
     this.d.sponsor.record("refund", null, claimId, sent.txHash);
     if (sent.outcome.status === "pending") return { result: "pending", txHash: sent.txHash };
     if (sent.outcome.status === "failed") throw new ApiError("transaction_failed", "the refund failed on chain", { cause: sent.outcome.cause });

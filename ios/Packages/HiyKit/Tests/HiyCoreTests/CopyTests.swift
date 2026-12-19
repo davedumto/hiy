@@ -15,7 +15,7 @@ final class CopyTests: XCTestCase {
 
     func testTheSameValuesServeAnyLine() {
         let values = ["name": "Ama", "amount": "$5.00"]
-        XCTAssertEqual(Copy.text("hiy.receive.title", values), "Ama hiy'd you $5.00")
+        XCTAssertEqual(Copy.text("hiy.card.receivedTitle", values), "Ama hiy'd you")
         XCTAssertEqual(Copy.text("claim.card.refunded", values), "$5.00 came back to you. Ama didn't join in time.")
     }
 
@@ -103,7 +103,7 @@ final class CopyTests: XCTestCase {
         let deck: [(String, String)] = [
             ("onboarding.welcome.title", "No sign-up. Just your Touch ID."),
             ("onboarding.welcome.body", "Your Hiy is ready in one touch. No passwords, no seed phrase."),
-            ("onboarding.welcome.cta", "Get my Hiy"),
+            ("onboarding.welcome.cta", "Get Hiy"),
             ("onboarding.name.title", "What should friends call you?"),
             ("onboarding.name.cta", "Continue"),
             ("onboarding.name.skip", "Skip"),
@@ -127,7 +127,7 @@ final class CopyTests: XCTestCase {
             ("hiy.send.success.title", "You hiy'd Tobi $20.00"),
             ("hiy.send.success.voice", "Your voice note is on its way."),
             ("hiy.send.failed.title", "That hiy didn't go through. Your money hasn't moved."),
-            ("hiy.receive.title", "Tobi hiy'd you $20.00"),
+            ("hiy.card.receivedTitle", "Tobi hiy'd you"),
             ("hiy.receive.voice", "Tobi left you a voice note"),
             ("hiy.receive.cta", "Hiy back"),
             ("claim.card.pending", "Waiting for Tobi to join Hiy. If they don't, it comes back to you in 24 hours."),

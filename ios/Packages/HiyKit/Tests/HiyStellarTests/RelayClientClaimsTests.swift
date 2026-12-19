@@ -77,12 +77,12 @@ final class RelayClientClaimsTests: XCTestCase {
     }
 
     func testTheSampleClaimEntryIsExactlyWhatTheGuardApproves() async throws {
-        let sample = try fixture("prepare-claim")
+        let sample = try fixture("prepare-accept")
         let response = try XCTUnwrap(JSONSerialization.jsonObject(with: sample.response) as? [String: Any])
         let entry = try SorobanAuthorizationEntryXDR(fromBase64: try XCTUnwrap(response["authEntryXdr"] as? String))
-        XCTAssertNoThrow(try world.guardian().verify(entry, intent: world.claim()))
+        XCTAssertNoThrow(try world.guardian().verify(entry, intent: world.accept()))
         XCTAssertThrowsError(try world.guardian().verify(entry, intent: world.decline()))
-        XCTAssertEqual(try xdrBytes(entry), try xdrBytes(try world.settleEntry("claim")))
+        XCTAssertEqual(try xdrBytes(entry), try xdrBytes(try world.settleEntry("accept")))
     }
 
     func testTheSampleSignedEntryOnlyAddsTheSignature() async throws {
@@ -115,11 +115,11 @@ final class RelayClientClaimsTests: XCTestCase {
     }
 
     func testPrepareClaimAndDecline() async throws {
-        let sample = try fixture("prepare-claim")
+        let sample = try fixture("prepare-accept")
         let key = try XCTUnwrap(sample.request?["idempotencyKey"] as? String)
         let transport = MockTransport([sample.replying(), sample.replying()])
         let relay = client(transport)
-        let prepared = try await relay.prepareClaim(intent: world.claim(), idempotencyKey: key)
+        let prepared = try await relay.prepareClaim(intent: world.accept(), idempotencyKey: key)
         XCTAssertEqual(prepared.preparedID, "prep_01J2ESCROWCLAIM00000000001")
         _ = try await relay.prepareClaim(intent: world.decline(), idempotencyKey: key)
 
@@ -149,13 +149,13 @@ final class RelayClientClaimsTests: XCTestCase {
             ("142 UTF-16 units", world.createKnown(), nil, emoji141, .reasonTooLong(142)),
             ("no phone for a phone claim", world.createPhone(), nil, "x", .phoneRequired),
             ("a phone for a known recipient", world.createKnown(), Sample.phone, "x", .phoneNotAllowed),
-            ("a phone for a claim", world.claim(), Sample.phone, nil, .phoneNotAllowed),
+            ("a phone for a claim", world.accept(), Sample.phone, nil, .phoneNotAllowed),
             ("a phone for a decline", world.decline(), Sample.phone, nil, .phoneNotAllowed),
-            ("a reason for a claim", world.claim(), nil, "x", .reasonNotAllowed),
+            ("a reason for a claim", world.accept(), nil, "x", .reasonNotAllowed),
             ("a reason for a decline", world.decline(), nil, "x", .reasonNotAllowed),
             ("a zero amount", .create(from: world.sender, claimID: world.claimID, recipient: nil, amount: .zero), Sample.phone, "x", .invalidIntent(.amountNotPositive)),
             ("a G sender", .create(from: try StellarAddress(Sample.otherAccount), claimID: world.claimID, recipient: nil, amount: world.amount), Sample.phone, "x", .invalidIntent(.accountNotContract)),
-            ("a G claimer", .claim(account: try StellarAddress(Sample.otherAccount), claimID: world.claimID), nil, nil, .invalidIntent(.accountNotContract)),
+            ("a G claimer", .accept(account: try StellarAddress(Sample.otherAccount), claimID: world.claimID), nil, nil, .invalidIntent(.accountNotContract)),
         ]
         for (label, intent, phone, reason, expected) in cases {
             await XCTAssertThrowsAsync(try await relay.prepareClaim(intent: intent, recipientPhone: phone, reason: reason, idempotencyKey: create)) {
@@ -195,11 +195,11 @@ final class RelayClientClaimsTests: XCTestCase {
     func testUnsafeIdempotencyKeysAreRefusedForEveryClaimCall() async throws {
         let transport = MockTransport()
         let relay = client(transport)
-        let attestation = try ClaimAttestation(signature: Data(count: 64), validUntil: 1, op: .claim)
+        let attestation = try ClaimAttestation(signature: Data(count: 64), validUntil: 1, op: .accept)
         for key in ["", String(repeating: "a", count: 129), "has space", "a/b", "../x", ".", "_x", "a\nb"] {
-            await XCTAssertThrowsAsync(try await relay.prepareClaim(intent: world.claim(), idempotencyKey: key)) { XCTAssertEqual($0 as? RelayError, .invalidIdempotencyKey, key) }
+            await XCTAssertThrowsAsync(try await relay.prepareClaim(intent: world.accept(), idempotencyKey: key)) { XCTAssertEqual($0 as? RelayError, .invalidIdempotencyKey, key) }
             await XCTAssertThrowsAsync(try await relay.refundClaim(claimID: world.claimID, idempotencyKey: key)) { XCTAssertEqual($0 as? RelayError, .invalidIdempotencyKey, key) }
-            await XCTAssertThrowsAsync(try await relay.attestedClaim(claimID: world.claimID, recipient: world.recipient, attestation: attestation, idempotencyKey: key)) {
+            await XCTAssertThrowsAsync(try await relay.attestedAccept(claimID: world.claimID, recipient: world.recipient, attestation: attestation, idempotencyKey: key)) {
                 XCTAssertEqual($0 as? RelayError, .invalidIdempotencyKey, key)
             }
         }
@@ -207,10 +207,10 @@ final class RelayClientClaimsTests: XCTestCase {
     }
 
     func testPrepareRefusesARelayOnAnotherNetworkAndMalformedBodies() async throws {
-        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: try fixture("prepare-claim").response) as? [String: Any])
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: try fixture("prepare-accept").response) as? [String: Any])
         json["networkPassphrase"] = "Public Global Stellar Network ; September 2015"
         let wrongNetwork = MockTransport([.init(body: try JSONSerialization.data(withJSONObject: json))])
-        await XCTAssertThrowsAsync(try await client(wrongNetwork).prepareClaim(intent: world.claim(), idempotencyKey: create)) {
+        await XCTAssertThrowsAsync(try await client(wrongNetwork).prepareClaim(intent: world.accept(), idempotencyKey: create)) {
             XCTAssertEqual($0 as? RelayError, .networkMismatch(expected: self.world.network.passphrase, actual: "Public Global Stellar Network ; September 2015"))
         }
         let pass = world.network.passphrase
@@ -221,7 +221,7 @@ final class RelayClientClaimsTests: XCTestCase {
             ("missing field", #"{"preparedId":"p1"}"#), ("not json", "nope"),
         ] {
             let transport = MockTransport([reply(text)])
-            await XCTAssertThrowsAsync(try await client(transport).prepareClaim(intent: world.claim(), idempotencyKey: create)) {
+            await XCTAssertThrowsAsync(try await client(transport).prepareClaim(intent: world.accept(), idempotencyKey: create)) {
                 guard case .invalidResponse? = $0 as? RelayError else { return XCTFail("\(label): \($0)") }
             }
         }
@@ -293,18 +293,18 @@ final class RelayClientClaimsTests: XCTestCase {
 
     // MARK: attested claim
 
-    func testAttestedClaim() async throws {
-        let sample = try fixture("claim-attested")
+    func testAttestedAccept() async throws {
+        let sample = try fixture("accept-attested")
         let transport = MockTransport([sample.replying()])
-        let attestation = try ClaimAttestation(signature: try Data(hexString: Sample.attestationHex), validUntil: 1_797_640_200, op: .claim)
+        let attestation = try ClaimAttestation(signature: try Data(hexString: Sample.attestationHex), validUntil: 1_797_640_200, op: .accept)
         let key = try XCTUnwrap(sample.request?["idempotencyKey"] as? String)
-        let result = try await client(transport).attestedClaim(
+        let result = try await client(transport).attestedAccept(
             claimID: try ClaimID(hex: Sample.claim2), recipient: world.recipient, attestation: attestation, idempotencyKey: key)
         XCTAssertEqual(result.txHash, Sample.tx2)
         XCTAssertEqual(result.status, .success)
 
         let request = try await onlyRequest(of: transport)
-        XCTAssertEqual(request.url?.path, "/v1/claims/claim")
+        XCTAssertEqual(request.url?.path, "/v1/claims/accept")
         XCTAssertEqual(request.httpMethod, "POST")
         let sent = try body(of: request)
         assertSameJSON(sent, sample.request)
@@ -313,19 +313,19 @@ final class RelayClientClaimsTests: XCTestCase {
     }
 
     func testAttestedDeclineSendsOpDecline() async throws {
-        let transport = MockTransport([try fixture("claim-attested").replying()])
+        let transport = MockTransport([try fixture("accept-attested").replying()])
         let attestation = try ClaimAttestation(signature: Data(repeating: 0xab, count: 64), validUntil: 9, op: .decline)
-        _ = try await client(transport).attestedClaim(claimID: world.claimID, recipient: world.recipient, attestation: attestation, idempotencyKey: create)
+        _ = try await client(transport).attestedAccept(claimID: world.claimID, recipient: world.recipient, attestation: attestation, idempotencyKey: create)
         let sent = try body(of: try await onlyRequest(of: transport))
         XCTAssertEqual(sent["op"] as? String, "decline")
         XCTAssertEqual(sent["attestation"] as? String, String(repeating: "ab", count: 64))
         XCTAssertEqual(sent["validUntil"] as? Int, 9)
     }
 
-    func testAttestedClaimWithAMaximalValidUntil() async throws {
-        let transport = MockTransport([try fixture("claim-attested").replying()])
-        let attestation = try ClaimAttestation(signature: Data(count: 64), validUntil: UInt64.max, op: .claim)
-        _ = try await client(transport).attestedClaim(claimID: world.claimID, recipient: world.recipient, attestation: attestation, idempotencyKey: create)
+    func testAttestedAcceptWithAMaximalValidUntil() async throws {
+        let transport = MockTransport([try fixture("accept-attested").replying()])
+        let attestation = try ClaimAttestation(signature: Data(count: 64), validUntil: UInt64.max, op: .accept)
+        _ = try await client(transport).attestedAccept(claimID: world.claimID, recipient: world.recipient, attestation: attestation, idempotencyKey: create)
         let request = try await onlyRequest(of: transport)
         let text = String(decoding: try XCTUnwrap(request.httpBody), as: UTF8.self)
         XCTAssertTrue(text.contains("\"validUntil\":18446744073709551615"), "a u64 is not rounded: \(text)")
@@ -333,16 +333,16 @@ final class RelayClientClaimsTests: XCTestCase {
 
     func testAttestationsMustBe64Bytes() {
         for count in [0, 1, 32, 63, 65, 128] {
-            XCTAssertThrowsError(try ClaimAttestation(signature: Data(count: count), validUntil: 1, op: .claim)) {
+            XCTAssertThrowsError(try ClaimAttestation(signature: Data(count: count), validUntil: 1, op: .accept)) {
                 XCTAssertEqual($0 as? ClaimAttestationError, .wrongSignatureLength(count))
             }
         }
     }
 
-    func testAttestedClaimNeedsAContractRecipient() async throws {
+    func testAttestedAcceptNeedsAContractRecipient() async throws {
         let transport = MockTransport()
-        let attestation = try ClaimAttestation(signature: Data(count: 64), validUntil: 1, op: .claim)
-        await XCTAssertThrowsAsync(try await client(transport).attestedClaim(
+        let attestation = try ClaimAttestation(signature: Data(count: 64), validUntil: 1, op: .accept)
+        await XCTAssertThrowsAsync(try await client(transport).attestedAccept(
             claimID: world.claimID, recipient: try StellarAddress(Sample.otherAccount), attestation: attestation, idempotencyKey: create)) {
             XCTAssertEqual($0 as? ClaimRequestError, .recipientNotContract)
         }
@@ -350,13 +350,13 @@ final class RelayClientClaimsTests: XCTestCase {
     }
 
     func testClaimRefundAnswersMustBeSuccessOrPending() async throws {
-        let attestation = try ClaimAttestation(signature: Data(count: 64), validUntil: 1, op: .claim)
+        let attestation = try ClaimAttestation(signature: Data(count: 64), validUntil: 1, op: .accept)
         for status in ["failed", "rejected", "prepared"] {
             let json = #"{"txHash":"\#(Sample.tx1)","status":"\#(status)"}"#
             await XCTAssertThrowsAsync(try await client(MockTransport([reply(json)])).refundClaim(claimID: world.claimID, idempotencyKey: create)) {
                 guard case .invalidResponse? = $0 as? RelayError else { return XCTFail("\(status): \($0)") }
             }
-            await XCTAssertThrowsAsync(try await client(MockTransport([reply(json)])).attestedClaim(
+            await XCTAssertThrowsAsync(try await client(MockTransport([reply(json)])).attestedAccept(
                 claimID: world.claimID, recipient: world.recipient, attestation: attestation, idempotencyKey: create)) {
                 guard case .invalidResponse? = $0 as? RelayError else { return XCTFail("\(status): \($0)") }
             }
@@ -417,10 +417,10 @@ final class RelayClientClaimsTests: XCTestCase {
         let sample = try fixture("phone-verify")
         let transport = MockTransport([sample.replying()])
         let attestation = try await client(transport).phoneVerify(
-            claimID: try ClaimID(hex: Sample.claim2), phone: Sample.phone, code: "123456", recipient: world.recipient, op: .claim)
+            claimID: try ClaimID(hex: Sample.claim2), phone: Sample.phone, code: "123456", recipient: world.recipient, op: .accept)
         XCTAssertEqual(attestation.signature.hexString, Sample.attestationHex)
         XCTAssertEqual(attestation.validUntil, 1_797_640_200)
-        XCTAssertEqual(attestation.op, .claim)
+        XCTAssertEqual(attestation.op, .accept)
 
         let request = try await onlyRequest(of: transport)
         XCTAssertEqual(request.url?.path, "/v1/phone/verify")
@@ -442,20 +442,20 @@ final class RelayClientClaimsTests: XCTestCase {
             ("odd length", String(good.dropLast())), ("not hex", String(repeating: "zz", count: 64)), ("a 0x prefix", "0x" + good),
         ]
         for (label, attestation) in cases {
-            let json = #"{"attestation":"\#(attestation)","validUntil":5,"op":"claim"}"#
+            let json = #"{"attestation":"\#(attestation)","validUntil":5,"op":"accept"}"#
             await XCTAssertThrowsAsync(try await client(MockTransport([reply(json)])).phoneVerify(
-                claimID: world.claimID, phone: Sample.phone, code: "123456", recipient: world.recipient, op: .claim)) {
+                claimID: world.claimID, phone: Sample.phone, code: "123456", recipient: world.recipient, op: .accept)) {
                 guard case .invalidResponse? = $0 as? RelayError else { return XCTFail("\(label): \($0)") }
             }
         }
         for (label, json) in [
-            ("validUntil as a string", #"{"attestation":"\#(good)","validUntil":"5","op":"claim"}"#),
-            ("negative validUntil", #"{"attestation":"\#(good)","validUntil":-1,"op":"claim"}"#),
+            ("validUntil as a string", #"{"attestation":"\#(good)","validUntil":"5","op":"accept"}"#),
+            ("negative validUntil", #"{"attestation":"\#(good)","validUntil":-1,"op":"accept"}"#),
             ("unknown op", #"{"attestation":"\#(good)","validUntil":5,"op":"refund"}"#),
-            ("no validUntil", #"{"attestation":"\#(good)","op":"claim"}"#),
+            ("no validUntil", #"{"attestation":"\#(good)","op":"accept"}"#),
         ] {
             await XCTAssertThrowsAsync(try await client(MockTransport([reply(json)])).phoneVerify(
-                claimID: world.claimID, phone: Sample.phone, code: "123456", recipient: world.recipient, op: .claim)) {
+                claimID: world.claimID, phone: Sample.phone, code: "123456", recipient: world.recipient, op: .accept)) {
                 guard case .invalidResponse? = $0 as? RelayError else { return XCTFail("\(label): \($0)") }
             }
         }
@@ -465,15 +465,15 @@ final class RelayClientClaimsTests: XCTestCase {
         let transport = MockTransport()
         let relay = client(transport)
         for code in ["", "12345", "1234567", "12345a", "١٢٣٤٥٦", " 123456", "123456\n", "12 456", "+12345", "1.2345"] {
-            await XCTAssertThrowsAsync(try await relay.phoneVerify(claimID: world.claimID, phone: Sample.phone, code: code, recipient: world.recipient, op: .claim)) {
+            await XCTAssertThrowsAsync(try await relay.phoneVerify(claimID: world.claimID, phone: Sample.phone, code: code, recipient: world.recipient, op: .accept)) {
                 XCTAssertEqual($0 as? ClaimRequestError, .invalidCode, code)
             }
         }
-        await XCTAssertThrowsAsync(try await relay.phoneVerify(claimID: world.claimID, phone: "0123", code: "123456", recipient: world.recipient, op: .claim)) {
+        await XCTAssertThrowsAsync(try await relay.phoneVerify(claimID: world.claimID, phone: "0123", code: "123456", recipient: world.recipient, op: .accept)) {
             XCTAssertEqual($0 as? ClaimRequestError, .invalidPhone)
         }
         await XCTAssertThrowsAsync(try await relay.phoneVerify(
-            claimID: world.claimID, phone: Sample.phone, code: "123456", recipient: try StellarAddress(Sample.otherAccount), op: .claim)) {
+            claimID: world.claimID, phone: Sample.phone, code: "123456", recipient: try StellarAddress(Sample.otherAccount), op: .accept)) {
             XCTAssertEqual($0 as? ClaimRequestError, .recipientNotContract)
         }
         await assertNothingSent(transport)
@@ -484,7 +484,7 @@ final class RelayClientClaimsTests: XCTestCase {
         for (status, code) in cases {
             let json = #"{"error":{"code":"\#(code)","message":"generic"}}"#
             await XCTAssertThrowsAsync(try await client(MockTransport([reply(json, status: status)])).phoneVerify(
-                claimID: world.claimID, phone: Sample.phone, code: "123456", recipient: world.recipient, op: .claim)) {
+                claimID: world.claimID, phone: Sample.phone, code: "123456", recipient: world.recipient, op: .accept)) {
                 XCTAssertEqual($0 as? RelayError, .server(status: status, code: code, message: "generic", cause: nil))
             }
         }
@@ -510,7 +510,7 @@ final class RelayClientClaimsTests: XCTestCase {
         XCTAssertEqual(open.createTxHash, Sample.tx1)
         XCTAssertNil(open.settleTxHash)
 
-        XCTAssertEqual(claims[1].state, .claimed)
+        XCTAssertEqual(claims[1].state, .accepted)
         XCTAssertEqual(claims[1].recipient, world.recipient)
         XCTAssertFalse(claims[1].recipientIsPhone)
         XCTAssertEqual(claims[1].settleTxHash, Sample.tx4)
@@ -621,7 +621,7 @@ final class RelayClientClaimsTests: XCTestCase {
     }
 
     func testAllStatesDecode() async throws {
-        for state in ["open", "claimed", "declined", "refunded"] {
+        for state in ["open", "accepted", "declined", "refunded"] {
             let transport = MockTransport([reply(claimJSON(["state": "\"\(state)\""]))])
             let claim = try await client(transport).getClaim(claimID: world.claimID)
             XCTAssertEqual(claim.state.rawValue, state)
@@ -632,11 +632,11 @@ final class RelayClientClaimsTests: XCTestCase {
 
     func testServerErrorsCarryTheCauseOnEveryClaimCall() async throws {
         let body = #"{"error":{"code":"simulation_failed","message":"rejected","cause":"Error(Contract, #5) Expired"}}"#
-        let attestation = try ClaimAttestation(signature: Data(count: 64), validUntil: 1, op: .claim)
+        let attestation = try ClaimAttestation(signature: Data(count: 64), validUntil: 1, op: .accept)
         let calls: [(String, (RelayClient) async throws -> Void)] = [
-            ("prepare", { _ = try await $0.prepareClaim(intent: self.world.claim(), idempotencyKey: self.create) }),
+            ("prepare", { _ = try await $0.prepareClaim(intent: self.world.accept(), idempotencyKey: self.create) }),
             ("refund", { _ = try await $0.refundClaim(claimID: self.world.claimID, idempotencyKey: self.create) }),
-            ("attested", { _ = try await $0.attestedClaim(claimID: self.world.claimID, recipient: self.world.recipient, attestation: attestation, idempotencyKey: self.create) }),
+            ("attested", { _ = try await $0.attestedAccept(claimID: self.world.claimID, recipient: self.world.recipient, attestation: attestation, idempotencyKey: self.create) }),
             ("start", { try await $0.phoneStart(claimID: self.world.claimID, phone: Sample.phone) }),
             ("list", { _ = try await $0.listClaims(account: self.world.sender) }),
         ]
@@ -671,7 +671,7 @@ final class RelayClientClaimsTests: XCTestCase {
     }
 
     func testEverySampleFileIsRequestResponseShaped() throws {
-        let names = ["prepare-create", "prepare-claim", "submit", "claim-attested", "refund", "phone-start", "phone-verify", "claims-list", "error"]
+        let names = ["prepare-create", "prepare-accept", "submit", "accept-attested", "refund", "phone-start", "phone-verify", "claims-list", "error"]
         for name in names {
             let data = try Data(contentsOf: RepoFiles.repoFile("docs/vectors/relay-v2/\(name).json"))
             let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any], name)

@@ -15,6 +15,13 @@ function transfer(over: Partial<HiyRecord> = {}): HiyRecord {
   };
 }
 
+function claimRecord(over: Partial<ClaimRecord> = {}): ClaimRecord {
+  return {
+    claimId: "d1".padEnd(64, "0"), sender: "CSENDER", recipient: "CRECIPIENT", phone: null, amount: 1n, reason: "Taxi", createdAt: 1_000, expiresAt: 87_400,
+    state: "open", createTxHash: null, settleTxHash: null, refundTxHash: null, escrowId: "CESCROW", ...over,
+  };
+}
+
 describe("Store", () => {
   const stores: Store[] = [];
   const open = (path = ":memory:"): Store => {
@@ -170,11 +177,11 @@ describe("Store", () => {
       assert.equal(c.getHiy("prep_1")?.failure?.message, "last");
     });
 
-    it("a new database is schema v4 and accepts the rejected state", () => {
+    it("a new database is schema v5 and accepts the rejected state", () => {
       const path = join(tmp(), "fresh.sqlite");
       open(path).close();
       const raw = new Database(path);
-      assert.equal(raw.pragma("user_version", { simple: true }), 4);
+      assert.equal(raw.pragma("user_version", { simple: true }), 5);
       raw.close();
       const s = open(path);
       assert.doesNotThrow(() => s.insertHiy(transfer({ state: "rejected", strikes: MAX_STRIKES })));
@@ -204,7 +211,7 @@ describe("Store", () => {
         raw.close();
       };
 
-      it("keeps every row and every column, starts the strike count at 0 and moves to v4", () => {
+      it("keeps every row and every column, starts the strike count at 0 and moves to v5", () => {
         const path = join(tmp(), "v1.sqlite");
         writeV1(path);
         const s = open(path);
@@ -226,7 +233,7 @@ describe("Store", () => {
         s.close();
 
         const raw = new Database(path);
-        assert.equal(raw.pragma("user_version", { simple: true }), 4);
+        assert.equal(raw.pragma("user_version", { simple: true }), 5);
         const tables = (raw.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all() as Array<{ name: string }>).map((r) => r.name);
         assert.deepEqual(tables, ["accounts", "claim_calls", "claims", "deploy_requests", "phone_codes", "prepared_hiys", "sponsored_txs"], "no leftover temporary table");
         raw.close();
@@ -325,6 +332,7 @@ describe("Store", () => {
       assert.equal(claim.phone, "+2348012345678");
       assert.equal(claim.amount, 9_007_199_254_740_993n);
       assert.equal(claim.state, "open");
+      assert.equal(claim.escrowId, "CB3ZG6XBUGLED4CFVEQAHE7I4CT7CNSI2VKZRADMBJXQHSKIEUQTULFO", "claims made before v5 sit on the first escrow");
       assert.equal(s.listClaims("CSENDER", 10).length, 1);
       assert.equal(s.openClaimsExpiredBy(90_000, 10).length, 1, "the open-expiry index still works");
       assert.equal(s.latestOpenPhoneCode(id)?.attempts, 2);
@@ -332,18 +340,74 @@ describe("Store", () => {
       assert.deepEqual(s.listSponsored(10).map((r) => [r.kind, r.claimId]).sort(), [["create", id], ["hiy", null]]);
       assert.equal(s.getHiy("p_plain")?.kind, "hiy");
       assert.equal(s.getHiy("p_create")?.kind, "claim-create");
-      assert.equal(s.getHiy("p_claim")?.kind, "claim-claim");
+      assert.equal(s.getHiy("p_claim")?.kind, "claim-accept");
       assert.deepEqual(JSON.parse(s.getHiy("p_create")!.params!), { kind: "create", claimId: id, recipient: null, phone: "+2348012345678", reason: "Taxi" });
       s.close();
 
       const after = new Database(path);
-      assert.equal(after.pragma("user_version", { simple: true }), 4);
+      assert.equal(after.pragma("user_version", { simple: true }), 5);
       const names = (after.prepare("SELECT name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name").all() as Array<{ name: string }>).map((r) => r.name);
       assert.deepEqual(names.filter((n) => /drop|transfer/.test(n)), [], "no retired name is left in the schema");
       after.close();
     });
 
     // legacy-names:end
+
+    it("migrates a v4 file to v5 (claim -> accept, escrow id stored) and keeps every row", () => {
+      const path = join(tmp(), "v4.sqlite");
+      const id = "cd".repeat(32);
+      const raw = new Database(path);
+      raw.exec(`
+        CREATE TABLE accounts (address TEXT PRIMARY KEY, credential_id TEXT NOT NULL, public_key TEXT NOT NULL, deploy_tx_hash TEXT, created_at INTEGER NOT NULL);
+        CREATE TABLE deploy_requests (idempotency_key TEXT PRIMARY KEY, request_hash TEXT NOT NULL, address TEXT NOT NULL, tx_hash TEXT, created_at INTEGER NOT NULL);
+        CREATE TABLE prepared_hiys (
+          prepared_id TEXT PRIMARY KEY, idempotency_key TEXT NOT NULL UNIQUE, request_hash TEXT NOT NULL, from_address TEXT NOT NULL,
+          to_address TEXT NOT NULL, amount TEXT NOT NULL, entry_xdr TEXT NOT NULL, latest_ledger INTEGER NOT NULL,
+          state TEXT NOT NULL CHECK (state IN ('prepared','pending','success','failed','rejected')), signed_entry_xdr TEXT, tx_hash TEXT,
+          failure_json TEXT, strikes INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+          kind TEXT NOT NULL DEFAULT 'hiy', params_json TEXT);
+        CREATE TABLE claims (
+          claim_id TEXT PRIMARY KEY, sender TEXT NOT NULL, recipient TEXT, phone TEXT, amount TEXT NOT NULL, reason TEXT NOT NULL,
+          created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, state TEXT NOT NULL CHECK (state IN ('open','claimed','declined','refunded')),
+          create_tx_hash TEXT, settle_tx_hash TEXT, refund_tx_hash TEXT);
+        CREATE INDEX claims_sender ON claims (sender);
+        CREATE INDEX claims_recipient ON claims (recipient);
+        CREATE INDEX claims_open_expiry ON claims (state, expires_at);
+        CREATE TABLE phone_codes (id INTEGER PRIMARY KEY AUTOINCREMENT, claim_id TEXT NOT NULL, code_hash TEXT NOT NULL, expires_at INTEGER NOT NULL,
+          attempts INTEGER NOT NULL DEFAULT 0, used INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
+        CREATE INDEX phone_codes_claim ON phone_codes (claim_id, created_at);
+        CREATE TABLE claim_calls (idempotency_key TEXT PRIMARY KEY, request_hash TEXT NOT NULL, tx_hash TEXT NOT NULL,
+          status TEXT NOT NULL CHECK (status IN ('success','pending')), created_at INTEGER NOT NULL);
+        CREATE TABLE sponsored_txs (tx_hash TEXT PRIMARY KEY, kind TEXT NOT NULL, account TEXT, claim_id TEXT, created_at INTEGER NOT NULL);
+        INSERT INTO accounts VALUES ('C1', 'aa', '04', NULL, 1);
+        INSERT INTO claims VALUES ('${id}', 'CSENDER', NULL, '+2348012345678', '5', 'Taxi', 1000, 87400, 'claimed', '${hash(1)}', '${hash(2)}', NULL);
+        INSERT INTO claims VALUES ('${"ef".repeat(32)}', 'CSENDER', NULL, '+2348012345678', '7', 'Lunch', 1100, 87500, 'open', '${hash(3)}', NULL, NULL);
+        INSERT INTO sponsored_txs VALUES ('${hash(2)}', 'claim', 'C2', '${id}', 1200);
+        INSERT INTO sponsored_txs VALUES ('${hash(1)}', 'create', 'C1', '${id}', 1000);
+      `);
+      const insert = raw.prepare("INSERT INTO prepared_hiys VALUES (?, ?, 'h', 'CFROM', 'GTO', '5', 'AAAA', 100, 'prepared', NULL, NULL, NULL, 0, 1000, 1001, ?, ?)");
+      insert.run("p_accept", "k_accept", "claim-claim", JSON.stringify({ kind: "claim", claimId: id }));
+      insert.run("p_decline", "k_decline", "claim-decline", JSON.stringify({ kind: "decline", claimId: id }));
+      raw.pragma("user_version = 4");
+      raw.close();
+
+      const s = open(path);
+      const first = s.getClaim(id)!;
+      assert.equal(first.state, "accepted");
+      assert.equal(first.amount, 5n);
+      assert.equal(first.settleTxHash, hash(2));
+      assert.equal(first.escrowId, "CB3ZG6XBUGLED4CFVEQAHE7I4CT7CNSI2VKZRADMBJXQHSKIEUQTULFO");
+      assert.equal(s.getClaim("ef".repeat(32))?.state, "open");
+      assert.equal(s.openClaimsExpiredBy(90_000, 10).length, 1, "the rebuilt table keeps its open-expiry index working");
+      assert.equal(s.listClaims("CSENDER", 10).length, 2);
+      assert.equal(s.getHiy("p_accept")?.kind, "claim-accept");
+      assert.deepEqual(JSON.parse(s.getHiy("p_accept")!.params!), { kind: "accept", claimId: id });
+      assert.equal(s.getHiy("p_decline")?.kind, "claim-decline");
+      assert.deepEqual(s.listSponsored(10).map((r) => r.kind).sort(), ["accept", "create"]);
+      assert.equal(s.getAccount("C1")?.address, "C1");
+      assert.throws(() => s.insertClaim(claimRecord({ claimId: "g".repeat(64), state: "claimed" as never })), /CHECK/);
+      s.close();
+    });
 
     it("refuses a database written by a newer schema", () => {
       const path = join(tmp(), "future.sqlite");
@@ -357,7 +421,7 @@ describe("Store", () => {
   describe("claims", () => {
     const claim = (over: Partial<ClaimRecord> = {}): ClaimRecord => ({
       claimId: "d1".padEnd(64, "0"), sender: "CSENDER", recipient: "CRECIPIENT", phone: null, amount: 9_223_372_036_854_775_807n, reason: "Taxi",
-      createdAt: 1_000, expiresAt: 87_400, state: "open", createTxHash: hash(1), settleTxHash: null, refundTxHash: null, ...over,
+      createdAt: 1_000, expiresAt: 87_400, state: "open", createTxHash: hash(1), settleTxHash: null, refundTxHash: null, escrowId: "CESCROW", ...over,
     });
 
     it("round-trips a claim with an exact amount and lists it for the sender and for the recipient, newest first", () => {
@@ -383,7 +447,7 @@ describe("Store", () => {
       s.insertClaim(claim({ claimId: "a".repeat(64), expiresAt: 500 }));
       s.insertClaim(claim({ claimId: "b".repeat(64), expiresAt: 300 }));
       s.insertClaim(claim({ claimId: "c".repeat(64), expiresAt: 9_999 }));
-      s.insertClaim(claim({ claimId: "d".repeat(64), expiresAt: 100, state: "claimed" }));
+      s.insertClaim(claim({ claimId: "d".repeat(64), expiresAt: 100, state: "accepted" }));
       assert.deepEqual(s.openClaimsExpiredBy(600, 10).map((d) => d.claimId[0]), ["b", "a"]);
       assert.equal(s.settleClaim("a".repeat(64), "refunded", hash(7)), true);
       assert.equal(s.settleClaim("a".repeat(64), "refunded", hash(8)), false, "first writer wins");
@@ -394,7 +458,7 @@ describe("Store", () => {
     it("keeps a claim's hash apart from a refund's", () => {
       const s = open();
       s.insertClaim(claim());
-      assert.equal(s.settleClaim("d1".padEnd(64, "0"), "claimed", hash(3)), true);
+      assert.equal(s.settleClaim("d1".padEnd(64, "0"), "accepted", hash(3)), true);
       const back = s.getClaim("d1".padEnd(64, "0"))!;
       assert.equal(back.settleTxHash, hash(3));
       assert.equal(back.refundTxHash, null);
@@ -419,17 +483,17 @@ describe("Store", () => {
   describe("phone codes and the sponsorship log", () => {
     it("counts codes in a window, tracks attempts, and uses a code up once", () => {
       const s = open();
-      s.insertPhoneCode("claim", "h1", 5_000, 1_000);
-      s.insertPhoneCode("claim", "h2", 6_000, 2_000);
-      assert.equal(s.countPhoneCodesSince("claim", 1_500), 1);
-      assert.equal(s.countPhoneCodesSince("claim", 0), 2);
-      const latest = s.latestOpenPhoneCode("claim")!;
+      s.insertPhoneCode("accept", "h1", 5_000, 1_000);
+      s.insertPhoneCode("accept", "h2", 6_000, 2_000);
+      assert.equal(s.countPhoneCodesSince("accept", 1_500), 1);
+      assert.equal(s.countPhoneCodesSince("accept", 0), 2);
+      const latest = s.latestOpenPhoneCode("accept")!;
       assert.equal(latest.codeHash, "h2");
       assert.equal(s.bumpPhoneAttempts(latest.id), 1);
       assert.equal(s.bumpPhoneAttempts(latest.id), 2);
       assert.equal(s.usePhoneCode(latest.id), true);
       assert.equal(s.usePhoneCode(latest.id), false);
-      assert.equal(s.latestOpenPhoneCode("claim")?.codeHash, "h1", "the used code is skipped");
+      assert.equal(s.latestOpenPhoneCode("accept")?.codeHash, "h1", "the used code is skipped");
     });
 
     it("logs a sponsored transaction once and lists newest first", () => {

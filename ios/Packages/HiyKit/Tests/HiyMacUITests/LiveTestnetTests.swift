@@ -66,9 +66,9 @@ final class LiveTestnetTests: XCTestCase {
             account: .init(credentialID: descriptor.credentialID, publicKey65: descriptor.publicKey65))
         let recipient = try XCTUnwrap(SampleData.tobi.address)
         let recipientBefore = try await reader.balance(of: recipient)
-        let payment = OutgoingPayment(
+        let hiy = OutgoingHiy(
             from: descriptor.cAddress, route: .address(recipient), amount: try USDCAmount(parsing: "1.5"), reason: "live test", claimID: .random())
-        let receipt = try await service.send(payment, idempotencyKey: RelayClient.newIdempotencyKey())
+        let receipt = try await service.send(hiy, idempotencyKey: RelayClient.newIdempotencyKey())
         print("LIVE sent tx=\(receipt.txHash) confirmed=\(receipt.confirmed)")
         XCTAssertTrue(receipt.confirmed)
 
@@ -79,7 +79,7 @@ final class LiveTestnetTests: XCTestCase {
         XCTAssertEqual(recipientAfter.baseUnits - recipientBefore.baseUnits, 15_000_000)
 
         // 5. Sending more than is held fails in words, and moves nothing.
-        let tooMuch = OutgoingPayment(
+        let tooMuch = OutgoingHiy(
             from: descriptor.cAddress, route: .address(recipient), amount: try USDCAmount(parsing: "100"), reason: "live test", claimID: .random())
         do {
             _ = try await service.send(tooMuch, idempotencyKey: RelayClient.newIdempotencyKey())
@@ -97,7 +97,7 @@ final class LiveTestnetTests: XCTestCase {
         let descriptor: WalletDescriptor
         let signer: AuthEntrySigner
         let service: RelaySendService
-        let repository: RelayPaymentsRepository
+        let repository: RelayHiysRepository
     }
 
     @MainActor
@@ -120,7 +120,7 @@ final class LiveTestnetTests: XCTestCase {
             passkey: try await vault.passkeySigner())
         let service = RelaySendService(
             relay: relay, signer: signer, account: .init(credentialID: descriptor.credentialID, publicKey65: descriptor.publicKey65), relayer: relayer)
-        let repository = RelayPaymentsRepository(
+        let repository = RelayHiysRepository(
             relay: relay, relayer: relayer, identity: .init(credentialID: descriptor.credentialID, publicKey65: descriptor.publicKey65), makeSigner: { signer })
         return LiveWallet(descriptor: descriptor, signer: signer, service: service, repository: repository)
     }
@@ -152,7 +152,7 @@ final class LiveTestnetTests: XCTestCase {
             profile: InMemoryProfileStore(), configuration: OnboardingConfiguration(networkName: network.name))
         await machine.start()
         let model = AppModel(machine: machine, services: MacServices(
-            balance: reader, makeSendService: { _ in me.service }, makePayments: { _ in me.repository },
+            balance: reader, makeSendService: { _ in me.service }, makeHiys: { _ in me.repository },
             copyToPasteboard: { _ in }, openSystemSettings: {}))
         func balance() async throws -> Int64 { try await reader.balance(of: me.descriptor.cAddress).baseUnits }
         let amount = try USDCAmount(parsing: "1.5")
@@ -160,12 +160,12 @@ final class LiveTestnetTests: XCTestCase {
         // 1. A face pays me. It shows as an incoming card; accepting releases it to me.
         let incoming = ClaimID.random()
         _ = try await face.service.send(
-            OutgoingPayment(from: face.descriptor.cAddress, route: .hiyAccount(me.descriptor.cAddress), amount: amount, reason: "Taxi", claimID: incoming),
+            OutgoingHiy(from: face.descriptor.cAddress, route: .hiyAccount(me.descriptor.cAddress), amount: amount, reason: "Taxi", claimID: incoming),
             idempotencyKey: RelayClient.newIdempotencyKey())
         let start = try await balance()
-        model.refreshPayments(); await model.waitForPayments()
-        let conversationID = try XCTUnwrap(model.paymentConversations.first?.id)
-        let card = try XCTUnwrap((model.threads[conversationID] ?? []).compactMap { item -> PaymentCard? in if case .payment(let c) = item { c } else { nil } }.first)
+        model.refreshHiys(); await model.waitForHiys()
+        let conversationID = try XCTUnwrap(model.hiyConversations.first?.id)
+        let card = try XCTUnwrap((model.threads[conversationID] ?? []).compactMap { item -> HiyCard? in if case .hiy(let c) = item { c } else { nil } }.first)
         XCTAssertEqual(card.status, .incoming)
         model.acceptIncoming(id: card.id); await model.waitForSettlements()
         let afterAccept = try await balance()
@@ -176,10 +176,10 @@ final class LiveTestnetTests: XCTestCase {
         let declined = ClaimID.random()
         let faceBefore = try await reader.balance(of: face.descriptor.cAddress).baseUnits
         _ = try await face.service.send(
-            OutgoingPayment(from: face.descriptor.cAddress, route: .hiyAccount(me.descriptor.cAddress), amount: amount, reason: "Lunch", claimID: declined),
+            OutgoingHiy(from: face.descriptor.cAddress, route: .hiyAccount(me.descriptor.cAddress), amount: amount, reason: "Lunch", claimID: declined),
             idempotencyKey: RelayClient.newIdempotencyKey())
-        model.refreshPayments(); await model.waitForPayments()
-        model.declineIncoming(id: PaymentCard.id(for: declined)); await model.waitForSettlements()
+        model.refreshHiys(); await model.waitForHiys()
+        model.declineIncoming(id: HiyCard.id(for: declined)); await model.waitForSettlements()
         let faceAfter = try await reader.balance(of: face.descriptor.cAddress).baseUnits
         XCTAssertEqual(faceAfter, faceBefore, "declining returned the money to the sender")
         let afterDecline = try await balance()
@@ -190,12 +190,12 @@ final class LiveTestnetTests: XCTestCase {
         let locked = ClaimID.random()
         let beforeLock = try await balance()
         _ = try await me.service.send(
-            OutgoingPayment(from: me.descriptor.cAddress, route: .phone(phone), amount: amount, reason: "Dinner", claimID: locked),
+            OutgoingHiy(from: me.descriptor.cAddress, route: .phone(phone), amount: amount, reason: "Dinner", claimID: locked),
             idempotencyKey: RelayClient.newIdempotencyKey())
         let afterLock = try await balance()
         XCTAssertEqual(afterLock, beforeLock - amount.baseUnits, "the escrow holds it")
-        model.refreshPayments(); await model.waitForPayments()
-        let waiting = (model.threads.values.flatMap { $0 }.compactMap { item -> PaymentCard? in if case .payment(let c) = item { c } else { nil } })
+        model.refreshHiys(); await model.waitForHiys()
+        let waiting = (model.threads.values.flatMap { $0 }.compactMap { item -> HiyCard? in if case .hiy(let c) = item { c } else { nil } })
             .first { $0.claimID == locked }
         guard case .waiting(let expiresAt)? = waiting?.status else { return XCTFail("not waiting: \(String(describing: waiting?.status))") }
         XCTAssertEqual(expiresAt.timeIntervalSinceNow, 86_400, accuracy: 120, "24 hours from creation")
@@ -212,6 +212,6 @@ final class LiveTestnetTests: XCTestCase {
 
         let sponsored = await log.entries.map(\.kind)
         print("LIVE sponsored: \(sponsored)")
-        XCTAssertTrue(sponsored.contains(.create) && sponsored.contains(.claim) && sponsored.contains(.decline))
+        XCTAssertTrue(sponsored.contains(.create) && sponsored.contains(.accept) && sponsored.contains(.decline))
     }
 }

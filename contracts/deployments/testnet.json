@@ -35,12 +35,12 @@
       "uploadTx": "95f683dc5218a5ab6996d28471452778090bd404e89003be333fdb23766eecb8"
     },
     "escrow": {
-      "wasmHash": "4c14bc6d0a1ffc1731951aa065e2494746f01213cb87e46fff391e9330ae5f21",
+      "wasmHash": "9fe2686488d0ea23bd12913512ddc7454ee2641279bd6b95d795133e6b4242fa",
       "wasmFile": "hiy_escrow.wasm",
-      "wasmBytes": 10175,
-      "uploadTx": "a75db9e3d15a2c02d960f138dd99d1e1e31795564305cfb19ab75531554f1779",
-      "id": "CABFWHCIIV63PQEMV6VZECYITIPNIEGC4LD4DZ4AE2L4PA7NNKW44L5D",
-      "deployTx": "ba71110811881ae91bc1f243a2df725099a79d00bd06a2aac02269156f33579b",
+      "wasmBytes": 10184,
+      "uploadTx": "ae043292154ac403dd8967e7afba8b7b7a161948d0bb9eef56bffcc101a315cb",
+      "id": "CDVGB3Y6SWG4YYTL33L3BJ5EGDNG7SOG37WWXEZFG4AREWODXNDCYLJH",
+      "deployTx": "e8b65b7038af5ff5e0c5fe28cd44bbe4c11f2e5944836dab165514b5988a83f7",
       "constructorArgs": {
         "usdc": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
         "attester": "be534ce1c880a9de8e58b0ad07f619be0a46dad71d3fdfb7bf0ff533f55756f1"

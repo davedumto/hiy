@@ -107,13 +107,13 @@ enum MacEnvironment {
                     relay: relay, signer: try await authSigner(descriptor),
                     account: .init(credentialID: descriptor.credentialID, publicKey65: descriptor.publicKey65), relayer: relayer)
             },
-            makePayments: { descriptor in
-                RelayPaymentsRepository(
+            makeHiys: { descriptor in
+                RelayHiysRepository(
                     relay: relay, relayer: relayer, identity: .init(credentialID: descriptor.credentialID, publicKey65: descriptor.publicKey65),
                     makeSigner: { try await authSigner(descriptor) })
             },
-            paymentNotes: FilePaymentNotes(url: directory.appendingPathComponent("payment-notes.json")),
-            paymentPollInterval: .seconds(15),
+            hiyNotes: FileHiyNotes(url: directory.appendingPathComponent("hiy-notes.json")),
+            hiyPollInterval: .seconds(15),
             copyToPasteboard: { text in
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(text, forType: .string)

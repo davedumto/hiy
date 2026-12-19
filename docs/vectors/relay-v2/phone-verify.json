@@ -5,11 +5,11 @@
     "phone": "+2348012345678",
     "code": "123456",
     "recipient": "CCBOBNWU3GUWNTBTXLU4EASK4DBBA4PNFIJLUBKVVFP2NZJZL3SEHZW6",
-    "op": "claim"
+    "op": "accept"
   },
   "response": {
     "attestation": "799a0397da58979b4b508c9e93a566ddf1a7b409b68ee2fca76fe0bac738f8b083668572b0ca4d9153da84d9b88c04e7d2be4ddde415aa2c22a485a4821257ba",
     "validUntil": 1797640200,
-    "op": "claim"
+    "op": "accept"
   }
 }

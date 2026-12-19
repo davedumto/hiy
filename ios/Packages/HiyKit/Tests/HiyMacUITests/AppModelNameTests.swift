@@ -34,42 +34,42 @@ final class AppModelNameTests: XCTestCase {
         return false
     }
 
-    func testAMacNameIsUsedAndTheQuestionIsNotAsked() async throws {
+    func testTheMacNameIsOnlyASuggestionAndTheQuestionIsStillAsked() async throws {
         let (model, machine, profile) = try await newWalletAtTheNameStep(accountName: "Kemi Adeyemi")
-        XCTAssertTrue(isAskingForAName(machine))
         await model.onboardingStateChanged(from: .savingDescriptor, to: .askName)
-        XCTAssertNotNil(machine.state.descriptor, "the wallet is ready without a question")
-        XCTAssertFalse(isAskingForAName(machine))
-        XCTAssertEqual(machine.displayName, "Kemi Adeyemi")
-        XCTAssertEqual(profile.loadDisplayName(), "Kemi Adeyemi", "kept for the next launch")
-        XCTAssertEqual(model.avatarInitial, "K")
+        XCTAssertTrue(isAskingForAName(machine), "the name screen is always shown (W5)")
+        XCTAssertEqual(model.suggestedName, "Kemi Adeyemi")
+        XCTAssertNil(profile.loadDisplayName(), "nothing is saved until the person confirms")
+        machine.submitName("Kemi")
+        XCTAssertEqual(profile.loadDisplayName(), "Kemi", "the edited name wins")
     }
 
-    func testWithoutAMacNameTheQuestionIsAsked() async throws {
+    func testTheSuggestionCanBeSkipped() async throws {
+        let (model, machine, profile) = try await newWalletAtTheNameStep(accountName: "Kemi Adeyemi")
+        await model.onboardingStateChanged(from: .savingDescriptor, to: .askName)
+        machine.skipName()
+        XCTAssertNil(profile.loadDisplayName(), "skipping saves no name, not the Mac name")
+        XCTAssertNotNil(machine.state.descriptor)
+    }
+
+    func testWithoutAMacNameTheSuggestionIsEmpty() async throws {
         let (model, machine, profile) = try await newWalletAtTheNameStep(accountName: nil)
         await model.onboardingStateChanged(from: .savingDescriptor, to: .askName)
-        XCTAssertTrue(isAskingForAName(machine), "nothing to use, so the user is asked")
+        XCTAssertTrue(isAskingForAName(machine))
+        XCTAssertEqual(model.suggestedName, "")
         XCTAssertNil(profile.loadDisplayName())
     }
 
-    func testABlankMacNameCountsAsNoName() async throws {
+    func testABlankMacNameIsNoSuggestion() async throws {
         for blank in ["", "   ", "\n"] {
-            let (model, machine, _) = try await newWalletAtTheNameStep(accountName: blank)
-            await model.onboardingStateChanged(from: .savingDescriptor, to: .askName)
-            XCTAssertTrue(isAskingForAName(machine), "'\(blank)' is not a name")
+            let (model, _, _) = try await newWalletAtTheNameStep(accountName: blank)
+            XCTAssertEqual(model.suggestedName, "", "'\(blank)' is not a name")
         }
     }
 
-    func testAMacNameIsTrimmedAndCapped() async throws {
+    func testTheSuggestionIsTrimmedAndCapped() async throws {
         let long = String(repeating: "a", count: 200)
-        let (model, machine, _) = try await newWalletAtTheNameStep(accountName: "  \(long)  ")
-        await model.onboardingStateChanged(from: .savingDescriptor, to: .askName)
-        XCTAssertEqual(machine.displayName, String(long.prefix(OnboardingConfiguration(networkName: "testnet").maximumNameLength)))
-    }
-
-    func testTheQuestionIsNotSkippedForOtherStates() async throws {
-        let (model, machine, _) = try await newWalletAtTheNameStep(accountName: "Kemi")
-        await model.onboardingStateChanged(from: .launching, to: .probing)
-        XCTAssertTrue(isAskingForAName(machine), "only the name step uses the Mac name")
+        let (model, _, _) = try await newWalletAtTheNameStep(accountName: "  \(long)  ")
+        XCTAssertEqual(model.suggestedName, String(long.prefix(OnboardingConfiguration(networkName: "testnet").maximumNameLength)))
     }
 }

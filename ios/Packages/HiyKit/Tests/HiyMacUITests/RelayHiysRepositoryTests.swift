@@ -5,7 +5,7 @@ import XCTest
 
 /// The repository against a scripted relay that answers with the shared relay-v2 samples: real authorization entries, so
 /// the escrow guard, the digest and the passkey all run for real. Only the HTTP is replaced.
-final class RelayPaymentsRepositoryTests: XCTestCase {
+final class RelayHiysRepositoryTests: XCTestCase {
     private let claimKey = "POST /v1/claims/prepare"
 
     private func rig(_ script: [String: [ScriptedTransport.Reply]] = [:]) throws -> EscrowRig {
@@ -14,11 +14,11 @@ final class RelayPaymentsRepositoryTests: XCTestCase {
 
     // MARK: Listing
 
-    func testListsThePaymentsOfTheAccount() async throws {
+    func testListsTheHiysOfTheAccount() async throws {
         let sample = try RelaySample("claims-list")
         let r = try rig(["GET /v1/claims": [sample.replying()]])
-        let payments = try await r.repository().payments(for: EscrowRig.sender)
-        XCTAssertEqual(payments.count, 3)
+        let hiys = try await r.repository().hiys(for: EscrowRig.sender)
+        XCTAssertEqual(hiys.count, 3)
         let requests = await r.transport.requests
         XCTAssertEqual(requests.first?.url?.query, "account=\(EscrowRig.sender.string)")
     }
@@ -26,7 +26,7 @@ final class RelayPaymentsRepositoryTests: XCTestCase {
     func testAnOfflineListingThrowsAndTheCallerKeepsWhatItHad() async throws {
         let r = try EscrowRig(transport: ScriptedTransport(failing: URLError(.notConnectedToInternet)))
         do {
-            _ = try await r.repository().payments(for: EscrowRig.sender)
+            _ = try await r.repository().hiys(for: EscrowRig.sender)
             XCTFail("a failed read returned a list")
         } catch {}
     }
@@ -36,23 +36,23 @@ final class RelayPaymentsRepositoryTests: XCTestCase {
     func testAcceptPreparesChecksSignsAndSubmitsAClaim() async throws {
         let log = SponsorshipLog()
         let r = try rig([
-            claimKey: [try RelaySample("prepare-claim").replying()],
-            "POST /v1/claims/submit": [try RelaySample("claim-attested").replying()],
+            claimKey: [try RelaySample("prepare-accept").replying()],
+            "POST /v1/claims/submit": [try RelaySample("accept-attested").replying()],
         ])
         let relayer = HiyRelayerClient(relay: r.relay, log: log)
         try await r.repository(relayer: relayer).settle(.accept, claimID: EscrowRig.claimID, as: EscrowRig.recipient)
 
         let prepare = try await r.transport.firstBody(for: claimKey)
-        XCTAssertEqual(prepare["kind"] as? String, "claim")
+        XCTAssertEqual(prepare["kind"] as? String, "accept")
         XCTAssertEqual(prepare["account"] as? String, EscrowRig.recipient.string)
         XCTAssertEqual(prepare["claimId"] as? String, EscrowRig.claimID.hex)
-        XCTAssertEqual(prepare["idempotencyKey"] as? String, "settle-claim-\(EscrowRig.claimID.hex)")
+        XCTAssertEqual(prepare["idempotencyKey"] as? String, "settle-accept-\(EscrowRig.claimID.hex)")
 
         let submit = try await r.transport.firstBody(for: "POST /v1/claims/submit")
-        let prepared = try RelaySample("prepare-claim").responseObject["authEntryXdr"] as? String
+        let prepared = try RelaySample("prepare-accept").responseObject["authEntryXdr"] as? String
         XCTAssertNotEqual(submit["signedAuthEntryXdr"] as? String, prepared, "the entry was signed before it was sent")
         let sponsored = await log.entries
-        XCTAssertEqual(sponsored.map(\.kind), [.claim], "the transaction the relayer paid for is logged")
+        XCTAssertEqual(sponsored.map(\.kind), [.accept], "the transaction the relayer paid for is logged")
         XCTAssertEqual(sponsored.first?.claimID, EscrowRig.claimID)
     }
 
@@ -62,8 +62,8 @@ final class RelayPaymentsRepositoryTests: XCTestCase {
         let deployed = try JSONSerialization.data(withJSONObject: ["address": EscrowRig.recipient.string])
         let r = try rig([
             "POST /v1/accounts/deploy": [.init(status: 200, body: deployed)],
-            claimKey: [try RelaySample("prepare-claim").replying()],
-            "POST /v1/claims/submit": [try RelaySample("claim-attested").replying()],
+            claimKey: [try RelaySample("prepare-accept").replying()],
+            "POST /v1/claims/submit": [try RelaySample("accept-attested").replying()],
         ])
         let identity = RelaySendService.WalletIdentity(credentialID: Data([9, 9, 9, 9]), publicKey65: Data(repeating: 4, count: 65))
         try await r.repository(identity: identity).settle(.accept, claimID: EscrowRig.claimID, as: EscrowRig.recipient)
@@ -77,8 +77,8 @@ final class RelayPaymentsRepositoryTests: XCTestCase {
 
     func testDeclineSendsADeclineWithItsOwnKey() async throws {
         let r = try rig([
-            claimKey: [try RelaySample("prepare-claim").replying()],
-            "POST /v1/claims/submit": [try RelaySample("claim-attested").replying()],
+            claimKey: [try RelaySample("prepare-accept").replying()],
+            "POST /v1/claims/submit": [try RelaySample("accept-attested").replying()],
         ])
         // The guard checks the entry against the intent: a claim entry is not a decline, so a decline is refused before signing.
         do {
@@ -96,7 +96,7 @@ final class RelayPaymentsRepositoryTests: XCTestCase {
 
     func testAnEntryForAnotherClaimIsNeverSigned() async throws {
         // The relay answers a claim for claim A with the entry of claim B. The passkey must never be asked.
-        let r = try rig([claimKey: [try RelaySample("prepare-claim").replying()]])
+        let r = try rig([claimKey: [try RelaySample("prepare-accept").replying()]])
         let other = try ClaimID(hex: String(repeating: "ab", count: 32))
         do {
             try await r.repository().settle(.accept, claimID: other, as: EscrowRig.recipient)
@@ -109,11 +109,11 @@ final class RelayPaymentsRepositoryTests: XCTestCase {
         XCTAssertTrue(submitted.isEmpty)
     }
 
-    func testAnExpiredPaymentSaysSoAndNothingIsSigned() async throws {
+    func testAnExpiredHiySaysSoAndNothingIsSigned() async throws {
         let r = try rig([claimKey: [RelaySample.error(status: 410, code: "expired", message: "the claim has expired")]])
         do {
             try await r.repository().settle(.accept, claimID: EscrowRig.claimID, as: EscrowRig.recipient)
-            XCTFail("an expired payment was accepted")
+            XCTFail("an expired hiy was accepted")
         } catch {
             XCTAssertEqual(error.message, "This hiy expired. The money went back to the sender.")
         }
@@ -121,14 +121,14 @@ final class RelayPaymentsRepositoryTests: XCTestCase {
         XCTAssertEqual(paths, [claimKey])
     }
 
-    func testAnAlreadySettledPaymentSaysSo() async throws {
+    func testAnAlreadySettledHiySaysSo() async throws {
         let r = try rig([
             claimKey: [RelaySample.error(status: 409, code: "conflict", message: "the claim is already claimed")],
-            "GET /v1/claims/\(EscrowRig.claimID.hex)": [try Self.claimReply(state: "claimed")],
+            "GET /v1/claims/\(EscrowRig.claimID.hex)": [try Self.claimReply(state: "accepted")],
         ])
         do {
             try await r.repository().settle(.accept, claimID: EscrowRig.claimID, as: EscrowRig.recipient)
-            XCTFail("a settled payment was accepted again")
+            XCTFail("a settled hiy was accepted again")
         } catch {
             XCTAssertEqual(error.message, "This hiy was already settled.")
         }
@@ -151,7 +151,7 @@ final class RelayPaymentsRepositoryTests: XCTestCase {
             "preparedId": "prep_01J2ESCROWCLAIM00000000001", "status": "success", "txHash": String(repeating: "a", count: 64),
         ])
         let r = try rig([
-            claimKey: [try RelaySample("prepare-claim").replying()],
+            claimKey: [try RelaySample("prepare-accept").replying()],
             "POST /v1/claims/submit": [.init(body: pending)],
             "GET /v1/claims/prepared/prep_01J2ESCROWCLAIM00000000001": [.init(body: status)],
         ])
@@ -167,7 +167,7 @@ final class RelayPaymentsRepositoryTests: XCTestCase {
             "failure": ["code": "transaction_failed", "message": "the escrow rejected the call"],
         ])
         let r = try rig([
-            claimKey: [try RelaySample("prepare-claim").replying()],
+            claimKey: [try RelaySample("prepare-accept").replying()],
             "POST /v1/claims/submit": [.init(body: pending)],
             "GET /v1/claims/prepared/prep_01J2ESCROWCLAIM00000000001": [.init(body: status)],
         ])
@@ -185,7 +185,7 @@ final class RelayPaymentsRepositoryTests: XCTestCase {
         let log = SponsorshipLog()
         let r = try rig([
             "POST /v1/phone/verify": [try RelaySample("phone-verify").replying()],
-            "POST /v1/claims/claim": [try RelaySample("claim-attested").replying()],
+            "POST /v1/claims/accept": [try RelaySample("accept-attested").replying()],
         ])
         let relayer = HiyRelayerClient(relay: r.relay, log: log)
         try await r.repository(relayer: relayer).settleWithPhone(
@@ -193,15 +193,15 @@ final class RelayPaymentsRepositoryTests: XCTestCase {
 
         let verify = try await r.transport.firstBody(for: "POST /v1/phone/verify")
         XCTAssertEqual(verify["code"] as? String, "123456")
-        XCTAssertEqual(verify["op"] as? String, "claim")
-        let claim = try await r.transport.firstBody(for: "POST /v1/claims/claim")
-        let expected = try XCTUnwrap(RelaySample("claim-attested").request)
+        XCTAssertEqual(verify["op"] as? String, "accept")
+        let claim = try await r.transport.firstBody(for: "POST /v1/claims/accept")
+        let expected = try XCTUnwrap(RelaySample("accept-attested").request)
         XCTAssertEqual(claim["attestation"] as? String, expected["attestation"] as? String)
         XCTAssertEqual(claim["validUntil"] as? Int, expected["validUntil"] as? Int)
         XCTAssertEqual(claim["recipient"] as? String, EscrowRig.recipient.string)
         XCTAssertNil(claim["signedAuthEntryXdr"], "an attested claim carries no user signature")
         let sponsored = await log.entries
-        XCTAssertEqual(sponsored.map(\.kind), [.claim])
+        XCTAssertEqual(sponsored.map(\.kind), [.accept])
     }
 
     func testAWrongCodeIsRefusedInWords() async throws {

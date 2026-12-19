@@ -57,7 +57,7 @@ struct EscrowWorld {
     func createKnown() -> EscrowIntent { .create(from: sender, claimID: claimID, recipient: recipient, amount: amount) }
     /// A created claim for someone not yet on Hiy.
     func createPhone() -> EscrowIntent { .create(from: sender, claimID: claimID, recipient: nil, amount: amount) }
-    func claim() -> EscrowIntent { .claim(account: recipient, claimID: claimID) }
+    func accept() -> EscrowIntent { .accept(account: recipient, claimID: claimID) }
     func decline() -> EscrowIntent { .decline(account: recipient, claimID: claimID) }
 
     // MARK: Entries
@@ -90,7 +90,7 @@ struct EscrowWorld {
         return SorobanAuthorizationEntryXDR(credentials: try credentials(sender), rootInvocation: root)
     }
 
-    /// The unsigned entry for `claim` or `decline` by the recipient.
+    /// The unsigned entry for `accept` or `decline` by the recipient.
     func settleEntry(_ function: String) throws -> SorobanAuthorizationEntryXDR {
         let root = SorobanAuthorizedInvocationXDR(
             function: try call(escrow, function, [.bytes(claimID.data), try address(recipient), .void, .u64(0)]), subInvocations: [])

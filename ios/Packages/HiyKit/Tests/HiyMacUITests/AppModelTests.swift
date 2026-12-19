@@ -15,7 +15,7 @@ private actor ScriptedSend: SendService {
     private var results: [Result<SendReceipt, SendFailure>]
     private(set) var keys: [String] = []
     init(_ results: [Result<SendReceipt, SendFailure>]) { self.results = results }
-    func send(_ payment: OutgoingPayment, idempotencyKey: String) async throws(SendFailure) -> SendReceipt {
+    func send(_ hiy: OutgoingHiy, idempotencyKey: String) async throws(SendFailure) -> SendReceipt {
         keys.append(idempotencyKey)
         let next = results.isEmpty ? .success(SendReceipt(txHash: String(repeating: "c", count: 64), confirmed: true)) : results.removeFirst()
         return try next.get()
@@ -59,7 +59,7 @@ final class AppModelTests: XCTestCase {
     }
 
     private func pay(_ model: AppModel, to person: Person, amount: String = "12", reason: String = "Taxi from the airport") async {
-        XCTAssertTrue(model.beginPayment(to: person))
+        XCTAssertTrue(model.beginHiy(to: person))
         let flow = model.send!
         for c in amount { flow.entry.press(c == "." ? .point : .digit(Int(String(c))!)) }
         flow.amountNext(); flow.reason = reason; flow.reasonNext(); flow.confirm()
@@ -97,9 +97,9 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(r.copied.withLock { $0 }, [address.string])
     }
 
-    func testPaymentIsRefusedWithoutAReadyWallet() async throws {
+    func testHiyIsRefusedWithoutAReadyWallet() async throws {
         let r = try await rig(ready: false)
-        XCTAssertFalse(r.model.beginPayment(to: SampleData.tobi))
+        XCTAssertFalse(r.model.beginHiy(to: SampleData.tobi))
         XCTAssertNil(r.model.send)
         XCTAssertNotNil(r.model.sendUnavailableReason)
     }
@@ -108,7 +108,7 @@ final class AppModelTests: XCTestCase {
         let r = try await rig(balance: "100")
         await pay(r.model, to: SampleData.tobi)
         let thread = r.model.threads["tobi"] ?? []
-        let cards = thread.compactMap { item -> PaymentCard? in if case .payment(let c) = item { return c } else { return nil } }
+        let cards = thread.compactMap { item -> HiyCard? in if case .hiy(let c) = item { return c } else { return nil } }
         XCTAssertEqual(cards.count, 1)
         XCTAssertEqual(cards.first?.status, .sent)
         XCTAssertEqual(cards.first?.isSample, false)
@@ -118,13 +118,13 @@ final class AppModelTests: XCTestCase {
     }
 
     func testFailedSendShowsAFailedCardAndOneCountInTheFooter() async throws {
-        let failure = SendFailure(reason: .other, message: "The payment didn't go through. Try again.")
+        let failure = SendFailure(reason: .other, message: "The hiy didn't go through. Try again.")
         let r = try await rig(sends: [.failure(failure)])
         await pay(r.model, to: SampleData.tobi)
-        XCTAssertEqual(r.model.failedPaymentCount(in: "tobi"), 1)
-        r.model.retryFailedPayment()
+        XCTAssertEqual(r.model.failedHiyCount(in: "tobi"), 1)
+        r.model.retryFailedHiy()
         await r.model.send?.waitUntilSettled()
-        XCTAssertEqual(r.model.failedPaymentCount(in: "tobi"), 0)
+        XCTAssertEqual(r.model.failedHiyCount(in: "tobi"), 0)
         let keys = await r.send.keys
         XCTAssertEqual(keys.count, 2)
         XCTAssertEqual(keys[0], keys[1], "the retry of an unknown outcome keeps the idempotency key")
@@ -134,22 +134,22 @@ final class AppModelTests: XCTestCase {
         let closed = SendFailure(reason: .closedByRelay, message: "closed")
         let r = try await rig(sends: [.failure(closed)])
         await pay(r.model, to: SampleData.tobi)
-        r.model.retryFailedPayment()
+        r.model.retryFailedHiy()
         await r.model.send?.waitUntilSettled()
-        let cards = (r.model.threads["tobi"] ?? []).compactMap { item -> PaymentCard? in if case .payment(let c) = item { return c } else { return nil } }
+        let cards = (r.model.threads["tobi"] ?? []).compactMap { item -> HiyCard? in if case .hiy(let c) = item { return c } else { return nil } }
         XCTAssertEqual(cards.count, 1, "the retry updates the same card, it does not add another")
         XCTAssertEqual(cards.first?.status, .sent)
     }
 
-    func testAPaymentThatFailedOfflineGoesAgainWhenTheNetworkReturns() async throws {
+    func testAHiyThatFailedOfflineGoesAgainWhenTheNetworkReturns() async throws {
         let offline = SendFailure(reason: .offline, message: "You're offline. Hiy will send when you're back.")
         let r = try await rig(sends: [.failure(offline)])
         r.model.setOnline(false)
         await pay(r.model, to: SampleData.tobi)
-        XCTAssertEqual(r.model.failedPaymentCount(in: "tobi"), 1)
+        XCTAssertEqual(r.model.failedHiyCount(in: "tobi"), 1)
         r.model.setOnline(true)
         await r.model.send?.waitUntilSettled()
-        XCTAssertEqual(r.model.failedPaymentCount(in: "tobi"), 0)
+        XCTAssertEqual(r.model.failedHiyCount(in: "tobi"), 0)
         let keys = await r.send.keys
         XCTAssertEqual(keys.count, 2)
     }
@@ -172,7 +172,7 @@ final class AppModelTests: XCTestCase {
         r.model.acceptIncoming(id: id)
         r.model.declineIncoming(id: id)
         XCTAssertEqual(r.model.walletHistory.filter { $0.id == "wallet-\(id)" }.count, 1)
-        guard case .payment(let card)? = r.model.threads["me"]?.first else { return XCTFail() }
+        guard case .hiy(let card)? = r.model.threads["me"]?.first else { return XCTFail() }
         XCTAssertEqual(card.status, .accepted)
         XCTAssertTrue(card.isSample)
     }
@@ -185,7 +185,7 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(r.model.hiyve.settled.dollarsDisplay, "$84.00")
         XCTAssertEqual(r.model.walletHistory.filter { $0.id == "wallet-hiyve" }.count, 1)
         let keys = await r.send.keys
-        XCTAssertTrue(keys.isEmpty, "no payment reached the network")
+        XCTAssertTrue(keys.isEmpty, "no hiy reached the network")
     }
 
     func testNotesGoToTheSelectedConversationAndEmptyOnesAreIgnored() async throws {

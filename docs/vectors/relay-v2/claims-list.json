@@ -25,7 +25,7 @@
         "reason": "Coffee",
         "createdAt": 1797546600,
         "expiresAt": 1797633000,
-        "state": "claimed",
+        "state": "accepted",
         "createTxHash": "cdc2e01cc6580ab60e130053c28ec3e8d35e1b201ac01cac5b80f9b32e138d06",
         "settleTxHash": "e40c136e211a1d06db167b76c775128ee7c6b5753687f0f6b9b6c777fa6d69ab"
       },

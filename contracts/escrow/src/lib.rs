@@ -10,7 +10,7 @@
 //! ```text
 //!            create_claim
 //!                |
-//!              Open --- claim (before expires_at) ----> Claimed   (USDC -> recipient)
+//!              Open --- accept (before expires_at) ---> Accepted   (USDC -> recipient)
 //!                |  \-- decline (before expires_at) --> Declined  (USDC -> sender)
 //!                \----- refund (at/after expires_at) -> Refunded  (USDC -> sender)
 //! ```
@@ -18,11 +18,11 @@
 //! Every transition leaves `Open` exactly once, so a claim pays out at most once.
 //! The new state is written before the token transfer (checks-effects-interactions).
 //!
-//! # Who may claim
+//! # Who may accept
 //!
-//! * `recipient = Some(r)` (recipient already on Hiy): `claim` / `decline` must be
+//! * `recipient = Some(r)` (recipient already on Hiy): `accept` / `decline` must be
 //!   called with `recipient == r` and `r` must authorise the call. No attestation.
-//! * `recipient = None` (recipient not on Hiy yet): `claim` / `decline` need an
+//! * `recipient = None` (recipient not on Hiy yet): `accept` / `decline` need an
 //!   ed25519 attestation from the `attester` key fixed at deploy time. The
 //!   attestation binds the funds to exactly one recipient address, so the relayer
 //!   may submit it and no recipient auth is required in this branch.
@@ -34,7 +34,7 @@
 //! | bytes | content |
 //! |-------|---------|
 //! | 13    | ASCII `hiy-escrow-v1` (domain separator) |
-//! | 1     | op: `0x01` claim, `0x02` decline |
+//! | 1     | op: `0x01` accept, `0x02` decline |
 //! | 56    | this escrow's own `C...` strkey, ASCII |
 //! | 32    | `claim_id` |
 //! | 56    | recipient `G...` / `C...` strkey, ASCII |
@@ -45,7 +45,7 @@
 //!
 //! # Time
 //!
-//! `expires_at = ledger timestamp at create + 86_400`. A claim or decline needs
+//! `expires_at = ledger timestamp at create + 86_400`. An accept or decline needs
 //! `timestamp < expires_at`; a refund needs `timestamp >= expires_at`. There is
 //! no overlap and no gap. Refund is permissionless because it can only ever pay
 //! the stored sender.
@@ -60,13 +60,13 @@ use soroban_sdk::{
     BytesN, Env,
 };
 
-/// How long a claim stays claimable.
+/// How long a claim stays open.
 pub const CLAIM_LIFETIME_SECS: u64 = 86_400;
 
 /// Domain separator that prefixes every attestation message.
 pub const ATTESTATION_DOMAIN: &[u8; 13] = b"hiy-escrow-v1";
-/// Attestation operation byte for `claim`.
-pub const OP_CLAIM: u8 = 0x01;
+/// Attestation operation byte for `accept`.
+pub const OP_ACCEPT: u8 = 0x01;
 /// Attestation operation byte for `decline`.
 pub const OP_DECLINE: u8 = 0x02;
 /// Length of a `G...` or `C...` strkey.
@@ -90,7 +90,7 @@ pub enum Error {
     ClaimExists = 2,
     /// No claim with this `claim_id`.
     NoSuchClaim = 3,
-    /// The claim is already Claimed, Declined or Refunded.
+    /// The claim is already Accepted, Declined or Refunded.
     NotOpen = 4,
     /// Claim or decline attempted at or after `expires_at`.
     Expired = 5,
@@ -110,7 +110,7 @@ pub enum Error {
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub enum ClaimState {
     Open,
-    Claimed,
+    Accepted,
     Declined,
     Refunded,
 }
@@ -147,9 +147,9 @@ pub struct ClaimCreated {
     pub expires_at: u64,
 }
 
-#[contractevent(topics = ["claim_claimed"])]
+#[contractevent(topics = ["claim_accepted"])]
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ClaimClaimed {
+pub struct ClaimAccepted {
     #[topic]
     pub claim_id: BytesN<32>,
     pub recipient: Address,
@@ -189,7 +189,7 @@ fn append_strkey(env: &Env, out: &mut Bytes, addr: &Address) -> Result<(), Error
 
 /// Digest the attester signs, for an explicit escrow `contract` address.
 ///
-/// `op` is [`OP_CLAIM`] or [`OP_DECLINE`]. See the crate docs for the layout.
+/// `op` is [`OP_ACCEPT`] or [`OP_DECLINE`]. See the crate docs for the layout.
 /// Exposed with an explicit contract address so tests (and the TypeScript
 /// vectors) can compute it outside a contract invocation.
 pub fn attestation_digest_for(
@@ -256,7 +256,7 @@ fn bump_instance(env: &Env) {
         .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
 }
 
-/// Shared body of `claim` and `decline`: they differ only in the attestation op
+/// Shared body of `accept` and `decline`: they differ only in the attestation op
 /// and in who is paid.
 fn settle(
     env: &Env,
@@ -303,11 +303,11 @@ fn settle(
 
     // Effects before interactions.
     let amount = claim.amount;
-    if op == OP_CLAIM {
-        claim.state = ClaimState::Claimed;
+    if op == OP_ACCEPT {
+        claim.state = ClaimState::Accepted;
         save_claim(env, claim_id, &claim);
         pay(env, recipient, amount);
-        ClaimClaimed {
+        ClaimAccepted {
             claim_id: claim_id.clone(),
             recipient: recipient.clone(),
             amount,
@@ -395,7 +395,7 @@ impl Escrow {
     }
 
     /// Pays the claim to `recipient`. Only before `expires_at`.
-    pub fn claim(
+    pub fn accept(
         env: Env,
         claim_id: BytesN<32>,
         recipient: Address,
@@ -404,7 +404,7 @@ impl Escrow {
     ) -> Result<(), Error> {
         settle(
             &env,
-            OP_CLAIM,
+            OP_ACCEPT,
             &claim_id,
             &recipient,
             attestation,
@@ -412,7 +412,7 @@ impl Escrow {
         )
     }
 
-    /// Returns the claim to its sender immediately. Same checks as `claim`, but
+    /// Returns the claim to its sender immediately. Same checks as `accept`, but
     /// an attestation-gated claim needs a *decline* attestation.
     pub fn decline(
         env: Env,

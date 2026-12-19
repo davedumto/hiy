@@ -18,7 +18,7 @@ final class EscrowInvocationGuardTests: XCTestCase {
         guardian = try world.guardian()
         createPhoneEntry = try world.createEntry(recipient: nil)
         createKnownEntry = try world.createEntry(recipient: world.recipient)
-        claimEntry = try world.settleEntry("claim")
+        claimEntry = try world.settleEntry("accept")
         declineEntry = try world.settleEntry("decline")
     }
 
@@ -71,7 +71,7 @@ final class EscrowInvocationGuardTests: XCTestCase {
     }
 
     func testAcceptsClaimAndDecline() {
-        accepts(claimEntry, world.claim())
+        accepts(claimEntry, world.accept())
         accepts(declineEntry, world.decline())
     }
 
@@ -85,7 +85,7 @@ final class EscrowInvocationGuardTests: XCTestCase {
 
     func testAcceptsAnEntryAfterItIsSigned() throws {
         // The signature and expiration ledger are not part of what the guard checks.
-        for (entry, intent) in [(createPhoneEntry!, world.createPhone()), (claimEntry!, world.claim())] {
+        for (entry, intent) in [(createPhoneEntry!, world.createPhone()), (claimEntry!, world.accept())] {
             var signed = entry
             signed = try AuthEntrySigner.place(.bytes(Data(repeating: 1, count: 64)), expirationLedger: 99, in: signed)
             accepts(signed, intent)
@@ -121,7 +121,7 @@ final class EscrowInvocationGuardTests: XCTestCase {
 
     func testAGuardForAnotherEscrowRefusesTheEntry() throws {
         let other = EscrowInvocationGuard(escrowContract: try StellarAddress(Sample.otherContract), usdcContract: world.usdc)
-        for (entry, intent) in [(createPhoneEntry!, world.createPhone()), (claimEntry!, world.claim()), (declineEntry!, world.decline())] {
+        for (entry, intent) in [(createPhoneEntry!, world.createPhone()), (claimEntry!, world.accept()), (declineEntry!, world.decline())] {
             XCTAssertThrowsError(try other.verify(entry, intent: intent)) { XCTAssertEqual(($0 as? InvocationGuardError)?.field, .escrowContract) }
         }
     }
@@ -143,7 +143,7 @@ final class EscrowInvocationGuardTests: XCTestCase {
         XCTAssertThrowsError(try guardian.verify(createPhoneEntry, intent: .create(from: world.sender, claimID: world.claimID, recipient: nil, amount: .zero))) {
             XCTAssertEqual($0 as? EscrowIntentError, .amountNotPositive)
         }
-        XCTAssertThrowsError(try guardian.verify(claimEntry, intent: .claim(account: account, claimID: world.claimID))) {
+        XCTAssertThrowsError(try guardian.verify(claimEntry, intent: .accept(account: account, claimID: world.claimID))) {
             XCTAssertEqual($0 as? EscrowIntentError, .accountNotContract)
         }
         XCTAssertThrowsError(try guardian.verify(declineEntry, intent: .decline(account: account, claimID: world.claimID))) {
@@ -177,7 +177,7 @@ final class EscrowInvocationGuardTests: XCTestCase {
 
     func testRejectsAnIntentForAnotherAccount() throws {
         rejects(createPhoneEntry, .create(from: world.recipient, claimID: world.claimID, recipient: nil, amount: world.amount), .credentialsAddress)
-        rejects(claimEntry, .claim(account: world.sender, claimID: world.claimID), .credentialsAddress)
+        rejects(claimEntry, .accept(account: world.sender, claimID: world.claimID), .credentialsAddress)
         rejects(declineEntry, .decline(account: world.sender, claimID: world.claimID), .credentialsAddress)
     }
 
@@ -208,7 +208,7 @@ final class EscrowInvocationGuardTests: XCTestCase {
     func testRejectsAWrongRootFunction() throws {
         for (entry, intent) in cases() {
             let own = intent.functionName
-            for name in ["create_claim", "claim", "decline", "refund", "get_claim", "transfer", "Claim", "claim ", " claim", "create_claim ", "claim\0", ""] where name != own {
+            for name in ["create_claim", "accept", "decline", "refund", "get_claim", "transfer", "Claim", "claim ", " claim", "create_claim ", "claim\0", ""] where name != own {
                 rejects(entry.editingRoot { $0.functionName = Data(name.utf8) }, intent, .function, name)
             }
             rejects(entry.editingRoot { $0.functionName = Data([0xff, 0xfe]) }, intent, .function, "non-UTF-8")
@@ -217,8 +217,8 @@ final class EscrowInvocationGuardTests: XCTestCase {
 
     func testRejectsAnEntryForAnotherOperationOfTheSameClaim() throws {
         rejects(claimEntry, world.decline(), .function)
-        rejects(declineEntry, world.claim(), .function)
-        rejects(createPhoneEntry, world.claim(), .credentialsAddress, "a create entry is signed by the sender, a claim by the recipient")
+        rejects(declineEntry, world.accept(), .function)
+        rejects(createPhoneEntry, world.accept(), .credentialsAddress, "a create entry is signed by the sender, a claim by the recipient")
         rejects(claimEntry, world.createPhone(), .credentialsAddress)
     }
 
@@ -244,7 +244,7 @@ final class EscrowInvocationGuardTests: XCTestCase {
                 ("33 bytes", .bytes(world.claimID.data + [0])),
                 ("empty bytes", .bytes(Data())),
                 ("a string", .string(Data(world.claimID.hex.utf8))),
-                ("a symbol", .symbol("claim")),
+                ("a symbol", .symbol("accept")),
                 ("a u32", .u32(1)),
                 ("void", .void),
                 ("an address", try address(Sample.sender)),
@@ -258,7 +258,7 @@ final class EscrowInvocationGuardTests: XCTestCase {
     func testRejectsAnIntentForAnotherClaim() throws {
         let other = try ClaimID(hex: Sample.claim3)
         rejects(createPhoneEntry, .create(from: world.sender, claimID: other, recipient: nil, amount: world.amount), .claimID)
-        rejects(claimEntry, .claim(account: world.recipient, claimID: other), .claimID)
+        rejects(claimEntry, .accept(account: world.recipient, claimID: other), .claimID)
         rejects(declineEntry, .decline(account: world.recipient, claimID: other), .claimID)
     }
 
@@ -383,7 +383,7 @@ final class EscrowInvocationGuardTests: XCTestCase {
     }
 
     func testRejectsAFundingCallToAnotherFunction() throws {
-        for name in ["transfer_from", "approve", "mint", "burn", "Transfer", "transfer ", "claim", "create_claim", ""] {
+        for name in ["transfer_from", "approve", "mint", "burn", "Transfer", "transfer ", "accept", "create_claim", ""] {
             rejects(createPhoneEntry.editingSub { $0.functionName = Data(name.utf8) }, world.createPhone(), .function, name)
         }
         rejects(createPhoneEntry.editingSub { $0.functionName = Data([0xff]) }, world.createPhone(), .function, "non-UTF-8")
@@ -425,7 +425,7 @@ final class EscrowInvocationGuardTests: XCTestCase {
     // MARK: claim and decline arguments
 
     private func settleCases() -> [(String, SorobanAuthorizationEntryXDR, EscrowIntent)] {
-        [("claim", claimEntry, world.claim()), ("decline", declineEntry, world.decline())]
+        [("accept", claimEntry, world.accept()), ("decline", declineEntry, world.decline())]
     }
 
     func testRejectsAWrongRecipientArgumentInClaimAndDecline() throws {
@@ -486,7 +486,7 @@ final class EscrowInvocationGuardTests: XCTestCase {
             XCTAssertTrue(text.contains("99"), text)
         }
         let wrongClaim = claimEntry.editingRoot { $0.args[0] = .bytes(Data(count: 32)) }
-        XCTAssertThrowsError(try guardian.verify(wrongClaim, intent: world.claim())) { error in
+        XCTAssertThrowsError(try guardian.verify(wrongClaim, intent: world.accept())) { error in
             let text = String(describing: error)
             XCTAssertTrue(text.contains("claimID"), text)
             XCTAssertTrue(text.contains(Sample.claim1), text)
@@ -500,8 +500,8 @@ final class EscrowInvocationGuardTests: XCTestCase {
             (createPhoneEntry.editingRoot { $0.contractAddress = try! self.world.usdc.scAddress() }, world.createPhone()),
             (createPhoneEntry.editingRoot { $0.args[1] = .void }, world.createPhone()),
             (createPhoneEntry.editingRoot { $0.args[2] = try! self.address(Sample.sender) }, world.createPhone()),
-            (claimEntry.editingRoot { $0.args[2] = .u32(1) }, world.claim()),
-            (claimEntry.editingRoot { $0.args[3] = .u64(5) }, world.claim()),
+            (claimEntry.editingRoot { $0.args[2] = .u32(1) }, world.accept()),
+            (claimEntry.editingRoot { $0.args[3] = .u64(5) }, world.accept()),
         ]
         for (entry, intent) in probes {
             do { try guardian.verify(entry, intent: intent) } catch let error as InvocationGuardError { seen.insert(error.field) }
@@ -513,7 +513,7 @@ final class EscrowInvocationGuardTests: XCTestCase {
 
     /// One correct entry and its intent for each of the four shapes.
     private func cases() -> [(SorobanAuthorizationEntryXDR, EscrowIntent)] {
-        [(createPhoneEntry, world.createPhone()), (createKnownEntry, world.createKnown()), (claimEntry, world.claim()), (declineEntry, world.decline())]
+        [(createPhoneEntry, world.createPhone()), (createKnownEntry, world.createKnown()), (claimEntry, world.accept()), (declineEntry, world.decline())]
     }
 }
 
@@ -522,7 +522,7 @@ private extension EscrowIntent {
     var functionName: String {
         switch self {
         case .create: EscrowInvocationGuard.createFunction
-        case .claim: EscrowInvocationGuard.claimFunction
+        case .accept: EscrowInvocationGuard.acceptFunction
         case .decline: EscrowInvocationGuard.declineFunction
         }
     }
@@ -531,7 +531,7 @@ private extension EscrowIntent {
     var claimIDSlot: Int {
         switch self {
         case .create: 1
-        case .claim, .decline: 0
+        case .accept, .decline: 0
         }
     }
 }

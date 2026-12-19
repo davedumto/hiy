@@ -90,7 +90,7 @@ const claimPrepareBase = { account: contractAddress, claimId, idempotencyKey: id
 export const claimPrepareRequest = z
   .discriminatedUnion("kind", [
     z.object({ kind: z.literal("create"), ...claimPrepareBase, amount: baseUnits, recipient: anyAddress.optional(), phone: phoneNumber.optional(), reason }).strict(),
-    z.object({ kind: z.literal("claim"), ...claimPrepareBase }).strict(),
+    z.object({ kind: z.literal("accept"), ...claimPrepareBase }).strict(),
     z.object({ kind: z.literal("decline"), ...claimPrepareBase }).strict(),
   ])
   .superRefine((req, ctx) => {
@@ -99,24 +99,24 @@ export const claimPrepareRequest = z
       ctx.addIssue({ code: "custom", message: "give either recipient (already on Hiy) or phone (not yet on Hiy), not both and not neither", path: ["recipient"] });
     }
     if (req.recipient !== undefined && req.recipient === req.account) {
-      ctx.addIssue({ code: "custom", message: "a payment to your own account is not allowed", path: ["recipient"] });
+      ctx.addIssue({ code: "custom", message: "a hiy to your own account is not allowed", path: ["recipient"] });
     }
   });
 
-export const attestedClaimRequest = z
-  .object({ claimId, recipient: contractAddress, op: z.enum(["claim", "decline"]), attestation: attestationHex, validUntil: unixSeconds, idempotencyKey: identifier })
+export const attestedAcceptRequest = z
+  .object({ claimId, recipient: contractAddress, op: z.enum(["accept", "decline"]), attestation: attestationHex, validUntil: unixSeconds, idempotencyKey: identifier })
   .strict();
 export const refundRequest = z.object({ claimId, idempotencyKey: identifier }).strict();
-export const claimCallResponse = z.object({ txHash, status: z.enum(["success", "pending"]) }).strict();
+export const acceptCallResponse = z.object({ txHash, status: z.enum(["success", "pending"]) }).strict();
 
 export const phoneStartRequest = z.object({ claimId, phone: phoneNumber }).strict();
 export const phoneStartResponse = z.object({ status: z.literal("sent") }).strict();
 export const phoneVerifyRequest = z
-  .object({ claimId, phone: phoneNumber, code: z.string().regex(/^[0-9]{6}$/, "must be the 6 digit code"), recipient: contractAddress, op: z.enum(["claim", "decline"]) })
+  .object({ claimId, phone: phoneNumber, code: z.string().regex(/^[0-9]{6}$/, "must be the 6 digit code"), recipient: contractAddress, op: z.enum(["accept", "decline"]) })
   .strict();
-export const phoneVerifyResponse = z.object({ attestation: attestationHex, validUntil: unixSeconds, op: z.enum(["claim", "decline"]) }).strict();
+export const phoneVerifyResponse = z.object({ attestation: attestationHex, validUntil: unixSeconds, op: z.enum(["accept", "decline"]) }).strict();
 
-export const claimState = z.enum(["open", "claimed", "declined", "refunded"]);
+export const claimState = z.enum(["open", "accepted", "declined", "refunded"]);
 export const claimView = z
   .object({
     claimId, sender: contractAddress, recipient: anyAddress.nullable(), recipientIsPhone: z.boolean(), amount: z.string(), reason: z.string(),
@@ -128,7 +128,7 @@ export const claimsQuery = z.object({ account: contractAddress }).strict();
 export const claimParams = z.object({ claimId }).strict();
 
 export type ClaimPrepareRequest = z.infer<typeof claimPrepareRequest>;
-export type AttestedClaimRequest = z.infer<typeof attestedClaimRequest>;
+export type AttestedAcceptRequest = z.infer<typeof attestedAcceptRequest>;
 export type RefundRequest = z.infer<typeof refundRequest>;
 export type PhoneStartRequest = z.infer<typeof phoneStartRequest>;
 export type PhoneVerifyRequest = z.infer<typeof phoneVerifyRequest>;

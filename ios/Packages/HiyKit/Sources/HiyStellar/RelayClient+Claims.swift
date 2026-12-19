@@ -8,14 +8,14 @@ import HiyCore
 
 /// The two things a recipient can do with an open claim.
 public enum ClaimOp: String, Sendable, Equatable, Codable {
-    case claim
+    case accept
     case decline
 }
 
 /// The contract's state of a claim (`ClaimState` in `contracts/escrow`), lowercase on the wire.
 public enum ClaimState: String, Sendable, Equatable, Codable {
     case open
-    case claimed
+    case accepted
     case declined
     case refunded
 }
@@ -132,7 +132,7 @@ extension RelayClient {
     public static let maximumReasonLength = 140
 
     /// `POST /v1/claims/prepare`. The signer is `intent.account`: the sender for `create`, the recipient
-    /// for `claim` and `decline`. `reason` is required for `create` (it is stored by the relay and shown
+    /// for `accept` and `decline`. `reason` is required for `create` (it is stored by the relay and shown
     /// in the thread); `recipientPhone` (E.164) is required exactly when a created claim has no recipient.
     /// Both are refused for claim and decline.
     public func prepareClaim(
@@ -158,17 +158,17 @@ extension RelayClient {
             from: try await send(request(method: "GET", path: "/v1/claims/prepared/\(preparedID)", body: nil)), expecting: preparedID)
     }
 
-    /// `POST /v1/claims/claim`: claim or decline with the relay's attestation. No user signature. The relay
+    /// `POST /v1/claims/accept`: claim or decline with the relay's attestation. No user signature. The relay
     /// submits it as given; the contract decides whether the attestation is valid.
-    public func attestedClaim(
+    public func attestedAccept(
         claimID: ClaimID, recipient: StellarAddress, attestation: ClaimAttestation, idempotencyKey: String
     ) async throws -> SubmittedHiy {
         try Self.validate(idempotencyKey: idempotencyKey)
         try Self.requireContract(recipient)
-        let body = AttestedClaimRequest(
+        let body = AttestedAcceptRequest(
             claimId: claimID.hex, recipient: recipient.string, op: attestation.op, attestation: attestation.signature.hexString,
             validUntil: attestation.validUntil, idempotencyKey: idempotencyKey)
-        return try settledHiy(from: try await post("/v1/claims/claim", body))
+        return try settledHiy(from: try await post("/v1/claims/accept", body))
     }
 
     /// `POST /v1/claims/refund`: anyone may ask; the contract pays only the stored sender, and only after
@@ -242,9 +242,9 @@ extension RelayClient {
             return PrepareClaimRequest(
                 kind: "create", account: from.string, claimId: claimID.hex, idempotencyKey: idempotencyKey,
                 amount: amount.baseUnitsString, recipient: recipient?.string, phone: recipientPhone, reason: reason)
-        case .claim(let account, let claimID):
+        case .accept(let account, let claimID):
             try requireNoCreateDetails(recipientPhone: recipientPhone, reason: reason)
-            return PrepareClaimRequest(kind: "claim", account: account.string, claimId: claimID.hex, idempotencyKey: idempotencyKey)
+            return PrepareClaimRequest(kind: "accept", account: account.string, claimId: claimID.hex, idempotencyKey: idempotencyKey)
         case .decline(let account, let claimID):
             try requireNoCreateDetails(recipientPhone: recipientPhone, reason: reason)
             return PrepareClaimRequest(kind: "decline", account: account.string, claimId: claimID.hex, idempotencyKey: idempotencyKey)
@@ -301,7 +301,7 @@ private struct PrepareClaimRequest: Encodable {
     var reason: String?
 }
 
-private struct AttestedClaimRequest: Encodable {
+private struct AttestedAcceptRequest: Encodable {
     let claimId: String
     let recipient: String
     let op: ClaimOp

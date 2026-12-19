@@ -246,7 +246,7 @@ public final class MenuBarController: NSObject, NSWindowDelegate {
         menu.addItem(item(Copy.text("menu.item.search"), #selector(search)))
         let more = NSMenuItem(title: Copy.text("menu.item.more"), action: nil, keyEquivalent: "")
         let sub = NSMenu()
-        for conversation in SampleData.conversations + model.paymentConversations {
+        for conversation in SampleData.conversations + model.hiyConversations {
             let entry = NSMenuItem(title: conversation.title, action: #selector(openConversation(_:)), keyEquivalent: "")
             entry.representedObject = conversation.id
             entry.target = self
@@ -282,7 +282,7 @@ public final class MenuBarController: NSObject, NSWindowDelegate {
     @objc private func quit() { NSApp.terminate(nil) }
 
     @objc private func openConversation(_ sender: NSMenuItem) {
-        guard let id = sender.representedObject as? String, let conversation = (SampleData.conversations + model.paymentConversations).first(where: { $0.id == id }) else { return }
+        guard let id = sender.representedObject as? String, let conversation = (SampleData.conversations + model.hiyConversations).first(where: { $0.id == id }) else { return }
         if SampleData.conversations.contains(where: { $0.id == id }) { model.sampleDataOn = true }
         model.select(conversation)
         showPopover()

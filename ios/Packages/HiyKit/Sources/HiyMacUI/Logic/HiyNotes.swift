@@ -1,8 +1,8 @@
 import Foundation
 
-/// Who a payment was sent to, remembered on this Mac. The relay knows a payment to a phone number only as "a phone",
+/// Who a hiy was sent to, remembered on this Mac. The relay knows a hiy to a phone number only as "a phone",
 /// and never stores the number in what it lists (it would let anyone who asks learn who is owed money), so the name
-/// the user picked is kept here, keyed by the payment's claim id.
+/// the user picked is kept here, keyed by the hiy's claim id.
 public struct RecipientNote: Codable, Equatable, Sendable {
     public let personID: String
     public let name: String
@@ -18,13 +18,13 @@ public struct RecipientNote: Codable, Equatable, Sendable {
     }
 }
 
-public protocol PaymentNotesStore: Sendable {
+public protocol HiyNotesStore: Sendable {
     func load() -> [String: RecipientNote]
     func save(_ notes: [String: RecipientNote])
 }
 
 /// Keeps nothing past the process. Tests and previews.
-public final class MemoryPaymentNotes: PaymentNotesStore, @unchecked Sendable {
+public final class MemoryHiyNotes: HiyNotesStore, @unchecked Sendable {
     private let lock = NSLock()
     private var notes: [String: RecipientNote]
 
@@ -35,8 +35,8 @@ public final class MemoryPaymentNotes: PaymentNotesStore, @unchecked Sendable {
 }
 
 /// A JSON file in the app's own container. A file that cannot be read is treated as empty: the notes are a convenience,
-/// and the payments themselves never depend on them.
-public struct FilePaymentNotes: PaymentNotesStore {
+/// and the hiys themselves never depend on them.
+public struct FileHiyNotes: HiyNotesStore {
     private let url: URL
 
     public init(url: URL) { self.url = url }

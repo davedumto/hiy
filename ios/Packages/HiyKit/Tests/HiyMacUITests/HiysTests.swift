@@ -8,29 +8,29 @@ private func address(_ seed: String) -> StellarAddress {
     try! StellarAddress(kind: .contract, payload: Data(SHA256.hash(data: Data(seed.utf8))))
 }
 
-private func payment(
-    _ direction: Payment.Direction = .sent, state: ClaimState = .open, created: TimeInterval = 1_000, lifetime: TimeInterval = 86_400,
+private func hiy(
+    _ direction: Hiy.Direction = .sent, state: ClaimState = .open, created: TimeInterval = 1_000, lifetime: TimeInterval = 86_400,
     counterpart: StellarAddress? = nil
-) -> Payment {
-    Payment(
+) -> Hiy {
+    Hiy(
         claimID: .random(), direction: direction, counterpart: counterpart, amount: try! USDCAmount(parsing: "12"), reason: "Taxi",
         createdAt: Date(timeIntervalSince1970: created), expiresAt: Date(timeIntervalSince1970: created + lifetime), state: state)
 }
 
-final class PaymentCardStatusTests: XCTestCase {
+final class HiyCardStatusTests: XCTestCase {
     private let created = 1_000.0
     private func at(_ seconds: TimeInterval) -> Date { Date(timeIntervalSince1970: created + seconds) }
 
-    func testASentOpenPaymentWaitsUntilItsExpiryAndThenIsRefunding() {
-        let p = payment(created: created)
+    func testASentOpenHiyWaitsUntilItsExpiryAndThenIsRefunding() {
+        let p = hiy(created: created)
         XCTAssertEqual(p.cardStatus(now: at(0)), .waiting(expiresAt: at(86_400)))
         XCTAssertEqual(p.cardStatus(now: at(86_399)), .waiting(expiresAt: at(86_400)))
         XCTAssertEqual(p.cardStatus(now: at(86_400)), .refunding, "at the expiry second the contract refuses a claim")
         XCTAssertEqual(p.cardStatus(now: at(200_000)), .refunding)
     }
 
-    func testAReceivedOpenPaymentIsIncomingUntilItsExpiryAndThenExpired() {
-        let p = payment(.received, created: created)
+    func testAReceivedOpenHiyIsIncomingUntilItsExpiryAndThenExpired() {
+        let p = hiy(.received, created: created)
         XCTAssertEqual(p.cardStatus(now: at(0)), .incoming)
         XCTAssertEqual(p.cardStatus(now: at(86_399)), .incoming)
         XCTAssertEqual(p.cardStatus(now: at(86_400)), .expired)
@@ -38,16 +38,16 @@ final class PaymentCardStatusTests: XCTestCase {
 
     func testTheContractsStateWinsOverTheClock() {
         let late = at(500_000)
-        XCTAssertEqual(payment(.sent, state: .claimed, created: created).cardStatus(now: late), .accepted)
-        XCTAssertEqual(payment(.sent, state: .declined, created: created).cardStatus(now: late), .declined)
-        XCTAssertEqual(payment(.sent, state: .refunded, created: created).cardStatus(now: at(0)), .notClaimed, "refunded is refunded, whatever this Mac's clock says")
-        XCTAssertEqual(payment(.received, state: .claimed, created: created).cardStatus(now: late), .accepted)
-        XCTAssertEqual(payment(.received, state: .declined, created: created).cardStatus(now: late), .declined)
-        XCTAssertEqual(payment(.received, state: .refunded, created: created).cardStatus(now: at(0)), .expired)
+        XCTAssertEqual(hiy(.sent, state: .accepted, created: created).cardStatus(now: late), .accepted)
+        XCTAssertEqual(hiy(.sent, state: .declined, created: created).cardStatus(now: late), .declined)
+        XCTAssertEqual(hiy(.sent, state: .refunded, created: created).cardStatus(now: at(0)), .notClaimed, "refunded is refunded, whatever this Mac's clock says")
+        XCTAssertEqual(hiy(.received, state: .accepted, created: created).cardStatus(now: late), .accepted)
+        XCTAssertEqual(hiy(.received, state: .declined, created: created).cardStatus(now: late), .declined)
+        XCTAssertEqual(hiy(.received, state: .refunded, created: created).cardStatus(now: at(0)), .expired)
     }
 }
 
-final class PaymentFromRecordTests: XCTestCase {
+final class HiyFromRecordTests: XCTestCase {
     private func records() throws -> [ClaimRecord] {
         let sample = try RelaySample("claims-list")
         return try JSONDecoder().decode(ClaimsList.self, from: sample.response).claims
@@ -55,27 +55,27 @@ final class PaymentFromRecordTests: XCTestCase {
 
     private struct ClaimsList: Decodable { let claims: [ClaimRecord] }
 
-    func testTheSenderSeesSentPaymentsWithThePhoneRecipientUnknown() throws {
-        let sent = try records().compactMap { Payment($0, as: EscrowRig.sender) }
+    func testTheSenderSeesSentHiysWithThePhoneRecipientUnknown() throws {
+        let sent = try records().compactMap { Hiy($0, as: EscrowRig.sender) }
         XCTAssertEqual(sent.count, 3)
         XCTAssertTrue(sent.allSatisfy { $0.direction == .sent })
         XCTAssertNil(sent[0].counterpart, "a phone claim has no recipient address")
         XCTAssertEqual(sent[1].counterpart, EscrowRig.recipient)
-        XCTAssertEqual(sent.map(\.state), [.open, .claimed, .refunded])
+        XCTAssertEqual(sent.map(\.state), [.open, .accepted, .refunded])
         XCTAssertEqual(sent[0].expiresAt.timeIntervalSince(sent[0].createdAt), 86_400)
         XCTAssertEqual(sent[0].amount.dollarsDisplay, "$2.50")
         XCTAssertEqual(sent[0].reason, "Dinner on Friday")
     }
 
-    func testTheRecipientSeesAReceivedPaymentFromTheSender() throws {
-        let received = try records().compactMap { Payment($0, as: EscrowRig.recipient) }
+    func testTheRecipientSeesAReceivedHiyFromTheSender() throws {
+        let received = try records().compactMap { Hiy($0, as: EscrowRig.recipient) }
         XCTAssertEqual(received.count, 1)
         XCTAssertEqual(received[0].direction, .received)
         XCTAssertEqual(received[0].counterpart, EscrowRig.sender)
     }
 
     func testAnAccountThatIsNeitherSideHasNone() throws {
-        XCTAssertTrue(try records().compactMap { Payment($0, as: address("stranger")) }.isEmpty)
+        XCTAssertTrue(try records().compactMap { Hiy($0, as: address("stranger")) }.isEmpty)
     }
 }
 
@@ -126,7 +126,7 @@ final class CountdownTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 10_000)
     private func text(_ seconds: TimeInterval) -> String { Countdown.refundsIn(now.addingTimeInterval(seconds), now: now) }
 
-    func testRoundsUpSoANewPaymentSays24h() {
+    func testRoundsUpSoANewHiySays24h() {
         XCTAssertEqual(text(86_400), "24h")
         XCTAssertEqual(text(86_399), "24h")
         XCTAssertEqual(text(86_340), "23h 59m")
@@ -157,11 +157,11 @@ final class DayLabelTests: XCTestCase {
     }
 }
 
-final class PaymentNotesStoreTests: XCTestCase {
+final class HiyNotesStoreTests: XCTestCase {
     func testTheFileStoreRoundTripsAndToleratesAMissingOrBrokenFile() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("hiy-notes-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }
-        let store = FilePaymentNotes(url: dir.appendingPathComponent("notes.json"))
+        let store = FileHiyNotes(url: dir.appendingPathComponent("notes.json"))
         XCTAssertTrue(store.load().isEmpty, "no file yet")
         let note = RecipientNote(personID: "tobi", name: "Tobi", tintKey: "Tobi", phone: "+2348012340001")
         store.save(["abc": note])

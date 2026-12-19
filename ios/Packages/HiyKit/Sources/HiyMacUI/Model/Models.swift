@@ -26,15 +26,15 @@ public struct Person: Identifiable, Hashable, Sendable {
         self.isOnHiy = isOnHiy
     }
 
-    /// Someone only known by an account address, such as the sender of an incoming payment.
+    /// Someone only known by an account address, such as the sender of an incoming hiy.
     public static func known(address: StellarAddress) -> Person {
         let text = address.string
         let short = text.count > 12 ? "\(text.prefix(5))…\(text.suffix(4))" : text
         return Person(id: text, name: short, tintKey: "Cash", address: address, isOnHiy: address.kind == .contract)
     }
 
-    /// How a payment to this person goes out, or nil when there is nothing to send to.
-    public var route: PaymentRoute? {
+    /// How a hiy to this person goes out, or nil when there is nothing to send to.
+    public var route: HiyRoute? {
         if isOnHiy, let address, address.kind == .contract { return .hiyAccount(address) }
         if let phone { return .phone(phone) }
         if let address { return .address(address) }
@@ -42,8 +42,8 @@ public struct Person: Identifiable, Hashable, Sendable {
     }
 }
 
-/// Where a payment goes and how (D-041).
-public enum PaymentRoute: Equatable, Hashable, Sendable {
+/// Where a hiy goes and how (D-041).
+public enum HiyRoute: Equatable, Hashable, Sendable {
     /// A Hiy account: the money is locked in the escrow for 24 hours and the person accepts or declines with their passkey.
     case hiyAccount(StellarAddress)
     /// Not on Hiy yet: locked for 24 hours, claimed with a code sent to this phone number.
@@ -77,7 +77,7 @@ public struct Conversation: Identifiable, Hashable, Sendable {
     }
 }
 
-public struct PaymentCard: Identifiable, Equatable, Sendable {
+public struct HiyCard: Identifiable, Equatable, Sendable {
     public enum Direction: Equatable, Sendable { case sent, received }
 
     public enum Status: Equatable, Sendable {
@@ -85,22 +85,22 @@ public struct PaymentCard: Identifiable, Equatable, Sendable {
         case sent
         /// The text is what the screen shows under "Didn't send".
         case failed(String)
-        /// An incoming request or payment waiting for the user to accept or decline.
+        /// An incoming request or hiy waiting for the user to accept or decline.
         case incoming
-        /// An incoming payment whose accept or decline did not go through; both buttons are offered again.
+        /// An incoming hiy whose accept or decline did not go through; both buttons are offered again.
         case incomingFailed(String)
         /// Accept or decline in progress. The text is "Accepting" or "Declining".
         case working(String)
         case accepted
         /// Declined, by this person or by the recipient. The money is back with the sender.
         case declined
-        /// A payment locked in the escrow, waiting for the other person. Refunded automatically at `expiresAt`.
+        /// A hiy locked in the escrow, waiting for the other person. Refunded automatically at `expiresAt`.
         case waiting(expiresAt: Date)
         /// The 24 hours are over and the refund is on its way.
         case refunding
         /// The 24 hours passed and the money is back with the sender.
         case notClaimed
-        /// An incoming payment that was not accepted in time; the sender got it back.
+        /// An incoming hiy that was not accepted in time; the sender got it back.
         case expired
     }
 
@@ -117,7 +117,7 @@ public struct PaymentCard: Identifiable, Equatable, Sendable {
     /// True when the money is held for someone who is not on Hiy yet, so the words are the claim's (a phone number, no account).
     public let heldForNonUser: Bool
 
-    /// The card id of an escrow payment: the same in the sender's thread, the recipient's thread and the relay's list.
+    /// The card id of an escrow hiy: the same in the sender's thread, the recipient's thread and the relay's list.
     public static func id(for claimID: ClaimID) -> String { "claim-\(claimID.hex)" }
 
     public init(
@@ -140,12 +140,12 @@ public enum ThreadItem: Identifiable, Equatable, Sendable {
     case day(id: String, label: String)
     case text(id: String, fromThem: Bool, text: String)
     case voice(id: String, fromThem: Bool, seconds: Int)
-    case payment(PaymentCard)
+    case hiy(HiyCard)
 
     public var id: String {
         switch self {
         case .day(let id, _), .text(let id, _, _), .voice(let id, _, _): return id
-        case .payment(let card): return card.id
+        case .hiy(let card): return card.id
         }
     }
 }

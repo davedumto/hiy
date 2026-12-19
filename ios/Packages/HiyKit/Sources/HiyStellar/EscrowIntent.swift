@@ -18,21 +18,21 @@ public enum EscrowIntent: Sendable, Equatable {
     /// with a phone attestation instead of a signature.
     case create(from: StellarAddress, claimID: ClaimID, recipient: StellarAddress?, amount: USDCAmount)
     /// The recipient `account` accepts the claim.
-    case claim(account: StellarAddress, claimID: ClaimID)
+    case accept(account: StellarAddress, claimID: ClaimID)
     /// The recipient `account` declines the claim; the funds go back to the sender.
     case decline(account: StellarAddress, claimID: ClaimID)
 
-    /// The smart account that signs: the sender for `create`, the recipient for `claim` and `decline`.
+    /// The smart account that signs: the sender for `create`, the recipient for `accept` and `decline`.
     public var account: StellarAddress {
         switch self {
         case .create(let from, _, _, _): from
-        case .claim(let account, _), .decline(let account, _): account
+        case .accept(let account, _), .decline(let account, _): account
         }
     }
 
     public var claimID: ClaimID {
         switch self {
-        case .create(_, let claimID, _, _), .claim(_, let claimID), .decline(_, let claimID): claimID
+        case .create(_, let claimID, _, _), .accept(_, let claimID), .decline(_, let claimID): claimID
         }
     }
 

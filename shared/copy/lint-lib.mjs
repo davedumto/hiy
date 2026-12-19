@@ -109,7 +109,19 @@ export function copyLint(root) {
 export const RETIRED_WORDS = new Set([
   "drop", "drops", "split", "splits", "channel", "channels", "participant", "participants",
   "contact", "contacts", "peer", "peers", "hive", "hiyed",
+  // W3 (D-061): "payment" is the chain layer's word; the app says hiy.
+  "payment", "payments",
 ]);
+/** Words that are retired in the app but belong to the chain layer, so these files may use them. */
+const CHAIN_LAYER_WORDS = new Set(["payment", "payments"]);
+const CHAIN_LAYER_FILES = [
+  /^ios\/Packages\/HiyKit\/Sources\/(HiyStellar|HiyCore\/StrKey)/,
+  /^ios\/Packages\/HiyKit\/Tests\/HiyStellarTests\//,
+  /^contracts\//,
+  /^relay\/src\/(stellar|server\/chain)\.ts$/,
+  /^relay\/scripts\//,
+  /^docs\//,
+];
 const RETIRED_WHOLE_TOKENS = new Set(["perpersonamount"]);
 
 /** Tokens that look retired but belong to Swift, SQL or the language, so they are not the product word. */
@@ -166,6 +178,7 @@ const CODE_FILE = /\.(swift|ts|mjs|js|rs|json|sql|sh|yml|yaml|html|toml)$/;
 /** Code that is allowed to name the retired words, on purpose: old databases, old words in lint tests, old run records. */
 const GLOSSARY_LINT_SKIP_FILES = [
   /^shared\/copy\/lint/,
+  /Resources\/colors\.json$/, // a copy of the design canvas's token file, whose names are not ours to change
   /package-lock\.json$/,
   /Cargo\.lock$/,
   /^docs\/relay-v1-testnet-run\.json$/,
@@ -194,7 +207,8 @@ export function glossaryLint(root) {
     text.split("\n").forEach((line, i) => {
       if (line.includes(LEGACY_BEGIN)) legacy = true;
       if (!legacy && !line.includes(LEGACY_LINE)) {
-        for (const { token, word } of retiredWordsIn(withoutComment(line))) hits.push({ rule: "glossary", file, line: i + 1, text: `"${token}" (${word}): ${line.trim().slice(0, 100)}` });
+        const chainLayer = CHAIN_LAYER_FILES.some((re) => re.test(file));
+        for (const { token, word } of retiredWordsIn(withoutComment(line))) if (!(chainLayer && CHAIN_LAYER_WORDS.has(word))) hits.push({ rule: "glossary", file, line: i + 1, text: `"${token}" (${word}): ${line.trim().slice(0, 100)}` });
       }
       if (line.includes(LEGACY_END)) legacy = false;
     });

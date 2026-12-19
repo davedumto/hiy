@@ -53,6 +53,26 @@ describe("refund job", () => {
     assert.deepEqual(h.store.listSponsored(10).filter((r) => r.kind === "refund").map((r) => r.claimId), [id]);
   });
 
+  it("refunds a claim on a retired escrow by its stored contract id, without reading the new contract", async () => {
+    h = new Harness();
+    const id = randomBytes(32).toString("hex");
+    h.store.insertClaim({
+      claimId: id, sender: contractAddress("alice"), recipient: null, phone: "+2348012345678", amount: 5_000_000n, reason: "Old", createdAt: 1_000,
+      expiresAt: Math.floor(h.clock.now / 1000) + 1_000, state: "open", createTxHash: "a".repeat(64), settleTxHash: null, refundTxHash: null,
+      escrowId: contractAddress("retired-escrow"),
+    });
+    assert.equal((await job().runOnce()).considered, 0, "not due yet");
+    advance(1_001);
+    h.chain.claims.set(id, { state: "open", createdAt: 1_000, expiresAt: 1_001 } as never);
+    const before = h.chain.count("readClaim");
+    const s = await job().runOnce();
+    assert.equal(s.refunded, 1);
+    assert.equal(h.chain.count("readClaim"), before, "the retired contract is not read");
+    assert.equal(h.chain.count("executeCall:refund"), 1);
+    assert.equal(h.chain.refundTargets.at(-1), contractAddress("retired-escrow"));
+    assert.equal(stored(id).state, "refunded");
+  });
+
   it("is idempotent: running again sends nothing more", async () => {
     h = new Harness();
     await openClaim();
@@ -126,12 +146,12 @@ describe("refund job", () => {
   it("a claim claimed on chain behind the relay's back is marked settled, not refunded", async () => {
     h = new Harness();
     const id = await openClaim();
-    h.chain.claims.get(id)!.state = "claimed";
+    h.chain.claims.get(id)!.state = "accepted";
     advance(86_400);
     const s = await job().runOnce();
     assert.equal(s.alreadySettled, 1);
     assert.equal(refunds(), 0);
-    assert.equal(stored(id).state, "claimed");
+    assert.equal(stored(id).state, "accepted");
   });
 
   it("a refund still pending is waited for, not sent again", async () => {

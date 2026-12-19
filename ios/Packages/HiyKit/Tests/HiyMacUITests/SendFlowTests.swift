@@ -7,7 +7,7 @@ import XCTest
 private actor FakeSend: SendService {
     enum Mode { case succeed, fail(SendFailure), hang }
     private var mode: Mode
-    private(set) var calls: [(payment: OutgoingPayment, key: String)] = []
+    private(set) var calls: [(hiy: OutgoingHiy, key: String)] = []
     private var gate: CheckedContinuation<Void, Never>?
     private var released = false
 
@@ -16,8 +16,8 @@ private actor FakeSend: SendService {
     func set(_ mode: Mode) { self.mode = mode }
     func release() { released = true; gate?.resume(); gate = nil }
 
-    func send(_ payment: OutgoingPayment, idempotencyKey: String) async throws(SendFailure) -> SendReceipt {
-        calls.append((payment, idempotencyKey))
+    func send(_ hiy: OutgoingHiy, idempotencyKey: String) async throws(SendFailure) -> SendReceipt {
+        calls.append((hiy, idempotencyKey))
         switch mode {
         case .succeed: return SendReceipt(txHash: String(repeating: "a", count: 64), confirmed: true)
         case .fail(let failure): throw failure
@@ -36,7 +36,7 @@ final class SendFlowTests: XCTestCase {
 
     private func flow(
         _ service: FakeSend, balance: USDCAmount? = try? USDCAmount(parsing: "100"), to address: StellarAddress? = nil,
-        progress: @escaping @MainActor (PaymentCard.Status) -> Void = { _ in }
+        progress: @escaping @MainActor (HiyCard.Status) -> Void = { _ in }
     ) -> SendFlow {
         let person = Person(id: "t", name: "Tobi", tintKey: "Tobi", address: address ?? self.address("tobi"))
         return SendFlow(recipient: person, from: self.address("me"), service: service, knownBalance: balance, onProgress: progress)
@@ -48,7 +48,7 @@ final class SendFlowTests: XCTestCase {
 
     func testHappyPathWalksAmountReasonReviewAndSends() async throws {
         let service = FakeSend(.succeed)
-        var statuses = [PaymentCard.Status]()
+        var statuses = [HiyCard.Status]()
         let f = flow(service) { statuses.append($0) }
         type(f, "12")
         f.amountNext(); XCTAssertEqual(f.step, .reason)
@@ -61,9 +61,9 @@ final class SendFlowTests: XCTestCase {
         XCTAssertEqual(statuses, [.sending, .sent])
         let calls = await service.calls
         XCTAssertEqual(calls.count, 1)
-        XCTAssertEqual(calls[0].payment.amount.baseUnits, 120_000_000)
-        XCTAssertEqual(calls[0].payment.route, .address(address("tobi")))
-        XCTAssertEqual(calls[0].payment.from, address("me"))
+        XCTAssertEqual(calls[0].hiy.amount.baseUnits, 120_000_000)
+        XCTAssertEqual(calls[0].hiy.route, .address(address("tobi")))
+        XCTAssertEqual(calls[0].hiy.from, address("me"))
     }
 
     func testNoAmountCannotAdvance() {
@@ -140,7 +140,7 @@ final class SendFlowTests: XCTestCase {
     func testFailureShowsOnTheCardAndRetryReusesTheKey() async {
         let failure = SendFailure(reason: .offline, message: "You're offline. Hiy will send when you're back.")
         let service = FakeSend(.fail(failure))
-        var statuses = [PaymentCard.Status]()
+        var statuses = [HiyCard.Status]()
         let f = flow(service) { statuses.append($0) }
         type(f, "12"); f.amountNext(); f.reason = "x"; f.reasonNext()
         f.confirm(); await f.waitUntilSettled()
@@ -178,7 +178,7 @@ final class SendFlowTests: XCTestCase {
         XCTAssertEqual(f.step, .amount)
     }
 
-    func testBackWalksTheStepsAndNeverLeavesASendingPayment() {
+    func testBackWalksTheStepsAndNeverLeavesASendingHiy() {
         let f = flow(FakeSend(.hang))
         type(f, "1"); f.amountNext(); f.reason = "x"; f.reasonNext()
         f.back(); XCTAssertEqual(f.step, .reason)

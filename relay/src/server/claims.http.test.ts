@@ -42,7 +42,7 @@ async function createClaim(over: { sender?: string; recipient?: string; phone?: 
 }
 
 /** Prepare and submit a claim or decline signed by `account`. */
-async function settleKnown(kind: "claim" | "decline", account: string, claimId: string): Promise<Awaited<ReturnType<Harness["post"]>>> {
+async function settleKnown(kind: "accept" | "decline", account: string, claimId: string): Promise<Awaited<ReturnType<Harness["post"]>>> {
   const prepare = await h.post("/v1/claims/prepare", { kind, account, claimId, idempotencyKey: h.uniqueKey(kind) });
   if (prepare.status !== 200) return prepare;
   const expiration = h.chain.ledger + 100;
@@ -193,11 +193,11 @@ describe("claim and decline by a known recipient (their own passkey)", () => {
     h = new Harness();
     const recipient = await h.deployAccount();
     const made = await createClaim({ recipient });
-    const claim = await settleKnown("claim", recipient, made.claimId);
+    const claim = await settleKnown("accept", recipient, made.claimId);
     assert.equal(claim.status, 200);
-    assert.equal(h.chain.claims.get(made.claimId)?.state, "claimed");
-    assert.equal((await h.get(`/v1/claims/${made.claimId}`)).body.state, "claimed");
-    assert.deepEqual(h.store.listSponsored(10).map((r) => r.kind).sort(), ["claim", "create"]);
+    assert.equal(h.chain.claims.get(made.claimId)?.state, "accepted");
+    assert.equal((await h.get(`/v1/claims/${made.claimId}`)).body.state, "accepted");
+    assert.deepEqual(h.store.listSponsored(10).map((r) => r.kind).sort(), ["accept", "create"]);
   });
 
   it("decline returns the claim to the sender's side: it is declined and cannot be claimed afterwards", async () => {
@@ -206,7 +206,7 @@ describe("claim and decline by a known recipient (their own passkey)", () => {
     const made = await createClaim({ recipient });
     assert.equal((await settleKnown("decline", recipient, made.claimId)).status, 200);
     assert.equal((await h.get(`/v1/claims/${made.claimId}`)).body.state, "declined");
-    const late = await settleKnown("claim", recipient, made.claimId);
+    const late = await settleKnown("accept", recipient, made.claimId);
     assert.equal(late.status, 409);
   });
 
@@ -214,8 +214,8 @@ describe("claim and decline by a known recipient (their own passkey)", () => {
     h = new Harness();
     const recipient = await h.deployAccount();
     const made = await createClaim({ recipient });
-    await settleKnown("claim", recipient, made.claimId);
-    assert.equal((await settleKnown("claim", recipient, made.claimId)).status, 409);
+    await settleKnown("accept", recipient, made.claimId);
+    assert.equal((await settleKnown("accept", recipient, made.claimId)).status, 409);
   });
 
   it("another Hiy account cannot claim a claim addressed to someone else", async () => {
@@ -223,7 +223,7 @@ describe("claim and decline by a known recipient (their own passkey)", () => {
     const recipient = await h.deployAccount();
     const intruder = await h.deployAccount();
     const made = await createClaim({ recipient });
-    const r = await settleKnown("claim", intruder, made.claimId);
+    const r = await settleKnown("accept", intruder, made.claimId);
     assert.equal(r.status, 403);
     assert.equal(r.body.error.code, "policy_denied");
     assert.equal(h.chain.claims.get(made.claimId)?.state, "open");
@@ -234,7 +234,7 @@ describe("claim and decline by a known recipient (their own passkey)", () => {
     const recipient = await h.deployAccount();
     const made = await createClaim({ recipient });
     advance(86_400);
-    for (const kind of ["claim", "decline"] as const) {
+    for (const kind of ["accept", "decline"] as const) {
       const r = await settleKnown(kind, recipient, made.claimId);
       assert.equal(r.status, 410, `${kind}: ${JSON.stringify(r.body)}`);
       assert.equal(r.body.error.code, "expired");
@@ -247,13 +247,13 @@ describe("claim and decline by a known recipient (their own passkey)", () => {
     const recipient = await h.deployAccount();
     const made = await createClaim({ recipient });
     advance(86_399);
-    assert.equal((await settleKnown("claim", recipient, made.claimId)).status, 200);
+    assert.equal((await settleKnown("accept", recipient, made.claimId)).status, 200);
   });
 
   it("an unknown claim is not found", async () => {
     h = new Harness();
     const recipient = await h.deployAccount();
-    assert.equal((await settleKnown("claim", recipient, newClaimId())).status, 404);
+    assert.equal((await settleKnown("accept", recipient, newClaimId())).status, 404);
   });
 
   it("a signed entry whose contents differ from the request is refused (no blind signing at the relay either)", async () => {
@@ -261,7 +261,7 @@ describe("claim and decline by a known recipient (their own passkey)", () => {
     const recipient = await h.deployAccount();
     const made = await createClaim({ recipient });
     const other = await createClaim({ recipient: await h.deployAccount() });
-    const prepare = await h.post("/v1/claims/prepare", { kind: "claim", account: recipient, claimId: made.claimId, idempotencyKey: h.uniqueKey("claim") });
+    const prepare = await h.post("/v1/claims/prepare", { kind: "accept", account: recipient, claimId: made.claimId, idempotencyKey: h.uniqueKey("accept") });
     const otherPrepare = await h.post("/v1/claims/prepare", { kind: "decline", account: recipient, claimId: other.claimId, idempotencyKey: h.uniqueKey("decline") });
     // The recipient of `other` is someone else, so that prepare is denied; use a decline of the first claim instead.
     assert.equal(otherPrepare.status, 403);
@@ -284,45 +284,45 @@ describe("attested claim and decline (phone claims)", () => {
   }
   const recipient = contractAddress("new-user");
 
-  const attest = (attester: Attester, claimId: string, op: "claim" | "decline", validUntil: number, who = recipient) =>
+  const attest = (attester: Attester, claimId: string, op: "accept" | "decline", validUntil: number, who = recipient) =>
     attester.sign({ op, escrow: h.chain.escrow, claimId, recipient: who, validUntil: BigInt(validUntil) });
 
   it("a valid attestation claims the claim before expiry", async () => {
     const { claimId, attester } = await phoneClaim();
-    const a = attest(attester, claimId, "claim", h.chain.chainTime + 600);
-    const r = await h.post("/v1/claims/claim", { claimId, recipient, op: "claim", attestation: a.attestation, validUntil: a.validUntil, idempotencyKey: "claim-1" });
+    const a = attest(attester, claimId, "accept", h.chain.chainTime + 600);
+    const r = await h.post("/v1/claims/accept", { claimId, recipient, op: "accept", attestation: a.attestation, validUntil: a.validUntil, idempotencyKey: "claim-1" });
     assert.equal(r.status, 200);
     assert.equal(r.body.status, "success");
-    assert.equal(h.chain.claims.get(claimId)?.state, "claimed");
-    assert.equal((await h.get(`/v1/claims/${claimId}`)).body.state, "claimed");
-    assert.ok(h.store.listSponsored(10).some((s) => s.kind === "claim" && s.claimId === claimId));
+    assert.equal(h.chain.claims.get(claimId)?.state, "accepted");
+    assert.equal((await h.get(`/v1/claims/${claimId}`)).body.state, "accepted");
+    assert.ok(h.store.listSponsored(10).some((s) => s.kind === "accept" && s.claimId === claimId));
   });
 
   it("a valid attestation declines the claim", async () => {
     const { claimId, attester } = await phoneClaim();
     const a = attest(attester, claimId, "decline", h.chain.chainTime + 600);
-    const r = await h.post("/v1/claims/claim", { claimId, recipient, op: "decline", attestation: a.attestation, validUntil: a.validUntil, idempotencyKey: "decline-1" });
+    const r = await h.post("/v1/claims/accept", { claimId, recipient, op: "decline", attestation: a.attestation, validUntil: a.validUntil, idempotencyKey: "decline-1" });
     assert.equal(r.status, 200);
     assert.equal(h.chain.claims.get(claimId)?.state, "declined");
   });
 
   it("an attestation signed by another key is rejected by the escrow and the claim stays open", async () => {
     const { claimId } = await phoneClaim();
-    const forged = new Attester(Keypair.random()).sign({ op: "claim", escrow: h.chain.escrow, claimId, recipient, validUntil: BigInt(h.chain.chainTime + 600) });
-    const r = await h.post("/v1/claims/claim", { claimId, recipient, op: "claim", attestation: forged.attestation, validUntil: forged.validUntil, idempotencyKey: "claim-1" });
+    const forged = new Attester(Keypair.random()).sign({ op: "accept", escrow: h.chain.escrow, claimId, recipient, validUntil: BigInt(h.chain.chainTime + 600) });
+    const r = await h.post("/v1/claims/accept", { claimId, recipient, op: "accept", attestation: forged.attestation, validUntil: forged.validUntil, idempotencyKey: "claim-1" });
     assert.equal(r.status >= 400, true);
     assert.equal(h.chain.claims.get(claimId)?.state, "open");
   });
 
   it("an attestation for a different recipient, op or claim does not verify", async () => {
     const { claimId, attester } = await phoneClaim();
-    const mine = attest(attester, claimId, "claim", h.chain.chainTime + 600);
+    const mine = attest(attester, claimId, "accept", h.chain.chainTime + 600);
     const cases = [
-      { recipient: contractAddress("thief"), op: "claim" },
+      { recipient: contractAddress("thief"), op: "accept" },
       { recipient, op: "decline" },
     ];
     for (const c of cases) {
-      const r = await h.post("/v1/claims/claim", { claimId, ...c, attestation: mine.attestation, validUntil: mine.validUntil, idempotencyKey: h.uniqueKey("claim") });
+      const r = await h.post("/v1/claims/accept", { claimId, ...c, attestation: mine.attestation, validUntil: mine.validUntil, idempotencyKey: h.uniqueKey("accept") });
       assert.equal(r.status >= 400, true, JSON.stringify(c));
     }
     assert.equal(h.chain.claims.get(claimId)?.state, "open");
@@ -330,9 +330,9 @@ describe("attested claim and decline (phone claims)", () => {
 
   it("an attestation used after its validUntil is rejected", async () => {
     const { claimId, attester } = await phoneClaim();
-    const a = attest(attester, claimId, "claim", h.chain.chainTime + 600);
+    const a = attest(attester, claimId, "accept", h.chain.chainTime + 600);
     advance(601);
-    const r = await h.post("/v1/claims/claim", { claimId, recipient, op: "claim", attestation: a.attestation, validUntil: a.validUntil, idempotencyKey: "claim-1" });
+    const r = await h.post("/v1/claims/accept", { claimId, recipient, op: "accept", attestation: a.attestation, validUntil: a.validUntil, idempotencyKey: "claim-1" });
     assert.equal(r.status >= 400, true);
     assert.equal(h.chain.claims.get(claimId)?.state, "open");
   });
@@ -340,59 +340,59 @@ describe("attested claim and decline (phone claims)", () => {
   it("after the 24 hours a claim is rejected even with a fresh attestation", async () => {
     const { claimId, attester } = await phoneClaim();
     advance(86_400);
-    const a = attest(attester, claimId, "claim", h.chain.chainTime + 600);
-    const r = await h.post("/v1/claims/claim", { claimId, recipient, op: "claim", attestation: a.attestation, validUntil: a.validUntil, idempotencyKey: "claim-1" });
+    const a = attest(attester, claimId, "accept", h.chain.chainTime + 600);
+    const r = await h.post("/v1/claims/accept", { claimId, recipient, op: "accept", attestation: a.attestation, validUntil: a.validUntil, idempotencyKey: "claim-1" });
     assert.equal(r.status, 410);
     assert.equal(h.chain.claims.get(claimId)?.state, "open");
   });
 
   it("a replay with the same key answers the stored result without sending again; the same key for another request conflicts", async () => {
     const { claimId, attester } = await phoneClaim();
-    const a = attest(attester, claimId, "claim", h.chain.chainTime + 600);
-    const body = { claimId, recipient, op: "claim", attestation: a.attestation, validUntil: a.validUntil, idempotencyKey: "claim-1" };
-    const first = await h.post("/v1/claims/claim", body);
-    const second = await h.post("/v1/claims/claim", body);
+    const a = attest(attester, claimId, "accept", h.chain.chainTime + 600);
+    const body = { claimId, recipient, op: "accept", attestation: a.attestation, validUntil: a.validUntil, idempotencyKey: "claim-1" };
+    const first = await h.post("/v1/claims/accept", body);
+    const second = await h.post("/v1/claims/accept", body);
     assert.deepEqual(second.body, first.body);
-    assert.equal(h.chain.count("executeCall:claim"), 1);
-    const other = await h.post("/v1/claims/claim", { ...body, recipient: contractAddress("z") });
+    assert.equal(h.chain.count("executeCall:accept"), 1);
+    const other = await h.post("/v1/claims/accept", { ...body, recipient: contractAddress("z") });
     assert.equal(other.status, 409);
   });
 
   it("a different key after the claim is claimed is a conflict, not a second payout", async () => {
     const { claimId, attester } = await phoneClaim();
-    const a = attest(attester, claimId, "claim", h.chain.chainTime + 600);
-    const body = { claimId, recipient, op: "claim", attestation: a.attestation, validUntil: a.validUntil };
-    await h.post("/v1/claims/claim", { ...body, idempotencyKey: "claim-1" });
-    const again = await h.post("/v1/claims/claim", { ...body, idempotencyKey: "claim-2" });
+    const a = attest(attester, claimId, "accept", h.chain.chainTime + 600);
+    const body = { claimId, recipient, op: "accept", attestation: a.attestation, validUntil: a.validUntil };
+    await h.post("/v1/claims/accept", { ...body, idempotencyKey: "claim-1" });
+    const again = await h.post("/v1/claims/accept", { ...body, idempotencyKey: "claim-2" });
     assert.equal(again.status, 409);
-    assert.equal(h.chain.count("executeCall:claim"), 1);
+    assert.equal(h.chain.count("executeCall:accept"), 1);
   });
 
   it("a claim with a known recipient cannot be claimed with an attestation", async () => {
     ({ h } = harnessWithAttester());
     const known = await h.deployAccount();
     const made = await createClaim({ recipient: known });
-    const a = new Attester(Keypair.random()).sign({ op: "claim", escrow: h.chain.escrow, claimId: made.claimId, recipient: known, validUntil: BigInt(h.chain.chainTime + 600) });
-    const r = await h.post("/v1/claims/claim", { claimId: made.claimId, recipient: known, op: "claim", attestation: a.attestation, validUntil: a.validUntil, idempotencyKey: "claim-1" });
+    const a = new Attester(Keypair.random()).sign({ op: "accept", escrow: h.chain.escrow, claimId: made.claimId, recipient: known, validUntil: BigInt(h.chain.chainTime + 600) });
+    const r = await h.post("/v1/claims/accept", { claimId: made.claimId, recipient: known, op: "accept", attestation: a.attestation, validUntil: a.validUntil, idempotencyKey: "claim-1" });
     assert.equal(r.status, 403);
   });
 
   it("a relayer outage leaves the claim open and the same request works later", async () => {
     const { claimId, attester } = await phoneClaim();
-    const a = attest(attester, claimId, "claim", h.chain.chainTime + 600);
-    const body = { claimId, recipient, op: "claim", attestation: a.attestation, validUntil: a.validUntil, idempotencyKey: "claim-1" };
+    const a = attest(attester, claimId, "accept", h.chain.chainTime + 600);
+    const body = { claimId, recipient, op: "accept", attestation: a.attestation, validUntil: a.validUntil, idempotencyKey: "claim-1" };
     const { ApiError } = await import("./errors.js");
     h.chain.executeError = new ApiError("unavailable", "relayer down");
-    assert.equal((await h.post("/v1/claims/claim", body)).status, 503);
+    assert.equal((await h.post("/v1/claims/accept", body)).status, 503);
     assert.equal(h.chain.claims.get(claimId)?.state, "open");
-    assert.equal((await h.post("/v1/claims/claim", body)).status, 200);
+    assert.equal((await h.post("/v1/claims/accept", body)).status, 200);
   });
 
   it("rejects malformed bodies", async () => {
     const { claimId } = await phoneClaim();
-    const ok = { claimId, recipient, op: "claim", attestation: "ab".repeat(32), validUntil: 1, idempotencyKey: "k-1" };
+    const ok = { claimId, recipient, op: "accept", attestation: "ab".repeat(32), validUntil: 1, idempotencyKey: "k-1" };
     for (const change of [{ attestation: "ab" }, { op: "reclaim" }, { claimId: "nope" }, { validUntil: -1 }, { recipient: "nope" }, { extra: 1 }]) {
-      assert.equal((await h.post("/v1/claims/claim", { ...ok, ...change })).status, 400, JSON.stringify(change));
+      assert.equal((await h.post("/v1/claims/accept", { ...ok, ...change })).status, 400, JSON.stringify(change));
     }
   });
 });
@@ -415,9 +415,9 @@ describe("GET /v1/claims", () => {
     h = new Harness();
     const recipient = await h.deployAccount();
     const made = await createClaim({ recipient });
-    h.chain.claims.get(made.claimId)!.state = "claimed";
+    h.chain.claims.get(made.claimId)!.state = "accepted";
     const r = await h.get(`/v1/claims?account=${recipient}`);
-    assert.equal(r.body.claims[0].state, "claimed");
+    assert.equal(r.body.claims[0].state, "accepted");
   });
 
   it("a failed contract read does not fail the listing", async () => {
@@ -483,11 +483,11 @@ describe("POST /v1/claims/refund", () => {
     h = new Harness();
     const recipient = await h.deployAccount();
     const made = await createClaim({ recipient });
-    await settleKnown("claim", recipient, made.claimId);
+    await settleKnown("accept", recipient, made.claimId);
     advance(86_400);
     const r = await h.post("/v1/claims/refund", { claimId: made.claimId, idempotencyKey: "refund-1" });
     assert.equal(r.status, 409);
-    assert.equal(h.chain.claims.get(made.claimId)?.state, "claimed");
+    assert.equal(h.chain.claims.get(made.claimId)?.state, "accepted");
   });
 
   it("an unknown claim is 404", async () => {

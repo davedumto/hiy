@@ -203,3 +203,12 @@ describe("a repository that breaks every rule", () => {
     assert.doesNotMatch(out, /GLOSSARY/);
   });
 });
+
+describe("glossary lint: payment (W3)", () => {
+  it("is retired outside the chain layer", async () => {
+    const { retiredWordsIn } = await import("./lint-lib.mjs");
+    assert.deepEqual(retiredWordsIn("struct PaymentCard {}").map((h) => h.word), ["payment"]);
+    assert.deepEqual(retiredWordsIn("let refreshPayments = 1").map((h) => h.word), ["payments"]);
+    assert.deepEqual(retiredWordsIn("let hiyCard = 1"), []);
+  });
+});

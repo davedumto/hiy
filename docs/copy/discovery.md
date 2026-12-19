@@ -364,7 +364,7 @@ No convention exists, so B5's fallback applies: `feature.screen.element` keys an
 | "All channels" | "All hiys" |
 | "Note to self..." / "Note to {title}..." | unchanged (no banned word) |
 | "Your wallet is ready" / "$0.00 · ready to receive" | "Your Hiy is ready" / "$0.00 · ready to receive" |
-| "Create my wallet" | "Get my Hiy" (deck) |
+| "Create my wallet" | "Get Hiy" (deck) |
 | "Your wallet address" / "Wallet address" (Receive) | unchanged; allowed on "Receive from outside Hiy" |
 | "Not enough money in your wallet." and other `wallet` sentences (44) | "your Hiy" (glossary: UI says "your Hiy") |
 | "Search people and groups" | "@tag, name or phone" (deck) |

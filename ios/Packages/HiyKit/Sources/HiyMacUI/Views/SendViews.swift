@@ -37,7 +37,7 @@ struct ChoosePayeeView: View {
                         GroupedList {
                             ForEach(Array(people.enumerated()), id: \.element.id) { index, person in
                                 if index > 0 { RowDivider() }
-                                Button { model.beginPayment(to: person) } label: {
+                                Button { model.beginHiy(to: person) } label: {
                                     HStack(spacing: 12) {
                                         AvatarView(initial: person.initial, tintKey: person.tintKey, size: 34)
                                         Text(person.name).font(Theme.font(Theme.Size.body + 3)).foregroundStyle(Theme.Text.primary)
@@ -75,7 +75,7 @@ struct ChoosePayeeView: View {
         }
         addressError = nil
         let short = AddressText.short(parsed)
-        model.beginPayment(to: Person(id: "address-\(parsed.string)", name: short, tintKey: "Cash", address: parsed))
+        model.beginHiy(to: Person(id: "address-\(parsed.string)", name: short, tintKey: "Cash", address: parsed))
     }
 }
 

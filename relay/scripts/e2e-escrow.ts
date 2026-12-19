@@ -85,7 +85,7 @@ async function createClaim(from: Wallet, to: { recipient: string } | { phone: st
   return { claimId, submit: await signAndSubmit(from, "claims", prepare.body) };
 }
 
-async function settle(kind: "claim" | "decline", w: Wallet, claimId: string): Promise<{ status: number; body: any }> { // eslint-disable-line @typescript-eslint/no-explicit-any
+async function settle(kind: "accept" | "decline", w: Wallet, claimId: string): Promise<{ status: number; body: any }> { // eslint-disable-line @typescript-eslint/no-explicit-any
   const prepare = await call("POST", "/v1/claims/prepare", { kind, account: w.address, claimId, idempotencyKey: `${kind}-${claimId.slice(0, 12)}` });
   if (prepare.status !== 200) return prepare;
   return signAndSubmit(w, "claims", prepare.body);
@@ -121,11 +121,11 @@ async function main(): Promise<void> {
     check(view1.body?.state === "open" && view1.body.expiresAt - view1.body.createdAt === 86_400, "1. the claim is open with a 24 hour expiry", view1.body);
     const early = await call("POST", "/v1/claims/refund", { claimId: one.claimId, idempotencyKey: `refund-early-${one.claimId.slice(0, 8)}` });
     check(early.status === 409, "5. an early refund is refused before any transaction", early.body);
-    const claimed = await settle("claim", b, one.claimId);
+    const claimed = await settle("accept", b, one.claimId);
     check(claimed.status === 200 && claimed.body.status === "success", "1. B accepts with B's own passkey", claimed.body);
     check((await balance(b.address)) === AMOUNT, "1. B received the amount");
-    check((await call("GET", `/v1/claims/${one.claimId}`)).body?.state === "claimed", "1. the claim is claimed");
-    const again = await settle("claim", b, one.claimId);
+    check((await call("GET", `/v1/claims/${one.claimId}`)).body?.state === "accepted", "1. the claim is claimed");
+    const again = await settle("accept", b, one.claimId);
     check(again.status === 409, "1. a second claim is refused", again.body);
 
     // 2. known recipient, decline
@@ -143,23 +143,23 @@ async function main(): Promise<void> {
     check(started.status === 200, "3. the phone code is requested", started.body);
     const lines = readFileSync(otpPath, "utf8").trim().split("\n");
     const code = (JSON.parse(lines[lines.length - 1]!) as { code: string }).code;
-    const wrong = await call("POST", "/v1/phone/verify", { claimId: three.claimId, phone: PHONE, code: code === "000000" ? "000001" : "000000", recipient: b.address, op: "claim" });
+    const wrong = await call("POST", "/v1/phone/verify", { claimId: three.claimId, phone: PHONE, code: code === "000000" ? "000001" : "000000", recipient: b.address, op: "accept" });
     check(wrong.status === 403, "3. a wrong code is refused", wrong.body);
-    const verified = await call("POST", "/v1/phone/verify", { claimId: three.claimId, phone: PHONE, code, recipient: b.address, op: "claim" });
+    const verified = await call("POST", "/v1/phone/verify", { claimId: three.claimId, phone: PHONE, code, recipient: b.address, op: "accept" });
     check(verified.status === 200, "3. the right code gives an attestation", { status: verified.status });
     const thief = (await newWallet(deployments.contracts.webauthnVerifier.id, 0n)).address;
-    const stolen = await call("POST", "/v1/claims/claim", { claimId: three.claimId, recipient: thief, op: "claim", attestation: verified.body.attestation, validUntil: verified.body.validUntil, idempotencyKey: `steal-${three.claimId.slice(0, 8)}` });
+    const stolen = await call("POST", "/v1/claims/accept", { claimId: three.claimId, recipient: thief, op: "accept", attestation: verified.body.attestation, validUntil: verified.body.validUntil, idempotencyKey: `steal-${three.claimId.slice(0, 8)}` });
     check(stolen.status >= 400 && (await balance(thief)) === 0n, "4. the attestation does not work for another address (the contract checks the signature)", stolen.body);
     const bBefore = await balance(b.address);
-    const claim3 = await call("POST", "/v1/claims/claim", { claimId: three.claimId, recipient: b.address, op: "claim", attestation: verified.body.attestation, validUntil: verified.body.validUntil, idempotencyKey: `claim-${three.claimId.slice(0, 8)}` });
+    const claim3 = await call("POST", "/v1/claims/accept", { claimId: three.claimId, recipient: b.address, op: "accept", attestation: verified.body.attestation, validUntil: verified.body.validUntil, idempotencyKey: `claim-${three.claimId.slice(0, 8)}` });
     check(claim3.status === 200 && claim3.body.status === "success", "3. the attested claim lands", claim3.body);
     check((await balance(b.address)) === bBefore + AMOUNT, "3. B received the phone payment");
-    const replay = await call("POST", "/v1/claims/claim", { claimId: three.claimId, recipient: b.address, op: "claim", attestation: verified.body.attestation, validUntil: verified.body.validUntil, idempotencyKey: `claim2-${three.claimId.slice(0, 8)}` });
+    const replay = await call("POST", "/v1/claims/accept", { claimId: three.claimId, recipient: b.address, op: "accept", attestation: verified.body.attestation, validUntil: verified.body.validUntil, idempotencyKey: `claim2-${three.claimId.slice(0, 8)}` });
     check(replay.status === 409, "4. replaying the attestation does not pay twice", replay.body);
 
     const sponsored = relay.store.listSponsored(50).map((r) => r.kind).sort();
     log("sponsored transactions (relay paid the fees)", sponsored);
-    check(sponsored.filter((k) => k === "create").length === 3 && sponsored.includes("claim") && sponsored.includes("decline"), "the relay logged create, claim and decline as sponsored");
+    check(sponsored.filter((k) => k === "create").length === 3 && sponsored.includes("accept") && sponsored.includes("decline"), "the relay logged create, claim and decline as sponsored");
   } finally {
     await relay.close();
   }

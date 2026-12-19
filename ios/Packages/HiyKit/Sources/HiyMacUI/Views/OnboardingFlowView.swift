@@ -13,7 +13,7 @@ struct OnboardingFlowView: View {
             if model.showingWalletReady {
                 WalletReadyView()
             } else {
-                OnboardingScreenContent(screen: screen, perform: perform).transition(.opacity)
+                OnboardingScreenContent(screen: screen, initialName: model.suggestedName, perform: perform).transition(.opacity)
             }
         }
         .animation(.easeInOut(duration: 0.2), value: screen)
@@ -36,6 +36,7 @@ struct OnboardingFlowView: View {
 /// Draws one `MacOnboardingScreen`. Knows nothing about the machine; taps go to `perform`.
 struct OnboardingScreenContent: View {
     let screen: MacOnboardingScreen
+    var initialName = ""
     let perform: (MacOnboardingScreen.Action, String) -> Void
     @State private var name = ""
 
@@ -96,6 +97,7 @@ struct OnboardingScreenContent: View {
                     .frame(minHeight: Theme.minimumTapTarget)
             }
             .padding(.horizontal, 28)
+            .onAppear { if name.isEmpty { name = initialName } }
         }
     }
 

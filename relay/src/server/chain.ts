@@ -38,7 +38,7 @@ export interface ChainClaim {
   amount: bigint;
   createdAt: number;
   expiresAt: number;
-  state: "open" | "claimed" | "declined" | "refunded";
+  state: "open" | "accepted" | "declined" | "refunded";
 }
 
 export interface ChainGateway {
@@ -283,7 +283,7 @@ export class StellarGateway implements ChainGateway {
 /** The contract error `NoSuchClaim` as it appears in a decoded simulation failure (number from contracts/escrow). */
 const ESCROW_NO_SUCH_CLAIM = new RegExp(`Error\\(Contract, #${ESCROW_ERROR.NoSuchClaim}\\)`);
 
-const CLAIM_STATES = ["open", "claimed", "declined", "refunded"] as const;
+const CLAIM_STATES = ["open", "accepted", "declined", "refunded"] as const;
 
 /** Turns the native value of a `Claim` struct into a `ChainClaim`. Throws on a shape it does not know, so a changed contract is loud. */
 export function decodeClaim(native: unknown): ChainClaim {

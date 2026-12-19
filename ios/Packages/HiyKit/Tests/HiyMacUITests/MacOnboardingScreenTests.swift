@@ -30,7 +30,7 @@ final class MacOnboardingScreenTests: XCTestCase {
         XCTAssertEqual(s.kind, .welcome)
         XCTAssertEqual(s.title, "No sign-up. Just your Touch ID.")
         XCTAssertEqual(s.message, "Your Hiy is ready in one touch. No passwords, no seed phrase.")
-        XCTAssertEqual(s.buttons, [.init("Get my Hiy", .createWallet)])
+        XCTAssertEqual(s.buttons, [.init("Get Hiy", .createWallet)])
         XCTAssertNil(s.banner)
     }
 

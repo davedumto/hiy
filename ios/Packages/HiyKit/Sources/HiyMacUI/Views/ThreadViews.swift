@@ -74,10 +74,10 @@ struct ConversationView: View {
                     if let last = model.selectedThread.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } }
                 }
             }
-            if model.failedPaymentCount(in: conversation.id) > 0 {
+            if model.failedHiyCount(in: conversation.id) > 0 {
                 HStack(spacing: 8) {
-                    Text(Copy.text("hiy.send.failedCount", ["count": "\(model.failedPaymentCount(in: conversation.id))"])).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
-                    Button { model.retryFailedPayment() } label: {
+                    Text(Copy.text("hiy.send.failedCount", ["count": "\(model.failedHiyCount(in: conversation.id))"])).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
+                    Button { model.retryFailedHiy() } label: {
                         HStack(spacing: 4) { Text(Copy.text("common.retry")); IconView(.retry, size: 14) }.font(Theme.font(Theme.Size.body, Theme.Weight.button))
                             .foregroundStyle(Theme.Text.primary)
                     }.buttonStyle(.plain)
@@ -125,8 +125,8 @@ struct ThreadItemView: View {
                 VoiceNoteBubble(seconds: seconds)
                 Spacer(minLength: 40)
             }
-        case .payment(let card):
-            PaymentCardView(card: card, model: model)
+        case .hiy(let card):
+            HiyCardView(card: card, model: model)
         }
     }
 }
@@ -151,22 +151,37 @@ struct VoiceNoteBubble: View {
 }
 
 /// "You hiy'd Tobi $12.00 Taxi from the airport" and its states: sending, sent, didn't send, incoming, accepted, declined.
-struct PaymentCardView: View {
-    let card: PaymentCard
+struct HiyCardView: View {
+    let card: HiyCard
     let model: AppModel
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(Copy.text(card.direction == .sent ? "hiy.send.success.title" : "hiy.receive.title",
-                           ["name": card.counterpart, "amount": card.amount.dollarsDisplay]))
-                .font(Theme.font(Theme.Size.screenTitle, Theme.Weight.headline)).foregroundStyle(Theme.Text.primary)
-            Text(card.reason).font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.primary)
+            // The amount is the largest thing on the card (W4); the sentence under it says who and which way.
+            Text(card.amount.dollarsDisplay)
+                .font(Theme.font(Theme.Size.amountCard, Theme.Weight.headline)).foregroundStyle(Theme.Text.primary)
+            Text(deck)
+                .font(Theme.font(Theme.Size.body + 3, Theme.Weight.headline)).foregroundStyle(Theme.Text.primary)
+            if !card.reason.isEmpty {
+                Text(card.reason).font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.primary)
+            }
             footer.padding(.top, 8)
         }
         .frame(maxWidth: .infinity, alignment: .leading).padding(20)
-        .background(card.direction == .sent ? Theme.Surface.bubbleMine : Theme.Surface.fill2, in: RoundedRectangle(cornerRadius: Theme.Radius.paymentCard))
-        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.paymentCard).stroke(Theme.Surface.divider, lineWidth: 1))
+        .background(card.direction == .sent ? Theme.Surface.bubbleMine : Theme.Surface.fill2, in: RoundedRectangle(cornerRadius: Theme.Radius.hiyCard))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.hiyCard).stroke(Theme.Surface.divider, lineWidth: 1))
         .accessibilityElement(children: .combine)
+    }
+
+    /// The sentence under the amount. A hiy held for someone not on Hiy says it is waiting until they accept (P9).
+    private var deck: String {
+        if card.direction == .sent {
+            if case .waiting = card.status, card.heldForNonUser {
+                return Copy.text("hiy.card.waitingTitle", ["amount": card.amount.dollarsDisplay, "name": card.counterpart])
+            }
+            return Copy.text("hiy.card.sentTitle", ["name": card.counterpart])
+        }
+        return Copy.text("hiy.card.receivedTitle", ["name": card.counterpart])
     }
 
     @ViewBuilder
@@ -182,7 +197,7 @@ struct PaymentCardView: View {
                     .overlay(Text("!").font(Theme.font(12, Theme.Weight.headline)).foregroundStyle(Theme.Text.primary))
                 Text(Copy.text("common.didntSend")).font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.primary)
                 Spacer()
-                Button { model.retryFailedPayment() } label: {
+                Button { model.retryFailedHiy() } label: {
                     HStack(spacing: 6) { Text(Copy.text("common.retry")); IconView(.retry, size: 15) }
                         .font(Theme.font(Theme.Size.body + 1, Theme.Weight.button)).foregroundStyle(Theme.Action.primaryButtonText)
                         .padding(.horizontal, 16).padding(.vertical, 9).background(Theme.Action.primaryButtonBackground, in: Capsule())
@@ -261,8 +276,8 @@ struct HiyveCardView: View {
             }
         }
         .padding(20)
-        .background(Theme.Surface.fill2, in: RoundedRectangle(cornerRadius: Theme.Radius.paymentCard))
-        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.paymentCard).stroke(Theme.Surface.divider, lineWidth: 1))
+        .background(Theme.Surface.fill2, in: RoundedRectangle(cornerRadius: Theme.Radius.hiyCard))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.hiyCard).stroke(Theme.Surface.divider, lineWidth: 1))
     }
 
     static func label(_ state: SampleData.HiyveShare.State) -> String {
@@ -301,7 +316,7 @@ struct Composer: View {
                 IconView(.voiceNote, size: 22).foregroundStyle(Theme.Text.primary).accessibilityHidden(true)
                 IconView(.record, size: 22).foregroundStyle(Theme.Text.primary).accessibilityHidden(true)
                 Menu {
-                    Button(Copy.text("home.actions.hiy")) { startPayment() }
+                    Button(Copy.text("home.actions.hiy")) { startHiy() }
                     Button(Copy.text("common.receive")) { model.push(.receive) }
                     Button(Copy.text("common.balance")) { model.push(.wallet) }
                 } label: {
@@ -333,7 +348,7 @@ struct Composer: View {
         text = ""
     }
 
-    private func startPayment() {
-        if let person = conversation.person { model.beginPayment(to: person) } else { model.push(.choosePayee) }
+    private func startHiy() {
+        if let person = conversation.person { model.beginHiy(to: person) } else { model.push(.choosePayee) }
     }
 }

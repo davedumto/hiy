@@ -1,9 +1,9 @@
 {
-  "description": "POST /v1/claims/claim: a claim (or decline) backed by the relay's phone attestation. attestation is 64 bytes as lowercase hex; validUntil is unix seconds (a u64). No user signature.",
+  "description": "POST /v1/claims/accept: a claim (or decline) backed by the relay's phone attestation. attestation is 64 bytes as lowercase hex; validUntil is unix seconds (a u64). No user signature.",
   "request": {
     "claimId": "cdd8f6f0d801f189e00041f614eae08768a095d4053a3325c797483672194716",
     "recipient": "CCBOBNWU3GUWNTBTXLU4EASK4DBBA4PNFIJLUBKVVFP2NZJZL3SEHZW6",
-    "op": "claim",
+    "op": "accept",
     "attestation": "799a0397da58979b4b508c9e93a566ddf1a7b409b68ee2fca76fe0bac738f8b083668572b0ca4d9153da84d9b88c04e7d2be4ddde415aa2c22a485a4821257ba",
     "validUntil": 1797640200,
     "idempotencyKey": "c7d2f9b1-24a8-4e63-b5d0-1f8e6a9c3d42"

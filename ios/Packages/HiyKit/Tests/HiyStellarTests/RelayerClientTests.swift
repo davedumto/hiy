@@ -76,10 +76,10 @@ final class RelayerClientTests: XCTestCase {
 
     func testSubmitLogsClaimAndDeclineWithTheRecipientAccount() async throws {
         let (relayer, _, log) = make([submitReply("success", hash: Sample.tx1), submitReply("pending", hash: Sample.tx2)])
-        _ = try await relayer.submit(prepared(world.claim()), signed: signed())
+        _ = try await relayer.submit(prepared(world.accept()), signed: signed())
         _ = try await relayer.submit(prepared(world.decline()), signed: signed())
         let entries = await log.entries
-        XCTAssertEqual(entries.map(\.kind), [.claim, .decline])
+        XCTAssertEqual(entries.map(\.kind), [.accept, .decline])
         XCTAssertEqual(entries.map(\.account), [world.recipient, world.recipient])
         XCTAssertEqual(entries.map(\.txHash), [Sample.tx1, Sample.tx2])
         XCTAssertEqual(entries.map(\.claimID), [world.claimID, world.claimID])
@@ -102,7 +102,7 @@ final class RelayerClientTests: XCTestCase {
     func testNothingIsLoggedWhenACallFails() async throws {
         let body = #"{"error":{"code":"simulation_failed","message":"no","cause":"Error(Contract, #5)"}}"#
         let (relayer, _, log) = make([reply(body, status: 422), reply(body, status: 409), reply("<html>", status: 502), reply(#"{"txHash":"short","status":"success"}"#)])
-        let attestation = try ClaimAttestation(signature: Data(count: 64), validUntil: 1, op: .claim)
+        let attestation = try ClaimAttestation(signature: Data(count: 64), validUntil: 1, op: .accept)
         await XCTAssertThrowsAsync(try await relayer.submit(prepared(world.createPhone()), signed: signed())) { XCTAssertTrue($0 is RelayError) }
         await XCTAssertThrowsAsync(try await relayer.refund(claimID: world.claimID, idempotencyKey: key)) { XCTAssertTrue($0 is RelayError) }
         await XCTAssertThrowsAsync(try await relayer.submitAttested(claimID: world.claimID, recipient: world.recipient, attestation: attestation, idempotencyKey: key)) {
@@ -130,17 +130,17 @@ final class RelayerClientTests: XCTestCase {
         XCTAssertEqual(entries, [])
     }
 
-    func testAttestedClaimAndDeclineAreLoggedWithTheirOp() async throws {
+    func testAttestedAcceptAndDeclineAreLoggedWithTheirOp() async throws {
         let (relayer, transport, log) = make([submitReply("success", hash: Sample.tx2), submitReply("success", hash: Sample.tx3)])
-        let claim = try ClaimAttestation(signature: Data(repeating: 1, count: 64), validUntil: 5, op: .claim)
+        let claim = try ClaimAttestation(signature: Data(repeating: 1, count: 64), validUntil: 5, op: .accept)
         let decline = try ClaimAttestation(signature: Data(repeating: 2, count: 64), validUntil: 5, op: .decline)
         _ = try await relayer.submitAttested(claimID: world.claimID, recipient: world.recipient, attestation: claim, idempotencyKey: key)
         _ = try await relayer.submitAttested(claimID: world.claimID, recipient: world.recipient, attestation: decline, idempotencyKey: key)
         let entries = await log.entries
-        XCTAssertEqual(entries.map(\.kind), [.claim, .decline])
+        XCTAssertEqual(entries.map(\.kind), [.accept, .decline])
         XCTAssertEqual(entries.map(\.account), [world.recipient, world.recipient])
         let requests = await transport.requests
-        XCTAssertEqual(requests.map { $0.url?.path }, ["/v1/claims/claim", "/v1/claims/claim"])
+        XCTAssertEqual(requests.map { $0.url?.path }, ["/v1/claims/accept", "/v1/claims/accept"])
     }
 
     func testRefundIsLoggedWithoutAnAccount() async throws {
@@ -156,10 +156,10 @@ final class RelayerClientTests: XCTestCase {
     func testTheLogKeepsOrderAcrossKinds() async throws {
         let (relayer, _, _) = make([submitReply("success", hash: Sample.tx1), submitReply("success", hash: Sample.tx2), submitReply("success", hash: Sample.tx3)])
         _ = try await relayer.submit(prepared(world.createPhone()), signed: signed())
-        _ = try await relayer.submit(prepared(world.claim()), signed: signed())
+        _ = try await relayer.submit(prepared(world.accept()), signed: signed())
         _ = try await relayer.refund(claimID: world.claimID, idempotencyKey: key)
         let entries = await relayer.sponsoredLog()
-        XCTAssertEqual(entries.map(\.kind), [.create, .claim, .refund])
+        XCTAssertEqual(entries.map(\.kind), [.create, .accept, .refund])
         XCTAssertEqual(entries.map(\.txHash), [Sample.tx1, Sample.tx2, Sample.tx3])
     }
 
@@ -235,7 +235,7 @@ final class RelayerClientTests: XCTestCase {
     func testTheEncodedLogHoldsNoSecretOrPrivateValueFromTheFlow() async throws {
         let (relayer, _, log) = make([submitReply("success", hash: Sample.tx1), submitReply("success", hash: Sample.tx2)])
         let signedEntry = signed()
-        let attestation = try ClaimAttestation(signature: try Data(hexString: Sample.attestationHex), validUntil: 1_797_640_200, op: .claim)
+        let attestation = try ClaimAttestation(signature: try Data(hexString: Sample.attestationHex), validUntil: 1_797_640_200, op: .accept)
         _ = try await relayer.submit(prepared(world.createPhone()), signed: signedEntry)
         _ = try await relayer.submitAttested(claimID: world.claimID, recipient: world.recipient, attestation: attestation, idempotencyKey: key)
 
@@ -250,7 +250,7 @@ final class RelayerClientTests: XCTestCase {
     }
 
     func testKindsMatchTheRelaysSponsoredKinds() {
-        XCTAssertEqual([SponsoredKind.create, .claim, .decline, .refund].map(\.rawValue), ["create", "claim", "decline", "refund"])
+        XCTAssertEqual([SponsoredKind.create, .accept, .decline, .refund].map(\.rawValue), ["create", "accept", "decline", "refund"])
     }
 
     // MARK: ManagedRelayerClient
@@ -258,7 +258,7 @@ final class RelayerClientTests: XCTestCase {
     func testTheManagedPlaceholderFailsClosedOnEveryOperation() async throws {
         let calls = Counter()
         let managed = ManagedRelayerClient(baseURL: URL(string: "https://managed.example")!, apiKey: { calls.increment(); return "unit-test-key-0000" })
-        let attestation = try ClaimAttestation(signature: Data(count: 64), validUntil: 1, op: .claim)
+        let attestation = try ClaimAttestation(signature: Data(count: 64), validUntil: 1, op: .accept)
 
         func assertNotConfigured(_ label: String, _ operation: () async throws -> Void) async {
             do {
@@ -272,7 +272,7 @@ final class RelayerClientTests: XCTestCase {
             }
         }
         await assertNotConfigured("prepare") { _ = try await managed.prepare(self.world.createPhone(), recipientPhone: Sample.phone, reason: "x", idempotencyKey: self.key) }
-        await assertNotConfigured("submit") { _ = try await managed.submit(self.prepared(self.world.claim()), signed: self.signed()) }
+        await assertNotConfigured("submit") { _ = try await managed.submit(self.prepared(self.world.accept()), signed: self.signed()) }
         await assertNotConfigured("attested") {
             _ = try await managed.submitAttested(claimID: self.world.claimID, recipient: self.world.recipient, attestation: attestation, idempotencyKey: self.key)
         }

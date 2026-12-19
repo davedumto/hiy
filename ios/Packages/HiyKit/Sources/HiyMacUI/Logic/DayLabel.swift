@@ -10,9 +10,9 @@ enum DayLabel {
     }
 }
 
-/// "Refunds in 24h" under a payment that is waiting for the other person.
+/// "Refunds in 24h" under a hiy that is waiting for the other person.
 enum Countdown {
-    /// Rounds up, so a payment that was just created says 24h and one with seconds left says 1m, never 0.
+    /// Rounds up, so a hiy that was just created says 24h and one with seconds left says 1m, never 0.
     static func refundsIn(_ expiresAt: Date, now: Date) -> String {
         let seconds = max(0, Int(expiresAt.timeIntervalSince(now).rounded(.up)))
         let minutes = (seconds + 59) / 60

@@ -98,7 +98,7 @@ export interface SponsoredRecord {
 /** Rejected submits one prepared transfer survives (D-028). */
 export const MAX_STRIKES = 3;
 
-const SCHEMA_VERSION = 8;
+const SCHEMA_VERSION = 9;
 
 // legacy-names:begin (older relays' databases; these statements keep the retired names on purpose)
 /** The prepared-transfers table. A function of the name so the v1 -> v2 migration can build the new table beside the old one. */
@@ -270,6 +270,53 @@ UPDATE sponsored_txs SET kind = 'accept' WHERE kind = 'claim';
  * v5 -> v6 (D-064): tags, the nonces of signed requests, and testnet faucet grants. Only new tables, so every old row is
  * untouched. A tag is stored lower case; one address has at most one tag; a tag given up is locked for 30 days.
  */
+const MIGRATE_V8_TO_V9 = `
+CREATE TABLE IF NOT EXISTS hiyves (
+  id               TEXT PRIMARY KEY,
+  idempotency_key  TEXT NOT NULL,
+  creator          TEXT NOT NULL,
+  name             TEXT NOT NULL,
+  created_at       INTEGER NOT NULL,
+  UNIQUE (creator, idempotency_key)
+);
+CREATE TABLE IF NOT EXISTS hiyve_members (
+  hiyve_id   TEXT NOT NULL REFERENCES hiyves (id),
+  address    TEXT NOT NULL,
+  joined_at  INTEGER NOT NULL,
+  PRIMARY KEY (hiyve_id, address)
+);
+CREATE INDEX IF NOT EXISTS hiyve_members_address ON hiyve_members (address);
+CREATE TABLE IF NOT EXISTS bills (
+  id               TEXT PRIMARY KEY,
+  hiyve_id         TEXT NOT NULL REFERENCES hiyves (id),
+  idempotency_key  TEXT NOT NULL,
+  creator          TEXT NOT NULL,
+  title            TEXT NOT NULL,
+  total            TEXT NOT NULL,
+  state            TEXT NOT NULL,
+  created_at       INTEGER NOT NULL,
+  settled_at       INTEGER,
+  UNIQUE (creator, idempotency_key)
+);
+CREATE INDEX IF NOT EXISTS bills_hiyve ON bills (hiyve_id, created_at);
+CREATE TABLE IF NOT EXISTS bill_shares (
+  bill_id           TEXT NOT NULL REFERENCES bills (id),
+  address           TEXT NOT NULL,
+  amount            TEXT NOT NULL,
+  state             TEXT NOT NULL,
+  paid_prepared_id  TEXT,
+  paid_tx_hash      TEXT,
+  paid_at           INTEGER,
+  PRIMARY KEY (bill_id, address)
+);
+CREATE TABLE IF NOT EXISTS bill_events (
+  bill_id  TEXT NOT NULL,
+  kind     TEXT NOT NULL,
+  at       INTEGER NOT NULL,
+  PRIMARY KEY (bill_id, kind)
+);
+`;
+
 const MIGRATE_V7_TO_V8 = `
 CREATE TABLE IF NOT EXISTS voice_notes (
   id           TEXT PRIMARY KEY,
@@ -395,6 +442,42 @@ const toAsk = (r: AskRow): AskRecord => ({
   createdAt: r.created_at, updatedAt: r.updated_at, paidPreparedId: r.paid_prepared_id, paidTxHash: r.paid_tx_hash,
 });
 
+export interface HiyveRecord {
+  id: string;
+  idempotencyKey: string;
+  creator: string;
+  name: string;
+  createdAt: number;
+  /** Everyone in it, the creator first. */
+  members: Array<{ address: string; joinedAt: number }>;
+}
+
+export type BillState = "open" | "settled";
+export type ShareState = "unpaid" | "paid";
+
+export interface BillShareRecord {
+  address: string;
+  amount: bigint;
+  state: ShareState;
+  paidPreparedId: string | null;
+  paidTxHash: string | null;
+  paidAt: number | null;
+}
+
+export interface BillRecord {
+  id: string;
+  hiyveId: string;
+  idempotencyKey: string;
+  /** Who paid the bill, and is paid back by the others' shares. */
+  creator: string;
+  title: string;
+  total: bigint;
+  state: BillState;
+  createdAt: number;
+  settledAt: number | null;
+  shares: BillShareRecord[];
+}
+
 export interface SessionRecord {
   tokenHash: string;
   address: string;
@@ -431,6 +514,7 @@ export class Store {
       if (from < 6) this.db.exec(MIGRATE_V5_TO_V6);
       if (from < 7) this.db.exec(MIGRATE_V6_TO_V7);
       if (from < 8) this.db.exec(MIGRATE_V7_TO_V8);
+      if (from < 9) this.db.exec(MIGRATE_V8_TO_V9);
       this.db.pragma(`user_version = ${SCHEMA_VERSION}`);
     })();
   }
@@ -820,6 +904,114 @@ export class Store {
          WHERE kind = 'hiy' AND state IN ('pending','success') AND prepared_id != ? AND json_extract(params_json, '$.askId') = ? LIMIT 1`,
       )
       .get(exceptPreparedId, askId);
+    return r !== undefined;
+  }
+
+
+  // --- hiyves and bills (D-091) ---------------------------------------------------------------------------------
+
+  insertHiyve(h: Omit<HiyveRecord, "members">, members: string[]): void {
+    this.db.transaction(() => {
+      this.db.prepare("INSERT INTO hiyves (id, idempotency_key, creator, name, created_at) VALUES (?, ?, ?, ?, ?)").run(h.id, h.idempotencyKey, h.creator, h.name, h.createdAt);
+      const add = this.db.prepare("INSERT INTO hiyve_members (hiyve_id, address, joined_at) VALUES (?, ?, ?)");
+      for (const address of members) add.run(h.id, address, h.createdAt);
+    })();
+  }
+
+  private hiyveFrom(r: { id: string; idempotency_key: string; creator: string; name: string; created_at: number } | undefined): HiyveRecord | undefined {
+    if (!r) return undefined;
+    const members = this.db.prepare("SELECT address, joined_at FROM hiyve_members WHERE hiyve_id = ? ORDER BY joined_at ASC, (address = ?) DESC, address ASC").all(r.id, r.creator) as Array<{ address: string; joined_at: number }>;
+    return { id: r.id, idempotencyKey: r.idempotency_key, creator: r.creator, name: r.name, createdAt: r.created_at, members: members.map((m) => ({ address: m.address, joinedAt: m.joined_at })) };
+  }
+
+  getHiyve(id: string): HiyveRecord | undefined {
+    return this.hiyveFrom(this.db.prepare("SELECT * FROM hiyves WHERE id = ?").get(id) as never);
+  }
+
+  getHiyveByKey(creator: string, idempotencyKey: string): HiyveRecord | undefined {
+    return this.hiyveFrom(this.db.prepare("SELECT * FROM hiyves WHERE creator = ? AND idempotency_key = ?").get(creator, idempotencyKey) as never);
+  }
+
+  listHiyvesOf(address: string, limit: number): HiyveRecord[] {
+    const rows = this.db
+      .prepare("SELECT h.* FROM hiyves h JOIN hiyve_members m ON m.hiyve_id = h.id WHERE m.address = ? ORDER BY h.created_at DESC, h.id ASC LIMIT ?")
+      .all(address, limit) as Array<{ id: string; idempotency_key: string; creator: string; name: string; created_at: number }>;
+    return rows.map((r) => this.hiyveFrom(r)!);
+  }
+
+  countHiyvesBy(creator: string): number {
+    return (this.db.prepare("SELECT COUNT(*) AS n FROM hiyves WHERE creator = ?").get(creator) as { n: number }).n;
+  }
+
+  insertBill(b: Omit<BillRecord, "shares">, shares: Array<{ address: string; amount: bigint; paid: boolean }>): void {
+    this.db.transaction(() => {
+      this.db.prepare("INSERT INTO bills (id, hiyve_id, idempotency_key, creator, title, total, state, created_at, settled_at) VALUES (?, ?, ?, ?, ?, ?, 'open', ?, NULL)")
+        .run(b.id, b.hiyveId, b.idempotencyKey, b.creator, b.title, b.total.toString(), b.createdAt);
+      const add = this.db.prepare("INSERT INTO bill_shares (bill_id, address, amount, state, paid_prepared_id, paid_tx_hash, paid_at) VALUES (?, ?, ?, ?, NULL, NULL, ?)");
+      for (const s of shares) add.run(b.id, s.address, s.amount.toString(), s.paid ? "paid" : "unpaid", s.paid ? b.createdAt : null);
+    })();
+  }
+
+  private billFrom(r: { id: string; hiyve_id: string; idempotency_key: string; creator: string; title: string; total: string; state: string; created_at: number; settled_at: number | null } | undefined): BillRecord | undefined {
+    if (!r) return undefined;
+    const rows = this.db.prepare("SELECT * FROM bill_shares WHERE bill_id = ? ORDER BY (address = ?) DESC, address ASC").all(r.id, r.creator) as Array<{ address: string; amount: string; state: string; paid_prepared_id: string | null; paid_tx_hash: string | null; paid_at: number | null }>;
+    return {
+      id: r.id, hiyveId: r.hiyve_id, idempotencyKey: r.idempotency_key, creator: r.creator, title: r.title, total: BigInt(r.total), state: r.state as BillState,
+      createdAt: r.created_at, settledAt: r.settled_at,
+      shares: rows.map((s) => ({ address: s.address, amount: BigInt(s.amount), state: s.state as ShareState, paidPreparedId: s.paid_prepared_id, paidTxHash: s.paid_tx_hash, paidAt: s.paid_at })),
+    };
+  }
+
+  getBill(id: string): BillRecord | undefined {
+    return this.billFrom(this.db.prepare("SELECT * FROM bills WHERE id = ?").get(id) as never);
+  }
+
+  getBillByKey(creator: string, idempotencyKey: string): BillRecord | undefined {
+    return this.billFrom(this.db.prepare("SELECT * FROM bills WHERE creator = ? AND idempotency_key = ?").get(creator, idempotencyKey) as never);
+  }
+
+  listBills(hiyveId: string, limit: number): BillRecord[] {
+    const rows = this.db.prepare("SELECT * FROM bills WHERE hiyve_id = ? ORDER BY created_at DESC, id ASC LIMIT ?").all(hiyveId, limit) as never[];
+    return rows.map((r) => this.billFrom(r)!);
+  }
+
+  countOpenBills(creator: string): number {
+    return (this.db.prepare("SELECT COUNT(*) AS n FROM bills WHERE creator = ? AND state = 'open'").get(creator) as { n: number }).n;
+  }
+
+  /** Marks one share paid. True only for the call that did it: a share is paid once. */
+  markSharePaid(billId: string, address: string, preparedId: string, txHash: string, now: number): boolean {
+    return this.db
+      .prepare("UPDATE bill_shares SET state = 'paid', paid_prepared_id = ?, paid_tx_hash = ?, paid_at = ? WHERE bill_id = ? AND address = ? AND state = 'unpaid'")
+      .run(preparedId, txHash, now, billId, address).changes === 1;
+  }
+
+  /**
+   * Settles the bill when every share is paid. True only for the one call that settles it, however many shares land at
+   * the same moment: the state change and the event row are one transaction, and the event's key is the bill.
+   */
+  settleBillIfComplete(billId: string, now: number): boolean {
+    return this.db.transaction(() => {
+      const unpaid = (this.db.prepare("SELECT COUNT(*) AS n FROM bill_shares WHERE bill_id = ? AND state = 'unpaid'").get(billId) as { n: number }).n;
+      if (unpaid > 0) return false;
+      if (this.db.prepare("UPDATE bills SET state = 'settled', settled_at = ? WHERE id = ? AND state = 'open'").run(now, billId).changes !== 1) return false;
+      this.db.prepare("INSERT INTO bill_events (bill_id, kind, at) VALUES (?, 'settled', ?)").run(billId, now);
+      return true;
+    })();
+  }
+
+  settledEventCount(billId: string): number {
+    return (this.db.prepare("SELECT COUNT(*) AS n FROM bill_events WHERE bill_id = ? AND kind = 'settled'").get(billId) as { n: number }).n;
+  }
+
+  /** True when a hiy other than `exceptPreparedId` that pays this person's share is on its way or has landed. */
+  shareHasOtherHiy(billId: string, payer: string, exceptPreparedId: string): boolean {
+    const r = this.db
+      .prepare(
+        `SELECT 1 AS found FROM prepared_hiys
+         WHERE kind = 'hiy' AND state IN ('pending','success') AND prepared_id != ? AND from_address = ? AND json_extract(params_json, '$.billId') = ? LIMIT 1`,
+      )
+      .get(exceptPreparedId, payer, billId);
     return r !== undefined;
   }
 

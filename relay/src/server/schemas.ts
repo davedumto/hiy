@@ -57,8 +57,10 @@ export const noteText = z
 /** 128 random bits as lower-case hex: an ask's id. */
 export const askIdText = lowerHex({ min: 16, max: 16 });
 export const voiceIdText = lowerHex({ min: 16, max: 16 });
+export const hiyveIdText = lowerHex({ min: 16, max: 16 });
+export const billIdText = lowerHex({ min: 16, max: 16 });
 export const prepareRequest = z
-  .object({ from: contractAddress, to: anyAddress, amount: baseUnits, idempotencyKey: identifier, reason: noteText.optional(), askId: askIdText.optional(), voiceId: voiceIdText.optional() })
+  .object({ from: contractAddress, to: anyAddress, amount: baseUnits, idempotencyKey: identifier, reason: noteText.optional(), askId: askIdText.optional(), voiceId: voiceIdText.optional(), billId: billIdText.optional() })
   .strict();
 export const prepareResponse = z
   .object({ preparedId: identifier, authEntryXdr: base64, latestLedger: ledger, networkPassphrase: z.string().min(1) })
@@ -196,6 +198,44 @@ export const askView = z
   .strict();
 export const asksQuery = z.object({ since: z.coerce.number().int().min(0).optional() }).strict();
 export const asksResponse = z.object({ asks: z.array(askView) }).strict();
+// --- hiyves and bills (D-091) ----------------------------------------------------------------------------------
+
+const hiyveName = z.string().trim().min(1).max(40).refine((v) => !/[\u0000-\u001f\u007f]/.test(v), "must be text without control characters");
+export const hiyveCreateRequest = z
+  .object({ name: hiyveName.optional(), members: z.array(contractAddress).min(1).max(11), idempotencyKey: identifier })
+  .strict();
+export const hiyveView = z
+  .object({
+    id: hiyveIdText, name: z.string(), creator: contractAddress, createdAt: z.number().int().min(0),
+    members: z.array(z.object({ address: contractAddress, joinedAt: z.number().int().min(0) }).strict()),
+  })
+  .strict();
+export const hiyvesResponse = z.object({ hiyves: z.array(hiyveView) }).strict();
+export const hiyveParams = z.object({ hiyveId: hiyveIdText }).strict();
+export const billCreateRequest = z
+  .object({
+    title: hiyveName, total: baseUnits, idempotencyKey: identifier,
+    /** The members who owe a share. Default: everyone else in the hiyve. */
+    owing: z.array(contractAddress).min(1).max(11).optional(),
+    /** Whether the person who paid carries a share too. Default: yes. */
+    includeMe: z.boolean().optional(),
+  })
+  .strict();
+export const billState = z.enum(["open", "settled"]);
+export const shareState = z.enum(["unpaid", "paid"]);
+export const billView = z
+  .object({
+    id: billIdText, hiyveId: hiyveIdText, creator: contractAddress, title: z.string(), total: z.string(), state: billState,
+    createdAt: z.number().int().min(0), settledAt: z.number().int().min(0).nullable(),
+    shares: z.array(z.object({ address: contractAddress, amount: z.string(), state: shareState, paidTxHash: txHash.nullable() }).strict()),
+  })
+  .strict();
+export const billsResponse = z.object({ bills: z.array(billView) }).strict();
+export type HiyveView = z.infer<typeof hiyveView>;
+export type HiyveCreateRequest = z.infer<typeof hiyveCreateRequest>;
+export type BillView = z.infer<typeof billView>;
+export type BillCreateRequest = z.infer<typeof billCreateRequest>;
+
 export const voiceUploadQuery = z.object({ to: contractAddress }).strict();
 export const voiceParams = z.object({ voiceId: voiceIdText }).strict();
 export const voiceView = z.object({ id: voiceIdText, durationMs: z.number().int().min(0), size: z.number().int().min(1) }).strict();

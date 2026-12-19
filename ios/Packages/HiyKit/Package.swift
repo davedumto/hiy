@@ -36,7 +36,7 @@ let package = Package(
     targets: [
         .target(
             name: "HiyCore",
-            resources: [.copy("Resources/testnet.json")],
+            resources: [.copy("Resources/testnet.json"), .copy("Resources/copy-en.json")],
             swiftSettings: strict
         ),
         .target(name: "HiyPasskey", dependencies: ["HiyCore"], swiftSettings: strict),

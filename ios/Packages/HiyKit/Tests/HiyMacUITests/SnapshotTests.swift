@@ -137,30 +137,13 @@ final class SnapshotTests: XCTestCase {
             let above = try XCTUnwrap(rep.colorAt(x: 600 * scale, y: rep.pixelsHigh - 8 * scale)?.usingColorSpace(.sRGB))
             XCTAssertEqual(bottom.redComponent, above.redComponent, accuracy: 0.02, "composer runs into the bottom edge")
         }
-        let pop = try XCTUnwrap(controller.popoverForTesting.contentViewController?.view)
-        pop.frame = NSRect(origin: .zero, size: PopoverRootView.size)
-        pop.layoutSubtreeIfNeeded()
-        print("REAL-POPOVER insets top=\(pop.safeAreaInsets.top) bottom=\(pop.safeAreaInsets.bottom) frame=\(pop.frame)")
         m.setExpanded(false)
-        let anchorWindow = NSWindow(contentRect: NSRect(x: 200, y: 600, width: 400, height: 40), styleMask: [.borderless], backing: .buffered, defer: false)
-        anchorWindow.makeKeyAndOrderFront(nil)
-        let popover = NSPopover()
-        popover.behavior = .applicationDefined
-        popover.contentSize = PopoverRootView.size
-        let host = NSHostingController(rootView: PopoverRootView(model: m))
-        host.sizingOptions = []
-        popover.contentViewController = host
-        popover.show(relativeTo: anchorWindow.contentView!.bounds, of: anchorWindow.contentView!, preferredEdge: .minY)
-        RunLoop.main.run(until: Date().addingTimeInterval(0.8))
-        if let pw = host.view.window {
-            let v = host.view
-            print("REAL-POPOVER shown=\(popover.isShown) windowFrame=\(pw.frame) viewFrame=\(v.frame) inWindow=\(v.convert(v.bounds, to: nil)) insets=\(v.safeAreaInsets)")
-            if let dir = ProcessInfo.processInfo.environment["HIY_SNAPSHOT_DIR"], let root = pw.contentView?.superview ?? pw.contentView, let rep = root.bitmapImageRepForCachingDisplay(in: root.bounds) {
-                root.cacheDisplay(in: root.bounds, to: rep)
-                try rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir).appendingPathComponent("real-popover.png"))
-            }
-        }
-        popover.close(); anchorWindow.close()
+        controller.showPopover()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+        let panel = controller.panelForTesting
+        XCTAssertTrue(controller.isPanelShown)
+        XCTAssertEqual(panel.frame.size, PopoverRootView.size)
+        controller.togglePopover()
         print("REAL-WINDOW insets top=\(content.safeAreaInsets.top) bottom=\(content.safeAreaInsets.bottom) frame=\(content.frame)")
         m.setExpanded(false)
     }

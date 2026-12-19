@@ -35,6 +35,12 @@ public enum Theme {
         public static let bubbleTheirs = Theme.color { try $0.surface("bubbleTheirs") }
         public static let divider = Theme.color { try $0.surface("divider") }
 
+        /// The faint darkening laid over the glass so text stays readable on a bright wallpaper (D-037). Not a design token:
+        /// the frames paint opaque surfaces; on glass those become these translucent tints.
+        public static let glassTint = Color.black.opacity(0.22)
+        /// The sidebar sits a little darker than the detail pane, as the opaque frames do.
+        public static let glassSidebarTint = Color.black.opacity(0.18)
+
         /// The popover's vertical gradient.
         public static var menuBarPopover: LinearGradient {
             let stops = Theme.resolve { try Theme.tokens.surfaceGradient("menuBarPopover") }

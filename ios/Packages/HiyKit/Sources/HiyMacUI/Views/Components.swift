@@ -3,9 +3,9 @@ import SwiftUI
 
 // Shared pieces of the Mac screens. Every colour, radius and size comes from `Theme`.
 
-/// The popover's background: the design's vertical gradient.
+/// The panel's background: a faint tint over the glass, so what is behind the panel shows through (D-037).
 struct PopoverBackground: View {
-    var body: some View { Theme.Surface.menuBarPopover.ignoresSafeArea() }
+    var body: some View { Theme.Surface.glassTint.ignoresSafeArea() }
 }
 
 struct PrimaryButton: View {

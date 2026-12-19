@@ -35,8 +35,56 @@ final class MenuBarControllerTests: XCTestCase {
         let button = try XCTUnwrap(c.statusItemForTesting.button)
         let image = try XCTUnwrap(button.image)
         XCTAssertEqual(image.size, NSSize(width: 18, height: 18))
-        XCTAssertEqual(c.popoverForTesting.contentSize, NSSize(width: 400, height: 652))
-        XCTAssertEqual(c.popoverForTesting.behavior, .transient)
+        let panel = c.panelForTesting
+        XCTAssertEqual(panel.contentRect(forFrameRect: panel.frame).size, NSSize(width: 400, height: 652))
+        XCTAssertTrue(panel.styleMask.contains(.borderless))
+        XCTAssertFalse(panel.isOpaque, "the panel is see-through so the glass shows what is behind")
+        XCTAssertEqual(panel.backgroundColor, .clear)
+        XCTAssertTrue(Glass.isGlass(panel.contentView), "the panel's content sits on glass")
+        XCTAssertTrue(panel.canBecomeKey, "a text field in it needs the keyboard")
+    }
+
+    func testPanelClosesOnEscapeAndOnLosingFocus() async throws {
+        let (c, _) = try await controller()
+        c.showPopover()
+        XCTAssertTrue(c.isPanelShown)
+        c.panelForTesting.cancelOperation(nil)
+        XCTAssertFalse(c.isPanelShown, "Escape closes it")
+        c.showPopover()
+        NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: c.panelForTesting)
+        XCTAssertFalse(c.isPanelShown, "losing focus closes it, as a transient popover does")
+    }
+
+    func testTheClickThatCausedFocusLossDoesNotReopenThePanel() async throws {
+        let (c, _) = try await controller()
+        c.showPopover()
+        NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: c.panelForTesting)
+        c.togglePopover()
+        XCTAssertFalse(c.isPanelShown, "the status item click that took focus away is not a reopen")
+        try await Task.sleep(for: .milliseconds(300))
+        c.togglePopover()
+        XCTAssertTrue(c.isPanelShown, "a later click opens it")
+        c.togglePopover()
+        XCTAssertFalse(c.isPanelShown, "and the next one closes it")
+    }
+
+    func testPanelSitsUnderTheStatusItemAndStaysOnScreen() {
+        let screen = NSScreen.main
+        let visible = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let size = PopoverRootView.size
+        let middle = NSRect(x: visible.midX, y: visible.maxY, width: 24, height: 24)
+        let origin = MenuBarController.panelOrigin(size: size, anchor: middle, screen: screen)
+        XCTAssertEqual(origin.x + size.width / 2, middle.midX, accuracy: 0.5, "centred under the item")
+        XCTAssertEqual(origin.y + size.height, middle.minY - 6, accuracy: 0.5, "6 pt below it")
+        for unusable in [nil, NSRect.zero] {
+            let fallback = MenuBarController.panelOrigin(size: size, anchor: unusable, screen: screen)
+            XCTAssertEqual(fallback.y + size.height, visible.maxY - 6, accuracy: 0.5, "an unlaid-out status item still puts the panel under the menu bar")
+            XCTAssertGreaterThan(fallback.x, visible.midX, "at the top right")
+        }
+        let farRight = MenuBarController.panelOrigin(size: size, anchor: NSRect(x: visible.maxX - 4, y: visible.maxY, width: 24, height: 24), screen: screen)
+        XCTAssertEqual(farRight.x + size.width, visible.maxX - 8, accuracy: 0.5, "kept 8 pt inside the right edge")
+        let farLeft = MenuBarController.panelOrigin(size: size, anchor: NSRect(x: visible.minX, y: visible.maxY, width: 24, height: 24), screen: screen)
+        XCTAssertEqual(farLeft.x, visible.minX + 8, accuracy: 0.5, "kept 8 pt inside the left edge")
     }
 
     func testExpandOpensA860x752WindowAndCollapseClosesIt() async throws {
@@ -46,7 +94,9 @@ final class MenuBarControllerTests: XCTestCase {
         let window = try XCTUnwrap(c.windowForTesting)
         XCTAssertEqual(window.contentRect(forFrameRect: window.frame).size, NSSize(width: 860, height: 752))
         XCTAssertTrue(window.isVisible)
-        XCTAssertFalse(c.popoverForTesting.isShown)
+        XCTAssertFalse(c.isPanelShown)
+        XCTAssertFalse(window.isOpaque, "the window is see-through glass")
+        XCTAssertTrue(Glass.isGlass(window.contentView))
         model.setExpanded(false)
         XCTAssertFalse(window.isVisible)
     }
@@ -57,7 +107,7 @@ final class MenuBarControllerTests: XCTestCase {
         let window = try XCTUnwrap(c.windowForTesting)
         window.close()
         XCTAssertFalse(model.isExpanded)
-        XCTAssertFalse(c.popoverForTesting.isShown, "closing the window does not also open the popover")
+        XCTAssertFalse(c.isPanelShown, "closing the window does not also open the popover")
     }
 
     func testTheStatusImageFallbackStillDraws() {
@@ -67,9 +117,9 @@ final class MenuBarControllerTests: XCTestCase {
 
     func testPopoverOpensQuicklyOnceBuilt() async throws {
         let (c, _) = try await controller()
-        _ = c.popoverForTesting.contentViewController?.view
+        _ = c.panelForTesting.contentView
         let start = ContinuousClock.now
-        for _ in 0..<5 { _ = c.popoverForTesting.contentViewController?.view.fittingSize }
+        for _ in 0..<5 { _ = c.panelForTesting.contentView?.fittingSize }
         XCTAssertLessThan(ContinuousClock.now - start, .milliseconds(250))
     }
 }

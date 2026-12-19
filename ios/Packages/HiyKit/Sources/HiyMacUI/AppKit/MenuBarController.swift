@@ -3,16 +3,19 @@ import AppKit
 import Network
 import SwiftUI
 
-/// The menu bar side of the app: the status item, the popover (400 x 652), the expanded window (860 x 752) and the
-/// menu from frame M1. Left click opens or closes the popover; right click (or control click) opens the menu.
+/// The menu bar side of the app: the status item, the glass panel (400 x 652), the expanded window (860 x 752) and the
+/// menu from frame M1. Left click opens or closes the panel; right click (or control click) opens the menu.
 ///
-/// The popover and the window are two views of one `AppModel`. Both hosting controllers are created once and
-/// kept, so opening the popover is a `show`, not a rebuild. Nothing here runs on a timer.
+/// The panel and the window are two views of one `AppModel`. Both are created once and
+/// kept, so opening the panel is a `show`, not a rebuild. Nothing here runs on a timer.
 @MainActor
-public final class MenuBarController: NSObject, NSPopoverDelegate, NSWindowDelegate {
+public final class MenuBarController: NSObject, NSWindowDelegate {
     private let model: AppModel
     private let statusItem: NSStatusItem
-    private let popover = NSPopover()
+    private let panel = GlassPanel(size: PopoverRootView.size)
+    /// When the panel last closed because it lost focus, so the click on the status item that caused it is not a reopen.
+    private var closedByFocusLossAt = Date.distantPast
+    private var outsideClickMonitor: Any?
     private var window: NSWindow?
     private let pathMonitor = NWPathMonitor()
     /// Set while the window is closed by its own close button, so collapsing does not also pop the popover open.
@@ -24,14 +27,15 @@ public final class MenuBarController: NSObject, NSPopoverDelegate, NSWindowDeleg
         super.init()
 
         configureStatusItem()
-        popover.behavior = .transient
-        popover.animates = true
-        popover.delegate = self
-        popover.contentSize = PopoverRootView.size
-        let host = NSHostingController(rootView: PopoverRootView(model: model))
+        let host = NSHostingView(rootView: PopoverRootView(model: model))
         host.sizingOptions = []
-        popover.contentViewController = host
-        popover.contentSize = PopoverRootView.size
+        host.frame = NSRect(origin: .zero, size: PopoverRootView.size)
+        let glass = Glass.container(wrapping: host, cornerRadius: Theme.Radius.popover)
+        glass.frame = NSRect(origin: .zero, size: PopoverRootView.size)
+        panel.contentView = glass
+        panel.setContentSize(PopoverRootView.size)
+        panel.onCancel = { [weak self] in self?.closePanel() }
+        NotificationCenter.default.addObserver(self, selector: #selector(panelLostFocus), name: NSWindow.didResignKeyNotification, object: panel)
 
         model.onExpandedChanged = { [weak self] expanded in self?.expandedChanged(expanded) }
         startReachability()
@@ -79,26 +83,60 @@ public final class MenuBarController: NSObject, NSPopoverDelegate, NSWindowDeleg
         }
     }
 
-    // MARK: Popover
+    // MARK: Panel
 
     public func togglePopover() {
-        if popover.isShown { popover.performClose(nil) } else { showPopover() }
+        if panel.isVisible {
+            closePanel()
+        } else if Date().timeIntervalSince(closedByFocusLossAt) > 0.25 {
+            showPopover()
+        }
     }
 
     public func showPopover() {
-        guard !model.isExpanded, let button = statusItem.button else { return }
+        guard !model.isExpanded else { return }
         model.refreshBalance()
-        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        panel.setFrameOrigin(Self.panelOrigin(size: PopoverRootView.size, anchor: statusItem.button?.window?.frame, screen: statusItem.button?.window?.screen ?? NSScreen.main))
+        panel.alphaValue = 0
+        panel.orderFrontRegardless()
         // An accessory app is not active by default, and a text field in an inactive window takes no typing.
         NSApp.activate(ignoringOtherApps: true)
-        popover.contentViewController?.view.window?.makeKey()
+        panel.makeKey()
+        panel.invalidateShadow()
+        NSAnimationContext.runAnimationGroup { $0.duration = 0.12; panel.animator().alphaValue = 1 }
+        outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+            Task { @MainActor in self?.closePanel() }
+        }
+    }
+
+    private func closePanel() {
+        if let outsideClickMonitor { NSEvent.removeMonitor(outsideClickMonitor) }
+        outsideClickMonitor = nil
+        panel.orderOut(nil)
+    }
+
+    @objc private func panelLostFocus() {
+        guard panel.isVisible else { return }
+        closedByFocusLossAt = Date()
+        closePanel()
+    }
+
+    /// Centred under the status item, kept 8 pt inside the screen's visible area.
+    static func panelOrigin(size: CGSize, anchor: NSRect?, screen: NSScreen?) -> NSPoint {
+        let visible = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        // No usable status item frame yet (it is laid out after launch): sit at the top right, where the menu bar items are.
+        let usable = anchor.flatMap { $0.width > 0 && $0.minY >= visible.midY ? $0 : nil }
+        let anchor = usable ?? NSRect(x: visible.maxX - 60, y: visible.maxY, width: 24, height: 24)
+        let x = min(max(anchor.midX - size.width / 2, visible.minX + 8), visible.maxX - size.width - 8)
+        let y = max(anchor.minY - size.height - 6, visible.minY + 8)
+        return NSPoint(x: x, y: y)
     }
 
     // MARK: Expanded window
 
     private func expandedChanged(_ expanded: Bool) {
         if expanded {
-            popover.performClose(nil)
+            closePanel()
             openWindow()
         } else {
             let wasClosedByButton = closingFromWindowButton
@@ -124,11 +162,13 @@ public final class MenuBarController: NSObject, NSPopoverDelegate, NSWindowDeleg
         window.titlebarAppearsTransparent = true
         window.isMovableByWindowBackground = true
         window.isReleasedWhenClosed = false
+        window.isOpaque = false
+        window.backgroundColor = .clear
         window.appearance = NSAppearance(named: .darkAqua)
-        let host = NSHostingController(rootView: ExpandedRootView(model: model))
+        let host = NSHostingView(rootView: ExpandedRootView(model: model))
         host.sizingOptions = []
-        window.contentViewController = host
-        // After the controller: attaching it resets the window to the controller's own size.
+        // The window's own rounded corners shape the glass, so the container adds none.
+        window.contentView = Glass.container(wrapping: host, cornerRadius: 0)
         window.setContentSize(ExpandedRootView.size)
         window.styleMask.remove(.resizable)
         window.setFrameAutosaveName("")
@@ -207,7 +247,8 @@ public final class MenuBarController: NSObject, NSPopoverDelegate, NSWindowDeleg
 
     // MARK: Test access
 
-    var popoverForTesting: NSPopover { popover }
+    var panelForTesting: NSPanel { panel }
+    var isPanelShown: Bool { panel.isVisible }
     var statusItemForTesting: NSStatusItem { statusItem }
     var windowForTesting: NSWindow? { window }
 }

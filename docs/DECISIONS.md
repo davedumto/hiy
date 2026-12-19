@@ -45,6 +45,11 @@
 | D-035 | Mac pass runs on the software passkey; real Touch ID sign-in is UNVERIFIED | Accepted | §3.1 |
 | D-036 | Mac popover 400 x 652 and window 860 x 752, following the reference app | Accepted | none |
 | D-037 | Mac popover is a borderless glass panel; the window is translucent glass | Accepted | none |
+| D-038 | Fee sponsorship: managed OpenZeppelin Relayer behind a `RelayerClient` interface | Accepted | §0, §4.4 |
+| D-039 | Claim for people not yet on Hiy: relay-held claim bound to the recipient's phone (option A), as a signed attestation | Accepted | §4.5, D2 |
+| D-040 | Escrow expires 24 hours after creation (ledger time); refund after expiry, submitted by a scheduled job | Accepted | §4.3 |
+| D-041 | Escrow contract ABI: one drop per payment, optional recipient, permissionless refund | Accepted | §4.3 |
+| D-042 | The Hiy relay serves the sponsor interface until the managed relayer key exists | Accepted | §4.4 |
 
 ---
 
@@ -352,4 +357,36 @@
 - **Reason:** CTO, comparing with the reference app on this Mac, whose panel is translucent. `NSPopover` cannot do 40 pt corners or drop its arrow.
 - **Effect:** the panel closes on Escape, when it loses focus, and on a click outside. Text sits on tints, not solid surfaces, so contrast depends on the wallpaper; the tint is `Theme.Surface.glassTint`.
 - **SPEC affected:** none.
+
+## D-038: Fee sponsorship goes through a managed OpenZeppelin Relayer, behind `RelayerClient`
+
+- **Date:** 2026-12-19
+- **Decision:** CTO. For the hackathon the app uses OpenZeppelin's managed relayer service for fee-sponsored transactions (send, claim, refund). The app talks to a `RelayerClient` interface, so the service can be replaced by a self-hosted relayer without changing the app.
+- **Status of the managed service:** its testnet base URL and a self-serve API key page are documented, but this pass has no key (creating one is an account action that needs the CTO's go-ahead), and the exact managed request paths and how it treats a passkey smart account's authorization entry are unconfirmed (see D-042).
+- **SPEC affected:** §0 and §4.4 name relay-side sponsorship with App Attest; this replaces the submission part. App Attest and our own limits remain on the Hiy relay.
+
+## D-039: Claim for a recipient not yet on Hiy is a relay-held claim bound to their phone
+
+- **Date:** 2026-12-19
+- **Decision:** CTO (option A of SPEC D2). The relay verifies the recipient's phone and signs an attestation. The escrow contract releases funds only for a valid attestation, received before the drop expires.
+- **How it differs from SPEC §4.3/§4.5:** the spec has the sender create the drop with the hash of a claim secret, and the relay stores that secret encrypted. Here there is no claim secret. The drop is created with no recipient, and the claim carries an ed25519 attestation over (contract, drop id, recipient address, valid-until) that the relay signs after a phone code is confirmed. The contract checks the signature and the expiry. The claim expiry is the drop's 24 hours, not 14 days.
+- **Trust consequence (more than the spec's "cannot move funds"):** whoever holds the attester key can direct an open phone drop to any address. It cannot touch drops with a known recipient, drops that are claimed or refunded, or funds after expiry. Limit: 24 hours of exposure per drop, testnet key in `relay/.env`. Rotating the attester means redeploying the escrow (no admin, on purpose).
+
+## D-040: Escrow expiry and refund
+
+- **Date:** 2026-12-19
+- **Decision:** CTO. A drop expires 24 hours after creation, measured with the ledger timestamp at creation. A claim at or after expiry is rejected by the contract. After expiry the funds can be returned to the sender, and a scheduled job on the relay submits the refund through the relayer. A relayer outage only delays the refund.
+- **How it differs from SPEC §4.3:** `reclaim(sender)` needed the sender's signature. `refund(drop_id)` needs no signature, because it can only pay the sender stored in the drop. That is what lets the job refund without the user's passkey.
+
+## D-041: Escrow contract ABI
+
+- **Date:** 2026-12-19
+- **Decision:** engineering, within D-039 and D-040. `create_drop(sender, drop_id, recipient?, amount)`, `claim(drop_id, recipient, attestation?, valid_until)`, `decline(...)` (same shape, returns the funds to the sender at once), `refund(drop_id)`, `get_drop`. Every payment that needs an accept step is one drop: a recipient already on Hiy is stored in the drop and claims or declines with their own passkey; a recipient not yet on Hiy is stored as none and needs the phone attestation. The attestation message is `sha256("hiy-escrow-v1" || op || contract strkey || drop id || recipient strkey || valid_until)`, op 1 claim, op 2 decline (`contracts/escrow/README.md`).
+- **Open for the CTO:** a plain "send to this address" (the paste-an-address route) stays a direct USDC transfer with no accept step, as built in D-034. Say if that should also go through escrow.
+
+## D-042: The Hiy relay serves the sponsor interface until the managed relayer is configured
+
+- **Date:** 2026-12-19
+- **Decision:** engineering, within D-038. `RelayerClient` has two implementations: `HiyRelayerClient`, over the relay in `/relay` (it already sponsors testnet transactions and is the one that can be tested end to end today), and `ManagedRelayerClient`, a typed placeholder that fails closed with `notConfigured` until an API key and the confirmed request paths exist.
+- **Reason:** the managed service's key page is an account action, and its paths and its handling of passkey authorization entries are UNCONFIRMED in what could be read. Shipping a guessed client would claim more than was verified.
 

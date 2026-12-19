@@ -1,0 +1,18 @@
+{
+  "description": "POST /v1/drops/prepare, kind create, for someone not yet on Hiy (no recipient, so phone is required). amount is a base-unit integer string. authEntryXdr is root escrow.create_drop(account, dropId, void, amount) with one sub-invocation USDC.transfer(account, escrow, amount); the client's EscrowInvocationGuard accepts it for escrow CCM3EVGB5DITF7JNCCWOPG3IWUDAI3EMQAFHGCKQVWPVTVPYS74AITZE and the canonical testnet USDC.",
+  "request": {
+    "kind": "create",
+    "account": "CC5RGSN3ZEOGTXAPUIS45NXQ6O3XNMF6YPVPZ4VR7526KOZ4VH7RXOXJ",
+    "dropId": "2efc47f9c920a82bb3b9c3e2d8594aa35ebd6bcf9316a30b623e9ae8648b8ab5",
+    "idempotencyKey": "3f6c1a52-7d1e-4c0b-9a54-0e2b8c4d7a11",
+    "amount": "25000000",
+    "phone": "+2348012345678",
+    "reason": "Dinner on Friday"
+  },
+  "response": {
+    "preparedId": "prep_01J2ESCROWCREATE0000000001",
+    "authEntryXdr": "AAAAAgAAAAG7E0m7yRxp3A+iJc628PO3drC+w+r88rH/deU7PKn/G0JnvU5fhskRAAAAAAAAAAEAAAAAAAAAAZmyVMHo0TL9LRCs55totQYEbIyACnMJUK2fWdX4l/gEAAAAC2NyZWF0ZV9kcm9wAAAAAAQAAAASAAAAAbsTSbvJHGncD6Ilzrbw87d2sL7D6vzysf915Ts8qf8bAAAADQAAACAu/Ef5ySCoK7O5w+LYWUqjXr1rz5MWowtiPproZIuKtQAAAAEAAAAKAAAAAAAAAAAAAAAAAX14QAAAAAEAAAAAAAAAAVBFzV7Acpp2j9WtAlBYUt9PAo3Ogw5axSIJukhIOy8BAAAACHRyYW5zZmVyAAAAAwAAABIAAAABuxNJu8kcadwPoiXOtvDzt3awvsPq/PKx/3XlOzyp/xsAAAASAAAAAZmyVMHo0TL9LRCs55totQYEbIyACnMJUK2fWdX4l/gEAAAACgAAAAAAAAAAAAAAAAF9eEAAAAAA",
+    "latestLedger": 6324100,
+    "networkPassphrase": "Test SDF Network ; September 2015"
+  }
+}

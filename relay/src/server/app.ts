@@ -7,6 +7,12 @@ import type { z } from "zod";
 import { AccountService } from "./accounts.js";
 import { createAttestGuard } from "./attest.js";
 import type { ChainGateway } from "./chain.js";
+import { DropService, DropStrategy, SponsorshipLog } from "./drops.js";
+import type { Attester } from "./escrow.js";
+import type { OtpSender } from "./otp.js";
+import { PhoneService } from "./phone.js";
+import { PreparedCallService } from "./prepared.js";
+import { RefundJob } from "./refundJob.js";
 import { assertAttestationCanBeSkipped, type RelayConfig } from "./config.js";
 import { ApiError } from "./errors.js";
 import { KeyedMutex } from "./mutex.js";
@@ -24,6 +30,12 @@ export interface AppDeps {
   chain: ChainGateway;
   policy: Policy;
   now?: () => number;
+  /** The deployed escrow (D-041). Without it every /v1/drops and /v1/phone route answers 503. */
+  escrow?: string;
+  /** The attester that signs phone-verified claims (D-039). Without it phone drops cannot be created. */
+  attester?: Attester;
+  /** How the phone code is delivered. Without it /v1/phone answers 503. */
+  otp?: OtpSender;
   /** Fastify logger options. Defaults to the level in the config. */
   logger?: FastifyServerOptions["logger"];
 }
@@ -34,6 +46,13 @@ export function parseWith<S extends z.ZodType>(schema: S, data: unknown): z.infe
   if (result.success) return result.data;
   const problems = result.error.issues.slice(0, 3).map((i) => `${i.path.join(".") || "body"}: ${i.message}`);
   throw new ApiError("invalid_request", problems.join("; "));
+}
+
+declare module "fastify" {
+  interface FastifyInstance {
+    /** Present when an escrow is configured. The relay starts it; tests run it by hand. */
+    refundJob?: RefundJob;
+  }
 }
 
 export function buildApp(deps: AppDeps): FastifyInstance {
@@ -53,11 +72,27 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const attest = createAttestGuard({ nodeEnv: config.nodeEnv, skip: config.devSkipAttest });
   const mutex = new KeyedMutex();
 
+  const sponsor = new SponsorshipLog(store, now, (entry, message) => app.log.info(entry, message));
   const accounts = new AccountService({ store, chain, mutex, now, limitAccount });
-  const transfers = new TransferService({
-    store, chain, policy, mutex, now, limitAccount,
-    preparedTtlMs: config.preparedTtlSeconds * 1000,
-  });
+  const prepared = { store, chain, policy, mutex, now, limitAccount, preparedTtlMs: config.preparedTtlSeconds * 1000 };
+  const transfers = new TransferService({ ...prepared, sponsor });
+
+  // Drops (D-041): present only when an escrow is deployed.
+  const escrow = deps.escrow;
+  const dropService = escrow ? new DropService({ store, chain, escrow, mutex, now, sponsor, limitAccount }) : undefined;
+  const dropPrepare = escrow
+    ? new PreparedCallService(prepared, new DropStrategy({ store, chain, policy, escrow, now, sponsor, canAttest: deps.attester !== undefined }))
+    : undefined;
+  const phone = escrow && deps.attester && deps.otp
+    ? new PhoneService({ store, chain, escrow, attester: deps.attester, otp: deps.otp, mutex, now, limitAccount })
+    : undefined;
+  const need = <T>(service: T | undefined, what: string): T => {
+    if (service === undefined) throw new ApiError("unavailable", `${what} is not configured on this relay`);
+    return service;
+  };
+  if (dropService) {
+    app.decorate("refundJob", new RefundJob(dropService, store, now, (entry, message) => app.log.info(entry, message)));
+  }
 
   // Every /v1 request: per-IP limit, then the attestation gate.
   app.addHook("onRequest", async (request) => {
@@ -81,6 +116,26 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.get("/v1/transfers/:preparedId", async (request) => {
     const { preparedId } = parseWith(schemas.statusParams, request.params);
     return schemas.statusResponse.parse(await transfers.status(preparedId));
+  });
+
+  post("/v1/drops/prepare", schemas.dropPrepareRequest, schemas.prepareResponse, (req) => need(dropPrepare, "drops").prepare(req));
+  post("/v1/drops/submit", schemas.submitRequest, schemas.submitResponse, (req) => need(dropPrepare, "drops").submit(req));
+  post("/v1/drops/claim", schemas.attestedClaimRequest, schemas.dropCallResponse, (req) => need(dropService, "drops").attested(req));
+  post("/v1/drops/refund", schemas.refundRequest, schemas.dropCallResponse, (req) => need(dropService, "drops").refund(req));
+  post("/v1/phone/start", schemas.phoneStartRequest, schemas.phoneStartResponse, (req) => need(phone, "phone verification").start(req));
+  post("/v1/phone/verify", schemas.phoneVerifyRequest, schemas.phoneVerifyResponse, (req) => need(phone, "phone verification").verify(req));
+
+  app.get("/v1/drops/prepared/:preparedId", async (request) => {
+    const { preparedId } = parseWith(schemas.statusParams, request.params);
+    return schemas.statusResponse.parse(await need(dropPrepare, "drops").status(preparedId));
+  });
+  app.get("/v1/drops/:dropId", async (request) => {
+    const { dropId } = parseWith(schemas.dropParams, request.params);
+    return schemas.dropView.parse(await need(dropService, "drops").get(dropId));
+  });
+  app.get("/v1/drops", async (request) => {
+    const { account } = parseWith(schemas.dropsQuery, request.query);
+    return schemas.dropsResponse.parse({ drops: await need(dropService, "drops").list(account) });
   });
 
   app.setNotFoundHandler(async (_request, reply) => {

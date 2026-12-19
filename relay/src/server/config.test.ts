@@ -55,3 +55,24 @@ describe("assertAttestationCanBeSkipped", () => {
     for (const env of ["development", "test"]) assert.doesNotThrow(() => assertAttestationCanBeSkipped(env, true));
   });
 });
+
+describe("loadConfig: drops and the phone code", () => {
+  it("defaults: refund job every 60 seconds, no development OTP", () => {
+    const c = loadConfig({});
+    assert.equal(c.refundJobIntervalSeconds, 60);
+    assert.equal(c.devOtp, false);
+  });
+
+  it("reads the refund interval and the development OTP flag", () => {
+    const c = loadConfig({ REFUND_JOB_INTERVAL_SECONDS: "5", HIY_DEV_OTP: "true", HIY_DEV_OTP_PATH: "x/otp.log" });
+    assert.equal(c.refundJobIntervalSeconds, 5);
+    assert.equal(c.devOtp, true);
+    assert.equal(c.devOtpPath, "x/otp.log");
+  });
+
+  it("refuses the development OTP in production, and a zero or non-numeric interval", () => {
+    assert.throws(() => loadConfig({ NODE_ENV: "production", HIY_DEV_OTP: "true" }), /HIY_DEV_OTP/);
+    for (const bad of ["0", "-1", "soon", "1.5"]) assert.throws(() => loadConfig({ REFUND_JOB_INTERVAL_SECONDS: bad }), ConfigError, bad);
+    assert.throws(() => loadConfig({ HIY_DEV_OTP: "1" }), ConfigError);
+  });
+});

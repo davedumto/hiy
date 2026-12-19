@@ -1,0 +1,10 @@
+{
+  "description": "Every non-2xx response of the drop endpoints. Here 409 conflict from POST /v1/drops/refund before the drop has expired (the relay checks the contract's own state first). cause is present when the failure came from the network.",
+  "request": null,
+  "response": {
+    "error": {
+      "code": "conflict",
+      "message": "the drop has not expired yet (not_expired)"
+    }
+  }
+}

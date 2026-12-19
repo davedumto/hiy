@@ -5,6 +5,8 @@ import type { Deployments } from "../deployments.js";
 import type { Network } from "../stellar.js";
 import { buildApp } from "./app.js";
 import { StellarGateway } from "./chain.js";
+import { Attester } from "./escrow.js";
+import { DevFileOtpSender } from "./otp.js";
 import type { RelayConfig } from "./config.js";
 import { Policy } from "./policy.js";
 import { Store } from "./store.js";
@@ -16,6 +18,8 @@ export interface RelayOptions {
   relay: Keypair;
   deployments: Deployments;
   usdcSac: string;
+  /** The attester key (`RELAY_ATTESTER_SECRET`). Optional: without it phone payments are off. */
+  attester?: Keypair;
   logger?: FastifyServerOptions["logger"];
 }
 
@@ -30,6 +34,7 @@ export function createRelay(o: RelayOptions): Relay {
   const policy = new Policy({
     usdcSac: o.usdcSac,
     factory: o.deployments.contracts.accountFactory.id,
+    escrow: o.deployments.contracts.escrow?.id,
     isKnownAccount: (address) => store.getAccount(address) !== undefined,
   });
   const chain = new StellarGateway({
@@ -40,11 +45,20 @@ export function createRelay(o: RelayOptions): Relay {
     policy,
     pollSeconds: o.config.submitPollSeconds,
   });
-  const app = buildApp({ config: o.config, store, chain, policy, ...(o.logger === undefined ? {} : { logger: o.logger }) });
+  const escrow = o.deployments.contracts.escrow?.id;
+  const app = buildApp({
+    config: o.config, store, chain, policy,
+    ...(escrow === undefined ? {} : { escrow }),
+    ...(o.attester === undefined ? {} : { attester: new Attester(o.attester) }),
+    ...(o.config.devOtp ? { otp: new DevFileOtpSender(o.config.devOtpPath) } : {}),
+    ...(o.logger === undefined ? {} : { logger: o.logger }),
+  });
+  app.refundJob?.start(o.config.refundJobIntervalSeconds * 1000);
   return {
     app,
     store,
     close: async () => {
+      app.refundJob?.stop();
       await app.close();
       store.close();
     },

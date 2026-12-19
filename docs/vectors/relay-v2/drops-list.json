@@ -1,0 +1,47 @@
+{
+  "description": "GET /v1/drops?account=CC5RGSN3ZEOGTXAPUIS45NXQ6O3XNMF6YPVPZ4VR7526KOZ4VH7RXOXJ (no request body; the query is account). Newest first. The first drop is an open drop for a phone recipient (recipient null, recipientIsPhone true); the second was claimed by a recipient already on Hiy; the third expired and was refunded. GET /v1/drops/:dropId returns one of these objects.",
+  "request": null,
+  "response": {
+    "drops": [
+      {
+        "dropId": "2efc47f9c920a82bb3b9c3e2d8594aa35ebd6bcf9316a30b623e9ae8648b8ab5",
+        "sender": "CC5RGSN3ZEOGTXAPUIS45NXQ6O3XNMF6YPVPZ4VR7526KOZ4VH7RXOXJ",
+        "recipient": null,
+        "recipientIsPhone": true,
+        "amount": "25000000",
+        "reason": "Dinner on Friday",
+        "createdAt": 1797553800,
+        "expiresAt": 1797640200,
+        "state": "open",
+        "createTxHash": "d66df5963fe3008e3940d89b8e6f0dd3ef55faa8b68cdfbf49c8d6f6b6afad12",
+        "settleTxHash": null
+      },
+      {
+        "dropId": "cdd8f6f0d801f189e00041f614eae08768a095d4053a3325c797483672194716",
+        "sender": "CC5RGSN3ZEOGTXAPUIS45NXQ6O3XNMF6YPVPZ4VR7526KOZ4VH7RXOXJ",
+        "recipient": "CCBOBNWU3GUWNTBTXLU4EASK4DBBA4PNFIJLUBKVVFP2NZJZL3SEHZW6",
+        "recipientIsPhone": false,
+        "amount": "5000000",
+        "reason": "Coffee",
+        "createdAt": 1797546600,
+        "expiresAt": 1797633000,
+        "state": "claimed",
+        "createTxHash": "cdc2e01cc6580ab60e130053c28ec3e8d35e1b201ac01cac5b80f9b32e138d06",
+        "settleTxHash": "e40c136e211a1d06db167b76c775128ee7c6b5753687f0f6b9b6c777fa6d69ab"
+      },
+      {
+        "dropId": "793d3dbd2fa448ba3195e59d822c0602246014822d9f55d1249faa6ca4779d53",
+        "sender": "CC5RGSN3ZEOGTXAPUIS45NXQ6O3XNMF6YPVPZ4VR7526KOZ4VH7RXOXJ",
+        "recipient": null,
+        "recipientIsPhone": true,
+        "amount": "12500000",
+        "reason": "Rent share",
+        "createdAt": 1797453800,
+        "expiresAt": 1797540200,
+        "state": "refunded",
+        "createTxHash": "bcefebdeb763b1ecff0bd00e1613e4204e11f9789269818f3cf353135fc41ca3",
+        "settleTxHash": "d66df5963fe3008e3940d89b8e6f0dd3ef55faa8b68cdfbf49c8d6f6b6afad12"
+      }
+    ]
+  }
+}

@@ -3,6 +3,7 @@
  * development, except the one thing that must never be left open in production: attestation.
  */
 import { z } from "zod";
+import { assertDevOtpAllowed } from "./otp.js";
 
 export class ConfigError extends Error {
   constructor(message: string) {
@@ -32,6 +33,12 @@ const envSchema = z.object({
   SUBMIT_POLL_SECONDS: positiveInt.default(30),
   /** Read the client address from X-Forwarded-For. Only behind a proxy that sets it. */
   TRUST_PROXY: strictBoolean.default(false),
+  /** Seconds between refund job passes (D-040). */
+  REFUND_JOB_INTERVAL_SECONDS: positiveInt.default(60),
+  /** Development only: the "SMS" is a line in a local file (there is no SMS provider yet). Refused in production. */
+  HIY_DEV_OTP: strictBoolean.default(false),
+  /** Where the development sender writes codes. */
+  HIY_DEV_OTP_PATH: z.string().min(1).default("data/dev-otp.log"),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
 });
 
@@ -45,6 +52,9 @@ export interface RelayConfig {
   preparedTtlSeconds: number;
   submitPollSeconds: number;
   trustProxy: boolean;
+  refundJobIntervalSeconds: number;
+  devOtp: boolean;
+  devOtpPath: string;
   logLevel: "fatal" | "error" | "warn" | "info" | "debug" | "trace" | "silent";
 }
 
@@ -56,6 +66,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): RelayConfig {
   }
   const e = parsed.data;
   assertAttestationCanBeSkipped(e.NODE_ENV, e.HIY_DEV_SKIP_ATTEST);
+  assertDevOtpAllowed(e.NODE_ENV, e.HIY_DEV_OTP);
   return {
     nodeEnv: e.NODE_ENV,
     host: e.HOST,
@@ -66,6 +77,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): RelayConfig {
     preparedTtlSeconds: e.PREPARED_TTL_SECONDS,
     submitPollSeconds: e.SUBMIT_POLL_SECONDS,
     trustProxy: e.TRUST_PROXY,
+    refundJobIntervalSeconds: e.REFUND_JOB_INTERVAL_SECONDS,
+    devOtp: e.HIY_DEV_OTP,
+    devOtpPath: e.HIY_DEV_OTP_PATH,
     logLevel: e.LOG_LEVEL,
   };
 }

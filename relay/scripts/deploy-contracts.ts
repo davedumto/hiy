@@ -130,6 +130,13 @@ async function main(): Promise<void> {
     xdr.ScVal.scvBytes(Buffer.from(account.wasmHash, "hex")),
   ]);
 
+  // A forced redeploy of the account contracts leaves a deployed escrow alone (it is independent of them).
+  let escrow: Deployments["contracts"]["escrow"];
+  try {
+    escrow = readDeployments().contracts.escrow;
+  } catch {
+    escrow = undefined;
+  }
   const deployments: Deployments = {
     network: "testnet",
     networkPassphrase: net.passphrase,
@@ -140,6 +147,7 @@ async function main(): Promise<void> {
       webauthnVerifier: verifier,
       accountFactory: { ...factory, constructorArgs: { account_wasm_hash: account.wasmHash } },
       smartAccount: account,
+      ...(escrow ? { escrow } : {}),
     },
   };
   mkdirSync(dirname(DEPLOYMENTS_PATH), { recursive: true });

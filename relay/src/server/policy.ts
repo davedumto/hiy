@@ -9,8 +9,15 @@
 import { Address } from "@stellar/stellar-sdk";
 import type { xdr } from "@stellar/stellar-sdk";
 import { inspectEntry } from "../smartAccount.js";
+import { ESCROW_FUNCTIONS, type CallSpec } from "./escrow.js";
 import { ApiError } from "./errors.js";
 import { TRANSFER_FUNCTION, transferArgs, type TransferParams } from "./transfer.js";
+
+/** What an authorization entry must contain: one call, and exactly these sub-calls (each with none of its own). */
+export interface ExpectedInvocation {
+  call: CallSpec;
+  subs?: CallSpec[];
+}
 
 export const DEPLOY_FUNCTION = "deploy";
 export const PREDICT_FUNCTION = "predict_address";
@@ -18,6 +25,8 @@ export const PREDICT_FUNCTION = "predict_address";
 export interface PolicyConfig {
   usdcSac: string;
   factory: string;
+  /** The escrow (D-041). Absent when none is deployed: every escrow call is then denied. */
+  escrow?: string | undefined;
   /** True for an account recorded after the factory deployed it. */
   isKnownAccount: (address: string) => boolean;
 }
@@ -29,7 +38,8 @@ export class Policy {
   assertCall(contract: string, fn: string): void {
     const allowed =
       (contract === this.config.usdcSac && fn === TRANSFER_FUNCTION) ||
-      (contract === this.config.factory && (fn === DEPLOY_FUNCTION || fn === PREDICT_FUNCTION));
+      (contract === this.config.factory && (fn === DEPLOY_FUNCTION || fn === PREDICT_FUNCTION)) ||
+      (this.config.escrow !== undefined && contract === this.config.escrow && ESCROW_FUNCTIONS.includes(fn));
     if (!allowed) throw new ApiError("policy_denied", `the relay does not call ${fn} on ${contract}`);
   }
 
@@ -41,10 +51,11 @@ export class Policy {
   }
 
   /**
-   * The entry the RPC recorded must be exactly: v2 credentials for `from`, one root call
-   * `transfer(from, to, amount)` on the USDC SAC, and no sub-invocations.
+   * The entry the RPC recorded must be exactly: v2 credentials for `account`, the one root call `expected.call`, and
+   * exactly the sub-calls in `expected.subs` (none, if absent), each of them a plain call with no sub-calls of its own.
+   * Arguments are compared as XDR, so nothing the user signs can differ from what was asked.
    */
-  assertEntryMatchesTransfer(entry: xdr.SorobanAuthorizationEntry, t: TransferParams): void {
+  assertEntryMatches(entry: xdr.SorobanAuthorizationEntry, account: string, expected: ExpectedInvocation): void {
     const deny: (what: string) => never = (what) => {
       throw new ApiError("policy_denied", `recorded authorization entry rejected: ${what}`);
     };
@@ -55,19 +66,37 @@ export class Policy {
       return deny("unsupported credentials type");
     }
     if (credentials.version !== "v2") deny("credentials are not address v2");
-    if (credentials.address.toString() !== t.from) deny("credentials are for a different address");
+    if (credentials.address.toString() !== account) deny("credentials are for a different address");
+
+    const check = (invocation: xdr.SorobanAuthorizedInvocation, call: CallSpec, where: string): void => {
+      if (invocation.function.type !== "sorobanAuthorizedFunctionTypeContractFn") deny(`${where} is not a contract call`);
+      const fn = invocation.function.contractFn;
+      if (Address.fromScAddress(fn.contractAddress).toString() !== call.contract) deny(`${where}: contract is not ${call.label ?? call.contract}`);
+      if (String(fn.functionName) !== call.fn) deny(`${where}: function is not ${call.fn}`);
+      if (fn.args.length !== call.args.length) deny(`${where}: ${call.fn} has the wrong number of arguments`);
+      call.args.forEach((arg, i) => {
+        if (fn.args[i]!.toXDR("base64") !== arg.toXDR("base64")) deny(`${where}: argument ${call.argNames?.[i] ?? i + 1} differs from the request`);
+      });
+    };
 
     const root = entry.rootInvocation;
-    if (root.subInvocations.length !== 0) deny("it has sub-invocations");
-    if (root.function.type !== "sorobanAuthorizedFunctionTypeContractFn") deny("root is not a contract call");
-    const call = root.function.contractFn;
-    if (Address.fromScAddress(call.contractAddress).toString() !== this.config.usdcSac) deny("contract is not the USDC SAC");
-    if (String(call.functionName) !== TRANSFER_FUNCTION) deny("function is not transfer");
-    const expected = transferArgs(t);
-    if (call.args.length !== expected.length) deny("transfer has the wrong number of arguments");
-    const names = ["from", "to", "amount"];
-    expected.forEach((arg, i) => {
-      if (call.args[i]!.toXDR("base64") !== arg.toXDR("base64")) deny(`argument ${names[i]} differs from the request`);
+    check(root, expected.call, "root");
+    const subs = expected.subs ?? [];
+    if (root.subInvocations.length !== subs.length) deny(`it has ${root.subInvocations.length} sub-invocations, expected ${subs.length}`);
+    subs.forEach((sub, i) => {
+      const found = root.subInvocations[i]!;
+      check(found, sub, `sub-invocation ${i + 1}`);
+      if (found.subInvocations.length !== 0) deny(`sub-invocation ${i + 1} has sub-invocations of its own`);
     });
+  }
+
+  /** v1 form: `transfer(from, to, amount)` on the USDC SAC, nothing else. */
+  assertEntryMatchesTransfer(entry: xdr.SorobanAuthorizationEntry, t: TransferParams): void {
+    this.assertEntryMatches(entry, t.from, { call: this.transferCall(t) });
+  }
+
+  /** `transfer(from, to, amount)` on the canonical USDC SAC, as the relay builds and expects it. */
+  transferCall(t: TransferParams): CallSpec {
+    return { contract: this.config.usdcSac, fn: TRANSFER_FUNCTION, args: transferArgs(t), label: "the USDC SAC", argNames: ["from", "to", "amount"] };
   }
 }

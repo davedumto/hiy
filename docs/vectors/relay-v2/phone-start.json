@@ -1,0 +1,10 @@
+{
+  "description": "POST /v1/phone/start. Always 200 { status: sent } for a well-formed request, so the answer does not reveal whether the phone matched.",
+  "request": {
+    "dropId": "cdd8f6f0d801f189e00041f614eae08768a095d4053a3325c797483672194716",
+    "phone": "+2348012345678"
+  },
+  "response": {
+    "status": "sent"
+  }
+}

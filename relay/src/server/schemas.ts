@@ -71,3 +71,65 @@ export type DeployRequest = z.infer<typeof deployRequest>;
 export type PrepareRequest = z.infer<typeof prepareRequest>;
 export type SubmitRequest = z.infer<typeof submitRequest>;
 export type TransferState = z.infer<typeof transferState>;
+
+// --- drops (docs/relay-v2-drops.md) -------------------------------------------------------------------------
+
+export const dropId = lowerHex({ min: 32, max: 32 });
+export const attestationHex = lowerHex({ min: 64, max: 64 });
+/** E.164: a plus, a non-zero country digit, 7 to 14 more digits. */
+export const phoneNumber = z.string().regex(/^\+[1-9][0-9]{7,14}$/, "must be an E.164 phone number such as +2348012345678");
+/** The payment's required reason: 1 to 140 characters, no control characters. */
+export const reason = z
+  .string()
+  .min(1)
+  .max(140)
+  .refine((v) => !/[\u0000-\u001f\u007f]/.test(v) && v.trim().length > 0, "must be text without control characters");
+const unixSeconds = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
+
+const dropPrepareBase = { account: contractAddress, dropId, idempotencyKey: identifier };
+export const dropPrepareRequest = z
+  .discriminatedUnion("kind", [
+    z.object({ kind: z.literal("create"), ...dropPrepareBase, amount: baseUnits, recipient: anyAddress.optional(), phone: phoneNumber.optional(), reason }).strict(),
+    z.object({ kind: z.literal("claim"), ...dropPrepareBase }).strict(),
+    z.object({ kind: z.literal("decline"), ...dropPrepareBase }).strict(),
+  ])
+  .superRefine((req, ctx) => {
+    if (req.kind !== "create") return;
+    if ((req.recipient === undefined) === (req.phone === undefined)) {
+      ctx.addIssue({ code: "custom", message: "give either recipient (already on Hiy) or phone (not yet on Hiy), not both and not neither", path: ["recipient"] });
+    }
+    if (req.recipient !== undefined && req.recipient === req.account) {
+      ctx.addIssue({ code: "custom", message: "a payment to your own account is not allowed", path: ["recipient"] });
+    }
+  });
+
+export const attestedClaimRequest = z
+  .object({ dropId, recipient: contractAddress, op: z.enum(["claim", "decline"]), attestation: attestationHex, validUntil: unixSeconds, idempotencyKey: identifier })
+  .strict();
+export const refundRequest = z.object({ dropId, idempotencyKey: identifier }).strict();
+export const dropCallResponse = z.object({ txHash, status: z.enum(["success", "pending"]) }).strict();
+
+export const phoneStartRequest = z.object({ dropId, phone: phoneNumber }).strict();
+export const phoneStartResponse = z.object({ status: z.literal("sent") }).strict();
+export const phoneVerifyRequest = z
+  .object({ dropId, phone: phoneNumber, code: z.string().regex(/^[0-9]{6}$/, "must be the 6 digit code"), recipient: contractAddress, op: z.enum(["claim", "decline"]) })
+  .strict();
+export const phoneVerifyResponse = z.object({ attestation: attestationHex, validUntil: unixSeconds, op: z.enum(["claim", "decline"]) }).strict();
+
+export const dropState = z.enum(["open", "claimed", "declined", "refunded"]);
+export const dropView = z
+  .object({
+    dropId, sender: contractAddress, recipient: anyAddress.nullable(), recipientIsPhone: z.boolean(), amount: z.string(), reason: z.string(),
+    createdAt: unixSeconds, expiresAt: unixSeconds, state: dropState, createTxHash: txHash.nullable(), settleTxHash: txHash.nullable(),
+  })
+  .strict();
+export const dropsResponse = z.object({ drops: z.array(dropView) }).strict();
+export const dropsQuery = z.object({ account: contractAddress }).strict();
+export const dropParams = z.object({ dropId }).strict();
+
+export type DropPrepareRequest = z.infer<typeof dropPrepareRequest>;
+export type AttestedClaimRequest = z.infer<typeof attestedClaimRequest>;
+export type RefundRequest = z.infer<typeof refundRequest>;
+export type PhoneStartRequest = z.infer<typeof phoneStartRequest>;
+export type PhoneVerifyRequest = z.infer<typeof phoneVerifyRequest>;
+export type DropView = z.infer<typeof dropView>;

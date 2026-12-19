@@ -1,10 +1,11 @@
 /** Test-only: a ChainGateway that never touches the network and records what it was asked to do. */
-import { createHash } from "node:crypto";
-import { Networks, StrKey } from "@stellar/stellar-sdk";
+import { createHash, createPublicKey, verify } from "node:crypto";
+import { Address, Networks, StrKey, scValToNative } from "@stellar/stellar-sdk";
 import { ApiError } from "../errors.js";
-import type { ChainGateway, SentTransfer, TxOutcome } from "../chain.js";
+import type { ChainDrop, ChainGateway, SentTransfer, TxOutcome } from "../chain.js";
+import { ESCROW_ERROR, attestationDigest, type CallSpec } from "../escrow.js";
 import type { TransferParams } from "../transfer.js";
-import { buildEntry } from "./entries.js";
+import { buildEntry, invocation } from "./entries.js";
 
 const sha = (text: string): Buffer => createHash("sha256").update(text).digest();
 
@@ -18,7 +19,17 @@ export class FakeChain implements ChainGateway {
   readonly usdcSac = contractAddress("usdc-sac");
   readonly factory = contractAddress("factory");
 
+  readonly escrow = contractAddress("escrow");
+
   ledger = 1_000;
+  /** The ledger close time, in unix seconds, as the fake escrow sees it. */
+  chainTime = 1_700_000_000;
+  /** Public key (hex) the fake escrow trusts for attestations, like the contract's constructor argument. */
+  attesterPublicKeyHex: string | undefined;
+  /** The fake escrow's drops, keyed by drop id. */
+  readonly drops = new Map<string, ChainDrop>();
+  /** Fails the next refund/claim call with this error (a relayer or network outage), then clears. */
+  executeError: ApiError | undefined;
   /** Addresses that "exist on chain". */
   readonly deployed = new Set<string>();
   /** Every call, in order, as "method" or "method:detail". */
@@ -88,6 +99,116 @@ export class FakeChain implements ChainGateway {
     onSent(txHash);
     this.transactions.set(txHash, this.sendOutcome);
     return { txHash, outcome: this.sendOutcome };
+  }
+
+  // --- the escrow, in memory, with the contract's rules (contracts/escrow) ----------------------
+
+  async recordCall(call: CallSpec): Promise<{ entryXdr: string; latestLedger: number }> {
+    this.calls.push(`recordCall:${call.fn}`);
+    await this.wait();
+    if (this.recordError) throw this.recordError;
+    this.checkCall(call, false);
+    const account = call.fn === "create_drop" ? Address.fromScVal(call.args[0]!).toString() : Address.fromScVal(call.args[1]!).toString();
+    const subs =
+      call.fn === "create_drop"
+        ? [invocation(this.usdcSac, "transfer", [call.args[0]!, Address.fromString(this.escrow).toScVal(), call.args[3]!])]
+        : [];
+    const root = invocation(call.contract, call.fn, call.args, subs);
+    const entry = buildEntry({ transfer: { from: account, to: account, amount: 1n }, contract: call.contract, nonce: this.nonceCounter++, credentialsAddress: account });
+    // buildEntry only builds a plain call; swap in the real tree.
+    const withRoot = new (entry.constructor as new (a: object) => typeof entry)({ credentials: entry.credentials, rootInvocation: root });
+    return { entryXdr: withRoot.toXDR("base64"), latestLedger: this.ledger };
+  }
+
+  async submitCall(call: CallSpec, signedEntryXdr: string, onSent: (txHash: string) => void): Promise<SentTransfer> {
+    this.calls.push(`submitCall:${call.fn}`);
+    await this.wait();
+    if (this.submitError) throw this.submitError;
+    this.checkCall(call, true);
+    return this.land(call, onSent);
+  }
+
+  async executeCall(call: CallSpec, onSent?: (txHash: string) => void): Promise<SentTransfer> {
+    this.calls.push(`executeCall:${call.fn}`);
+    await this.wait();
+    if (this.executeError) {
+      const e = this.executeError;
+      this.executeError = undefined;
+      throw e;
+    }
+    this.checkCall(call, true);
+    return this.land(call, onSent);
+  }
+
+  async readDrop(_escrow: string, dropId: string): Promise<ChainDrop | undefined> {
+    this.calls.push("readDrop");
+    const d = this.drops.get(dropId);
+    return d && { ...d };
+  }
+
+  private land(call: CallSpec, onSent?: (txHash: string) => void): SentTransfer {
+    const txHash = this.nextHash();
+    onSent?.(txHash);
+    if (this.sendOutcome.status === "success") this.apply(call);
+    this.transactions.set(txHash, this.sendOutcome);
+    return { txHash, outcome: this.sendOutcome };
+  }
+
+  private fail(code: keyof typeof ESCROW_ERROR): never {
+    throw new ApiError("simulation_failed", "the escrow rejected the call", { cause: `Error(Contract, #${ESCROW_ERROR[code]}) [${code}]` });
+  }
+
+  /** The contract's checks, in the contract's order. `enforce` is false for a recording simulation (no signature checks). */
+  private checkCall(call: CallSpec, enforce: boolean): void {
+    const dropId = Buffer.from(scValToNative(call.args[call.fn === "create_drop" ? 1 : 0]!) as Uint8Array).toString("hex");
+    const existing = this.drops.get(dropId);
+    if (call.fn === "create_drop") {
+      if (BigInt(scValToNative(call.args[3]!) as bigint) <= 0n) this.fail("InvalidAmount");
+      if (existing) this.fail("DropExists");
+      return;
+    }
+    if (!existing) this.fail("NoSuchDrop");
+    if (existing.state !== "open") this.fail("NotOpen");
+    if (call.fn === "refund") {
+      if (this.chainTime < existing.expiresAt) this.fail("NotExpired");
+      return;
+    }
+    if (this.chainTime >= existing.expiresAt) this.fail("Expired");
+    const recipient = Address.fromScVal(call.args[1]!).toString();
+    const attestation = scValToNative(call.args[2]!) as Uint8Array | null | undefined;
+    if (existing.recipient !== null) {
+      if (existing.recipient !== recipient) this.fail("WrongRecipient");
+      return;
+    }
+    if (!attestation) this.fail("AttestationRequired");
+    const validUntil = BigInt(scValToNative(call.args[3]!) as bigint);
+    if (BigInt(this.chainTime) > validUntil) this.fail("AttestationExpired");
+    if (!enforce) return;
+    if (!this.attesterPublicKeyHex) throw new Error("FakeChain.attesterPublicKeyHex is not set");
+    const digest = attestationDigest({ op: call.fn as "claim" | "decline", escrow: this.escrow, dropId, recipient, validUntil });
+    const key = createPublicKey({ key: Buffer.concat([Buffer.from("302a300506032b6570032100", "hex"), Buffer.from(this.attesterPublicKeyHex, "hex")]), format: "der", type: "spki" });
+    if (!verify(null, digest, key, Buffer.from(attestation))) {
+      throw new ApiError("simulation_failed", "the escrow rejected the call", { cause: "Error(Crypto, InvalidInput) failed ED25519 verification" });
+    }
+  }
+
+  private apply(call: CallSpec): void {
+    if (call.fn === "create_drop") {
+      const dropId = Buffer.from(scValToNative(call.args[1]!) as Uint8Array).toString("hex");
+      const recipient = scValToNative(call.args[2]!) as string | null | undefined;
+      this.drops.set(dropId, {
+        sender: Address.fromScVal(call.args[0]!).toString(),
+        recipient: recipient ?? null,
+        amount: BigInt(scValToNative(call.args[3]!) as bigint),
+        createdAt: this.chainTime,
+        expiresAt: this.chainTime + 86_400,
+        state: "open",
+      });
+      return;
+    }
+    const dropId = Buffer.from(scValToNative(call.args[0]!) as Uint8Array).toString("hex");
+    const d = this.drops.get(dropId)!;
+    d.state = call.fn === "claim" ? "claimed" : call.fn === "decline" ? "declined" : "refunded";
   }
 
   async getTransaction(txHash: string): Promise<TxOutcome> {

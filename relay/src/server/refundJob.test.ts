@@ -1,0 +1,199 @@
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { afterEach, describe, it } from "node:test";
+import { ApiError } from "./errors.js";
+import type { RefundJob } from "./refundJob.js";
+import { contractAddress } from "./testSupport/fakeChain.js";
+import { Harness } from "./testSupport/harness.js";
+
+let h: Harness;
+afterEach(async () => { await h.close(); });
+
+const job = (): RefundJob => {
+  assert.ok(h.app.refundJob, "the app has a refund job when an escrow is configured");
+  return h.app.refundJob;
+};
+const advance = (seconds: number): void => {
+  h.clock.now += seconds * 1000;
+  h.chain.chainTime += seconds;
+};
+
+async function openDrop(sender?: string): Promise<string> {
+  const account = sender ?? (await h.deployAccount());
+  const dropId = randomBytes(32).toString("hex");
+  const prepare = await h.post("/v1/drops/prepare", { kind: "create", account, dropId, amount: "10000000", recipient: contractAddress("bob"), reason: "Rent", idempotencyKey: h.uniqueKey("create") });
+  const expiration = h.chain.ledger + 100;
+  const submit = await h.post("/v1/drops/submit", { preparedId: prepare.body.preparedId, signedAuthEntryXdr: h.sign(prepare.body.authEntryXdr, expiration), signatureExpirationLedger: expiration });
+  assert.equal(submit.body.status, "success");
+  return dropId;
+}
+const refunds = (): number => h.chain.count("executeCall:refund");
+const stored = (id: string) => h.store.getDrop(id)!;
+
+describe("refund job", () => {
+  it("does nothing while the 24 hours are not up", async () => {
+    h = new Harness();
+    const id = await openDrop();
+    advance(86_399);
+    const s = await job().runOnce();
+    assert.deepEqual(s, { considered: 0, refunded: 0, pending: 0, alreadySettled: 0, notDue: 0, failed: 0 });
+    assert.equal(refunds(), 0);
+    assert.equal(stored(id).state, "open");
+  });
+
+  it("refunds an expired open drop with no user signature, and the sender's balance side of the drop is refunded", async () => {
+    h = new Harness();
+    const id = await openDrop();
+    advance(86_400);
+    const s = await job().runOnce();
+    assert.equal(s.refunded, 1);
+    assert.equal(h.chain.drops.get(id)?.state, "refunded");
+    assert.equal(stored(id).state, "refunded");
+    assert.ok(stored(id).refundTxHash);
+    assert.deepEqual(h.store.listSponsored(10).filter((r) => r.kind === "refund").map((r) => r.dropId), [id]);
+  });
+
+  it("is idempotent: running again sends nothing more", async () => {
+    h = new Harness();
+    await openDrop();
+    advance(86_400);
+    await job().runOnce();
+    const second = await job().runOnce();
+    assert.equal(second.considered, 0);
+    assert.equal(refunds(), 1);
+    assert.equal(h.store.listSponsored(10).filter((r) => r.kind === "refund").length, 1);
+  });
+
+  it("concurrent runs share one pass and send one refund per drop", async () => {
+    h = new Harness();
+    const ids = [await openDrop(), await openDrop()];
+    advance(86_400);
+    h.chain.delayMs = 10;
+    const [a, b] = await Promise.all([job().runOnce(), job().runOnce()]);
+    assert.deepEqual(a, b);
+    assert.equal(refunds(), ids.length);
+  });
+
+  it("a job run racing a manual refund request refunds once", async () => {
+    h = new Harness();
+    const id = await openDrop();
+    advance(86_400);
+    h.chain.delayMs = 10;
+    const [, manual] = await Promise.all([job().runOnce(), h.post("/v1/drops/refund", { dropId: id, idempotencyKey: "refund-1" })]);
+    assert.equal(refunds(), 1);
+    assert.ok([200, 409].includes(manual.status));
+  });
+
+  it("a relayer outage leaves the drop open, and the next run refunds it", async () => {
+    h = new Harness();
+    const id = await openDrop();
+    advance(86_400);
+    h.chain.executeError = new ApiError("unavailable", "relayer down");
+    const down = await job().runOnce();
+    assert.equal(down.failed, 1);
+    assert.equal(down.refunded, 0);
+    assert.equal(stored(id).state, "open");
+    const up = await job().runOnce();
+    assert.equal(up.refunded, 1);
+    assert.equal(h.chain.drops.get(id)?.state, "refunded");
+  });
+
+  it("an outage while the chain cannot be read also only delays the refund", async () => {
+    h = new Harness();
+    const id = await openDrop();
+    advance(86_400);
+    const real = h.chain.readDrop.bind(h.chain);
+    h.chain.readDrop = async () => { throw new ApiError("unavailable", "rpc down"); };
+    assert.equal((await job().runOnce()).failed, 1);
+    h.chain.readDrop = real;
+    assert.equal((await job().runOnce()).refunded, 1);
+    assert.equal(stored(id).state, "refunded");
+  });
+
+  it("a failure on one drop does not stop the others", async () => {
+    h = new Harness();
+    const first = await openDrop();
+    const second = await openDrop();
+    advance(86_400);
+    h.chain.executeError = new ApiError("unavailable", "relayer down");
+    const s = await job().runOnce();
+    assert.equal(s.failed, 1);
+    assert.equal(s.refunded, 1);
+    const states = [stored(first).state, stored(second).state].sort();
+    assert.deepEqual(states, ["open", "refunded"]);
+  });
+
+  it("a drop claimed on chain behind the relay's back is marked settled, not refunded", async () => {
+    h = new Harness();
+    const id = await openDrop();
+    h.chain.drops.get(id)!.state = "claimed";
+    advance(86_400);
+    const s = await job().runOnce();
+    assert.equal(s.alreadySettled, 1);
+    assert.equal(refunds(), 0);
+    assert.equal(stored(id).state, "claimed");
+  });
+
+  it("a refund still pending is waited for, not sent again", async () => {
+    h = new Harness();
+    const id = await openDrop();
+    advance(86_400);
+    h.chain.sendOutcome = { status: "pending" };
+    assert.equal((await job().runOnce()).pending, 1);
+    assert.equal((await job().runOnce()).pending, 1);
+    assert.equal(refunds(), 1);
+    assert.equal(stored(id).state, "open");
+    // It lands.
+    const hash = stored(id).refundTxHash!;
+    h.chain.transactions.set(hash, { status: "success" });
+    h.chain.drops.get(id)!.state = "refunded";
+    const done = await job().runOnce();
+    assert.equal(refunds(), 1);
+    assert.equal(done.refunded + done.alreadySettled, 1);
+    assert.equal(stored(id).state, "refunded");
+  });
+
+  it("a refund that failed on chain is sent again on the next run", async () => {
+    h = new Harness();
+    const id = await openDrop();
+    advance(86_400);
+    h.chain.sendOutcome = { status: "failed", cause: "txBadSeq" };
+    assert.equal((await job().runOnce()).failed, 1);
+    assert.equal(stored(id).state, "open");
+    h.chain.sendOutcome = { status: "success" };
+    assert.equal((await job().runOnce()).refunded, 1);
+    assert.equal(refunds(), 2);
+    assert.equal(stored(id).state, "refunded");
+  });
+
+  it("refunds many drops in one pass, only the due ones", async () => {
+    h = new Harness();
+    const sender = await h.deployAccount();
+    const old = [await openDrop(sender), await openDrop(sender), await openDrop(sender)];
+    advance(80_000);
+    const fresh = await openDrop(sender);
+    advance(6_400);
+    const s = await job().runOnce();
+    assert.equal(s.refunded, old.length);
+    assert.equal(stored(fresh).state, "open");
+  });
+
+  it("start() runs on an interval and stop() ends it", async () => {
+    h = new Harness();
+    await openDrop();
+    advance(86_400);
+    job().start(5);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    job().stop();
+    assert.equal(h.chain.drops.size, 1);
+    assert.equal([...h.chain.drops.values()][0]!.state, "refunded");
+    const before = h.chain.calls.length;
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    assert.equal(h.chain.calls.length, before, "stopped: no more chain calls");
+  });
+
+  it("is absent when no escrow is deployed", async () => {
+    h = new Harness({ noEscrow: true });
+    assert.equal(h.app.refundJob, undefined);
+  });
+});

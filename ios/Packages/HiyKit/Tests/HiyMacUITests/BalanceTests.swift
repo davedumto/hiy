@@ -159,18 +159,15 @@ final class BalanceTests: XCTestCase {
 
     // MARK: Where it shows
 
-    func testTheCardShowsAboveAConversationAndUnderEveryBackBarButTheBalanceScreen() async throws {
+    func testTheCardShowsUnderEveryBackBarButNotOnTheBalanceScreen() async throws {
         let model = try await ModelFixture.model()
-        XCTAssertFalse(model.popoverShowsBalanceCard, "a new wallet's home shows the balance large")
         XCTAssertFalse(model.routeShowsBalanceCard, "nothing is pushed")
         model.push(.settings)
         XCTAssertTrue(model.routeShowsBalanceCard)
-        XCTAssertFalse(model.popoverShowsBalanceCard, "a pushed screen carries the card under its own back bar")
         model.push(.wallet)
         XCTAssertFalse(model.routeShowsBalanceCard, "the balance screen is the balance: no second copy")
         model.pop(); model.pop()
         model.sampleDataOn = true
-        XCTAssertTrue(model.popoverShowsBalanceCard, "a conversation shows the card above it")
         XCTAssertFalse(model.routeShowsBalanceCard)
     }
 

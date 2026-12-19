@@ -77,11 +77,14 @@ struct ConversationView: View {
     let model: AppModel
     var showsExpandControl = true
     @State private var metrics = ThreadMetrics()
+    @Environment(\.balanceCardModel) private var balanceModel
 
     var body: some View {
         let conversation = model.selectedConversation
         VStack(spacing: 0) {
             ConversationHeader(conversation: conversation, model: model, showsExpandControl: showsExpandControl)
+            // In the dropdown the balance card sits under the header, as it does under a back bar.
+            if let balanceModel { BalanceHeader(model: balanceModel, style: .compact).padding(.top, 6) }
             if !model.isOnline { OfflineBanner() }
             if model.sampleDataOn { SampleDataNote(text: SampleData.notice).padding(.top, 6).padding(.bottom, 4) }
             ScrollViewReader { proxy in

@@ -385,6 +385,15 @@ export interface SignedEntry {
  * Sign a recorded auth entry with a (software) passkey: host payload, auth digest, challenge,
  * assertion, then WebAuthnSigData and AuthPayload placed in the entry's credentials.
  */
+/**
+ * One context rule id per authorization context: the root call and every sub-invocation each count (OZ
+ * ContextRuleIdsLengthMismatch, #3014, otherwise). A plain transfer has one context; an escrow `create_drop` has two.
+ */
+export function defaultContextRuleIds(root: xdr.SorobanAuthorizedInvocation): number[] {
+  const count = (i: xdr.SorobanAuthorizedInvocation): number => 1 + i.subInvocations.reduce((n: number, sub: xdr.SorobanAuthorizedInvocation) => n + count(sub), 0);
+  return Array.from({ length: count(root) }, () => DEFAULT_CONTEXT_RULE_ID);
+}
+
 export function signAuthEntry(args: {
   entry: xdr.SorobanAuthorizationEntry;
   networkPassphrase: string;
@@ -397,7 +406,7 @@ export function signAuthEntry(args: {
   contextRuleIds?: readonly number[];
 }): SignedEntry {
   const { version, address, nonce } = inspectEntry(args.entry);
-  const contextRuleIds = args.contextRuleIds ?? [DEFAULT_CONTEXT_RULE_ID];
+  const contextRuleIds = args.contextRuleIds ?? defaultContextRuleIds(args.entry.rootInvocation);
 
   const hostInput: HostPayloadInput = {
     networkPassphrase: args.networkPassphrase,

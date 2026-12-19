@@ -69,6 +69,101 @@ final class NetworkConfigTests: XCTestCase {
         XCTAssertEqual(bundled, canonical, "run: cp contracts/deployments/testnet.json ios/Packages/HiyKit/Sources/HiyCore/Resources/testnet.json")
     }
 
+    // MARK: The escrow contract (optional until it is deployed)
+
+    private let escrowAddress = "CCM3EVGB5DITF7JNCCWOPG3IWUDAI3EMQAFHGCKQVWPVTVPYS74AITZE"
+
+    /// The bundled config carries the escrow exactly when `contracts/deployments/testnet.json` lists one.
+    func testTheBundledTestnetEscrowIsTheDeployedOne() throws {
+        let canonical = try XCTUnwrap(JSONSerialization.jsonObject(with: try Data(contentsOf: RepoFiles.repoFile("contracts/deployments/testnet.json"))) as? [String: Any])
+        let escrow = (canonical["contracts"] as? [String: Any])?["escrow"] as? [String: Any]
+        let expected = escrow?["id"] as? String
+        XCTAssertEqual(try NetworkConfig.bundledTestnet().escrowContract?.string, expected)
+        if let expected { XCTAssertEqual(try NetworkConfig.bundledTestnet().escrowContract?.kind, .contract, expected) }
+    }
+
+    func testAConfigWithoutAnEscrowKeyDecodesWithNil() throws {
+        let data = try mutated { json in
+            var contracts = json["contracts"] as! [String: Any]
+            contracts["escrow"] = nil
+            json["contracts"] = contracts
+        }
+        let config = try NetworkConfig.testnet(deploymentsJSON: data)
+        XCTAssertNil(config.escrowContract)
+        XCTAssertEqual(config.usdcContract.string, NetworkConfig.circleTestnetUSDCContract)
+    }
+
+    func testAConfigWithAnEscrowDecodesIt() throws {
+        let data = try mutated { json in
+            var contracts = json["contracts"] as! [String: Any]
+            contracts["escrow"] = ["id": escrowAddress, "wasmHash": String(repeating: "ab", count: 32)]
+            json["contracts"] = contracts
+        }
+        let config = try NetworkConfig.testnet(deploymentsJSON: data)
+        XCTAssertEqual(config.escrowContract?.string, escrowAddress)
+        XCTAssertEqual(config.escrowContract?.kind, .contract)
+        // Everything else is read exactly as before.
+        XCTAssertEqual(config.accountFactory, try NetworkConfig.bundledTestnet().accountFactory)
+    }
+
+    func testANullEscrowIsAbsent() throws {
+        let data = try mutated { json in
+            var contracts = json["contracts"] as! [String: Any]
+            contracts["escrow"] = NSNull()
+            json["contracts"] = contracts
+        }
+        XCTAssertNil(try NetworkConfig.testnet(deploymentsJSON: data).escrowContract)
+    }
+
+    func testAnEscrowThatIsNotAContractIsRejected() throws {
+        for (label, id, expectedField) in [("an account", NetworkConfig.circleTestnetUSDCIssuer, "escrowContract"), ("garbage", "CNOPE", "escrow.id"), ("empty", "", "escrow.id")] {
+            let data = try mutated { json in
+                var contracts = json["contracts"] as! [String: Any]
+                contracts["escrow"] = ["id": id]
+                json["contracts"] = contracts
+            }
+            XCTAssertThrowsError(try NetworkConfig.testnet(deploymentsJSON: data), label) { error in
+                guard case .invalidAddress(let field, _)? = error as? NetworkConfigError else { return XCTFail("\(label): \(error)") }
+                XCTAssertEqual(field, expectedField, label)
+            }
+        }
+    }
+
+    func testAnEscrowWithoutAnIdIsMalformed() throws {
+        let data = try mutated { json in
+            var contracts = json["contracts"] as! [String: Any]
+            contracts["escrow"] = ["wasmHash": "x"]
+            json["contracts"] = contracts
+        }
+        XCTAssertThrowsError(try NetworkConfig.testnet(deploymentsJSON: data)) {
+            guard case .malformedDeployments? = $0 as? NetworkConfigError else { return XCTFail("\($0)") }
+        }
+    }
+
+    func testTheInitialiserAcceptsAnEscrowAndRejectsANonContract() throws {
+        let good = try NetworkConfig.bundledTestnet()
+        func make(_ escrow: StellarAddress?) throws -> NetworkConfig {
+            try NetworkConfig(
+                name: good.name, passphrase: good.passphrase, usdcIssuer: good.usdcIssuer, usdcContract: good.usdcContract,
+                webauthnVerifier: good.webauthnVerifier, accountFactory: good.accountFactory, accountWasmHash: good.accountWasmHash,
+                escrowContract: escrow)
+        }
+        XCTAssertEqual(try make(StellarAddress(escrowAddress)).escrowContract?.string, escrowAddress)
+        XCTAssertNil(try make(nil).escrowContract)
+        XCTAssertThrowsError(try make(good.usdcIssuer)) {
+            XCTAssertEqual($0 as? NetworkConfigError, .invalidAddress(field: "escrowContract", error: .wrongKind(expected: .contract, actual: .account)))
+        }
+    }
+
+    func testTheEscrowIsPartOfEquality() throws {
+        let good = try NetworkConfig.bundledTestnet()
+        let withEscrow = try NetworkConfig(
+            name: good.name, passphrase: good.passphrase, usdcIssuer: good.usdcIssuer, usdcContract: good.usdcContract,
+            webauthnVerifier: good.webauthnVerifier, accountFactory: good.accountFactory, accountWasmHash: good.accountWasmHash,
+            escrowContract: StellarAddress(escrowAddress))
+        XCTAssertNotEqual(good, withEscrow)
+    }
+
     func testCanonicalUSDCIsNeverTheMainnetIssuer() {
         XCTAssertNotEqual(NetworkConfig.circleTestnetUSDCIssuer, NetworkConfig.mainnetUSDCIssuer)
     }

@@ -114,3 +114,8 @@ Each transaction the relay pays for is logged (`sponsored`: kind `create|claim|d
 | 403 | `policy_denied` | a contract or function outside the allowlist (now also the escrow: `create_drop`, `claim`, `decline`, `refund`), a wrong phone code |
 | 409 | `conflict` | drop not open, not expired yet, already exists, reused key with a different body |
 | 410 | `expired` | the drop expired (claim, decline, verify) |
+
+## Signing note (D-043)
+
+The signature payload carries one context rule id per authorization context. A `create` entry has two contexts (the escrow call and the USDC sub-transfer), so the client signs with `[0, 0]`; claim and decline have one. A client that signs a create with `[0]` is rejected on chain (error 3014) even though the relay accepts the entry.
+

@@ -31,6 +31,9 @@ public struct NetworkConfig: Sendable, Equatable {
     public let accountFactory: StellarAddress
     /// SHA-256 of the smart-account wasm the factory deploys from (32 bytes).
     public let accountWasmHash: Data
+    /// The escrow contract (`C...`), or `nil` until one is deployed and added to `testnet.json`
+    /// (`contracts.escrow.id`). Everything that needs it fails closed while it is `nil`.
+    public let escrowContract: StellarAddress?
 
     public init(
         name: String,
@@ -39,7 +42,8 @@ public struct NetworkConfig: Sendable, Equatable {
         usdcContract: StellarAddress,
         webauthnVerifier: StellarAddress,
         accountFactory: StellarAddress,
-        accountWasmHash: Data
+        accountWasmHash: Data,
+        escrowContract: StellarAddress? = nil
     ) throws {
         if passphrase == Self.testnetPassphrase, usdcIssuer.string == Self.mainnetUSDCIssuer {
             throw NetworkConfigError.mainnetUSDCIssuerOnTestnet
@@ -52,6 +56,10 @@ public struct NetworkConfig: Sendable, Equatable {
         where address.kind != .contract {
             throw NetworkConfigError.invalidAddress(field: field, error: .wrongKind(expected: .contract, actual: address.kind))
         }
+        if let escrowContract, escrowContract.kind != .contract {
+            throw NetworkConfigError.invalidAddress(
+                field: "escrowContract", error: .wrongKind(expected: .contract, actual: escrowContract.kind))
+        }
         guard accountWasmHash.count == 32 else { throw NetworkConfigError.invalidWasmHash(field: "accountWasmHash") }
         self.name = name
         self.passphrase = passphrase
@@ -60,6 +68,7 @@ public struct NetworkConfig: Sendable, Equatable {
         self.webauthnVerifier = webauthnVerifier
         self.accountFactory = accountFactory
         self.accountWasmHash = accountWasmHash
+        self.escrowContract = escrowContract
     }
 
     /// The testnet configuration from the copy of `contracts/deployments/testnet.json` bundled with
@@ -93,7 +102,8 @@ public struct NetworkConfig: Sendable, Equatable {
             usdcContract: try address(circleTestnetUSDCContract, field: "usdcContract"),
             webauthnVerifier: try address(contracts.webauthnVerifier.id, field: "webauthnVerifier.id"),
             accountFactory: try address(contracts.accountFactory.id, field: "accountFactory.id"),
-            accountWasmHash: try wasmHash(contracts.smartAccount.wasmHash, field: "smartAccount.wasmHash")
+            accountWasmHash: try wasmHash(contracts.smartAccount.wasmHash, field: "smartAccount.wasmHash"),
+            escrowContract: try contracts.escrow.map { try address($0.id, field: "escrow.id") }
         )
     }
 
@@ -138,6 +148,8 @@ private struct DeploymentsFile: Decodable {
         let webauthnVerifier: Contract
         let accountFactory: Factory
         let smartAccount: Wasm
+        /// Absent until the escrow is deployed.
+        let escrow: Contract?
     }
 
     let network: String

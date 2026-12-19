@@ -33,6 +33,18 @@
       "wasmFile": "hiy_smart_account.wasm",
       "wasmBytes": 47541,
       "uploadTx": "95f683dc5218a5ab6996d28471452778090bd404e89003be333fdb23766eecb8"
+    },
+    "escrow": {
+      "wasmHash": "02492fb60f24fdc67cf0b179e98e01227c94c9cd4113a5bb00ffb54f6e4de88f",
+      "wasmFile": "hiy_escrow.wasm",
+      "wasmBytes": 10121,
+      "uploadTx": "ba448acb8c952cfe133b6d57202089628e9f016cc7bea9e9fe6bdbf980427dfc",
+      "id": "CB3ZG6XBUGLED4CFVEQAHE7I4CT7CNSI2VKZRADMBJXQHSKIEUQTULFO",
+      "deployTx": "1ca9d006788446a76067e54a3c62f8ecebe36f7bf536a229a10f002b36eff089",
+      "constructorArgs": {
+        "usdc": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+        "attester": "be534ce1c880a9de8e58b0ad07f619be0a46dad71d3fdfb7bf0ff533f55756f1"
+      }
     }
   }
 }

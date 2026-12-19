@@ -50,6 +50,7 @@
 | D-040 | Escrow expires 24 hours after creation (ledger time); refund after expiry, submitted by a scheduled job | Accepted | §4.3 |
 | D-041 | Escrow contract ABI: one drop per payment, optional recipient, permissionless refund | Accepted | §4.3 |
 | D-042 | The Hiy relay serves the sponsor interface until the managed relayer key exists | Accepted | §4.4 |
+| D-043 | One context rule id per authorization context when signing | Accepted (found on testnet) | §3, §4.3 |
 
 ---
 
@@ -389,4 +390,10 @@
 - **Date:** 2026-12-19
 - **Decision:** engineering, within D-038. `RelayerClient` has two implementations: `HiyRelayerClient`, over the relay in `/relay` (it already sponsors testnet transactions and is the one that can be tested end to end today), and `ManagedRelayerClient`, a typed placeholder that fails closed with `notConfigured` until an API key and the confirmed request paths exist.
 - **Reason:** the managed service's key page is an account action, and its paths and its handling of passkey authorization entries are UNCONFIRMED in what could be read. Shipping a guessed client would claim more than was verified.
+
+## D-043: One context rule id per authorization context when signing
+
+- **Date:** 2026-12-19
+- **Decision:** engineering. The smart account's `__check_auth` needs `context_rule_ids` to have exactly one entry per authorization context, and every sub-invocation is a context (OZ `ContextRuleIdsLengthMismatch`, error 3014). A plain transfer has one context, an escrow `create_drop` has two (the escrow call and the USDC transfer it pulls), a claim or decline has one. Both signers (`relay/src/smartAccount.ts`, `AuthEntrySigner.swift`) now derive the list from the entry (the default rule 0 for each) instead of a fixed `[0]`.
+- **How it was found:** the first real `create_drop` on testnet failed in `__check_auth` with #3014. The fake-chain tests could not show it. `npm run e2e:escrow` now covers it against the real contracts.
 

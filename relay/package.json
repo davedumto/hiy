@@ -12,6 +12,7 @@
     "setup:relay-account": "tsx scripts/setup-relay-account.ts",
     "deploy:contracts": "tsx scripts/deploy-contracts.ts",
     "deploy:escrow": "tsx scripts/deploy-escrow.ts",
+    "e2e:escrow": "tsx scripts/e2e-escrow.ts",
     "e2e": "tsx scripts/e2e-smart-account.ts",
     "vectors:address": "tsx scripts/address-vectors.ts",
     "fund:wallet": "tsx scripts/fund-wallet.ts"

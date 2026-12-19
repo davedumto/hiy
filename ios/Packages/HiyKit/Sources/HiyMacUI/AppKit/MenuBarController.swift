@@ -237,10 +237,12 @@ public final class MenuBarController: NSObject, NSWindowDelegate {
 
     private func showMenu() {
         let menu = NSMenu()
+        // The balance is the first line of the menu too (P8).
+        let balanceLine = NSMenuItem(title: Self.balanceMenuTitle(model), action: nil, keyEquivalent: "")
+        balanceLine.isEnabled = false
+        menu.addItem(balanceLine)
+        menu.addItem(.separator())
         let new = NSMenuItem(title: Copy.text("menu.item.hiyve"), action: #selector(newConversation), keyEquivalent: "")
-        new.attributedTitle = Self.titleWithBadge(
-            Copy.text("menu.item.hiyve"),
-            badge: Copy.text("home.list.limit", ["n": "\(SampleData.hostedHiyves)", "limit": "\(SampleData.hostedHiyveLimit)"]))
         new.target = self
         menu.addItem(new)
         menu.addItem(item(Copy.text("menu.item.search"), #selector(search)))
@@ -263,10 +265,11 @@ public final class MenuBarController: NSObject, NSWindowDelegate {
         statusItem.menu = nil
     }
 
-    static func titleWithBadge(_ title: String, badge: String) -> NSAttributedString {
-        let text = NSMutableAttributedString(string: title)
-        text.append(NSAttributedString(string: "    \(badge)", attributes: [.foregroundColor: NSColor.secondaryLabelColor, .font: NSFont.systemFont(ofSize: 11)]))
-        return text
+    /// "Your Hiy $12.34", or "Your Hiy ••••" while hidden, or "Your Hiy" alone before the first read.
+    static func balanceMenuTitle(_ model: AppModel) -> String {
+        let label = Copy.text("balance.header.label")
+        guard let amount = model.balanceView.amount else { return label }
+        return "\(label)  \(BalanceFormat.amount(amount, hidden: model.balanceHidden))"
     }
 
     private func item(_ title: String, _ action: Selector, key: String = "") -> NSMenuItem {

@@ -9,6 +9,8 @@ public protocol PreferencesStore: Sendable {
 public enum PrefKey {
     /// The tag step was finished or skipped: it is not offered again by itself.
     public static let tagStepDone = "tagStepDone"
+    /// The balance is shown as four dots until the person taps it.
+    public static let balanceHidden = "balanceHidden"
 }
 
 /// Keeps nothing past the process. Tests and previews.

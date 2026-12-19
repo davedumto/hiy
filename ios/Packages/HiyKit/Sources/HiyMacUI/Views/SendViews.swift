@@ -142,9 +142,7 @@ struct SendScreen: View {
     var body: some View {
         if let flow = model.send {
             switch flow.step {
-            case .amount: AmountScreen(model: model, flow: flow)
-            case .reason: ReasonScreen(model: model, flow: flow)
-            case .review: ReviewScreen(model: model, flow: flow)
+            case .amount, .reason, .review: AmountSheet(model: model, flow: flow)
             case .sending: SendingScreen()
             case .sent: SentScreen(model: model, flow: flow)
             case .failed(let failure): FailedScreen(model: model, flow: flow, failure: failure)
@@ -155,23 +153,47 @@ struct SendScreen: View {
     }
 }
 
-private struct AmountScreen: View {
+/// One sheet for a hiy (P1): the amount, what it is for, and one button that asks for Touch ID. Enter confirms, Esc cancels.
+/// The amount and the person are on the sheet, so nothing is signed that the person has not seen, whether or not the balance is hidden.
+private struct AmountSheet: View {
     let model: AppModel
-    let flow: SendFlow
+    @Bindable var flow: SendFlow
+    @FocusState private var focused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
-            NavBar(title: Copy.text("hiy.send.amount.nav")) { model.finishSend(); model.push(.choosePayee) }
-            Pill { Text(Copy.text("hiy.send.amount.title", ["name": flow.recipient.name])).font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.primary) }.padding(.top, 6)
-            AmountText(text: flow.entry.display).padding(.top, 8)
+            NavBar(title: Copy.text("home.actions.hiy"), leading: Copy.text("common.cancel"), showsChevron: false) { cancel() }
+                .keyboardShortcut(.cancelAction)
+            Pill { Text(Copy.text("hiy.send.amount.title", ["name": flow.recipient.name])).font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.primary) }.padding(.top, 4)
+            AmountText(text: flow.entry.display).padding(.top, 6)
             Text(problemText ?? Copy.text("hiy.send.fee"))
-                .font(Theme.font(Theme.Size.body + 2)).foregroundStyle(problemText == nil ? Theme.Text.tertiary : Theme.Action.destructiveText)
-                .padding(.bottom, 10)
-            Keypad { flow.entry.press($0) }.padding(.horizontal, 16)
-            PrimaryButton(title: Copy.text("common.next"), isEnabled: flow.entry.amount != nil && flow.problemBeforeReview != .notEnoughMoney) { flow.amountNext() }
-                .padding(.horizontal, 16).padding(.top, 14)
+                .font(Theme.font(Theme.Size.body)).foregroundStyle(problemText == nil ? Theme.Text.tertiary : Theme.Action.destructiveText)
+            Field(placeholder: Copy.text("amount.sheet.reason"), text: $flow.reason) { confirm() }
+                .padding(.horizontal, 16).padding(.top, 8)
+            Keypad { flow.entry.press($0) }.padding(.horizontal, 16).padding(.top, 10)
+            if !model.isOnline {
+                Text(Copy.text("error.offline")).font(Theme.font(Theme.Size.small)).foregroundStyle(Theme.Text.tertiary).padding(.top, 8)
+            }
             Spacer(minLength: 0)
+            PrimaryButton(title: Copy.text("amount.sheet.confirmHiy"), isEnabled: flow.problemBeforeReview == nil) { confirm() }
+                .keyboardShortcut(.defaultAction).padding(16)
         }
+        // Typing works as well as the keypad.
+        .focusable().focused($focused).focusEffectDisabled()
+        .onAppear { focused = true }
+        .onKeyPress(characters: .decimalDigits) { press in
+            guard let digit = press.characters.first?.wholeNumberValue else { return .ignored }
+            flow.entry.press(.digit(digit)); return .handled
+        }
+        .onKeyPress(characters: CharacterSet(charactersIn: ".,")) { _ in flow.entry.press(.point); return .handled }
+        .onKeyPress(.delete) { flow.entry.press(.delete); return .handled }
+    }
+
+    private func confirm() { flow.submit() }
+
+    private func cancel() {
+        model.finishSend()
+        model.push(.choosePayee)
     }
 
     private var problemText: String? {
@@ -181,61 +203,6 @@ private struct AmountScreen: View {
         case .noAddress: return Copy.text("hiy.send.amount.cannotReceive")
         default: return nil
         }
-    }
-}
-
-private struct ReasonScreen: View {
-    let model: AppModel
-    @Bindable var flow: SendFlow
-
-    var body: some View {
-        VStack(spacing: 0) {
-            NavBar(title: Copy.text("hiy.send.note.nav")) { flow.back() }
-            AmountText(text: flow.entry.display).padding(.top, 10)
-            Text(Copy.text("hiy.send.note.to", ["name": flow.recipient.name])).font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.tertiary)
-            VStack(alignment: .leading, spacing: 8) {
-                Text(Copy.text("hiy.send.note.label")).font(Theme.font(Theme.Size.body + 1)).foregroundStyle(Theme.Text.tertiary).padding(.top, 18)
-                Field(placeholder: Copy.text("hiy.send.note.example"), text: $flow.reason) { flow.reasonNext() }
-                Text(Copy.text("hiy.send.note.help")).font(Theme.font(Theme.Size.body + 1)).foregroundStyle(Theme.Text.tertiary)
-            }.padding(.horizontal, 16)
-            Spacer()
-            PrimaryButton(title: Copy.text("common.next"), isEnabled: flow.problemBeforeReview == nil) { flow.reasonNext() }.padding(16)
-        }
-    }
-}
-
-private struct ReviewScreen: View {
-    let model: AppModel
-    let flow: SendFlow
-
-    var body: some View {
-        VStack(spacing: 0) {
-            NavBar(title: Copy.text("hiy.send.confirm.title", ["name": flow.recipient.name, "amount": flow.entry.display])) { flow.back() }
-            GroupedList {
-                row(Copy.text("hiy.send.confirm.to"), flow.recipient.name)
-                RowDivider()
-                row(Copy.text("hiy.send.amount.nav"), flow.entry.display)
-                RowDivider()
-                row(Copy.text("hiy.send.note.nav"), flow.trimmedReason)
-                RowDivider()
-                row(Copy.text("hiy.send.confirm.fee"), Copy.text("hiy.send.fee"))
-                RowDivider()
-                row(Copy.text("hiy.send.confirm.total"), flow.entry.display, bold: true)
-            }.padding(.horizontal, 16).padding(.top, 6)
-            if !model.isOnline {
-                Text(Copy.text("error.offline")).font(Theme.font(Theme.Size.small)).foregroundStyle(Theme.Text.tertiary).padding(.top, 10)
-            }
-            Spacer()
-            PrimaryButton(title: Copy.text("hiy.send.confirm.cta")) { flow.confirm() }.padding(16)
-        }
-    }
-
-    private func row(_ label: String, _ value: String, bold: Bool = false) -> some View {
-        HStack {
-            Text(label).font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.tertiary)
-            Spacer()
-            Text(value).font(Theme.font(Theme.Size.body + 2, bold ? Theme.Weight.headline : .regular)).foregroundStyle(Theme.Text.primary).lineLimit(1)
-        }.padding(.horizontal, 16).padding(.vertical, 14)
     }
 }
 

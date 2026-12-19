@@ -16,6 +16,16 @@ final class MacOnboardingScreenTests: XCTestCase {
         ]
     }
 
+    /// D-066: the Mac's key is in the Secure Enclave and syncs nowhere, so no Mac screen talks about iCloud or Keychain.
+    func testNoMacScreenMentionsICloudOrKeychain() {
+        for state in every {
+            let s = MacOnboardingScreen.screen(for: state)
+            let text = ([s.title, s.message, s.banner ?? "", s.hint?.path ?? ""] + s.buttons.map(\.title)).joined(separator: " ")
+            XCTAssertFalse(text.localizedCaseInsensitiveContains("icloud"), "\(state)")
+            XCTAssertFalse(text.localizedCaseInsensitiveContains("keychain"), "\(state)")
+        }
+    }
+
     func testNoMacScreenMentionsFaceIDOrIPhone() {
         for state in every {
             let s = MacOnboardingScreen.screen(for: state)
@@ -40,10 +50,7 @@ final class MacOnboardingScreenTests: XCTestCase {
         XCTAssertFalse(s.banner!.contains("1004"))
     }
 
-    func testKeychainAndPasscodeScreensHaveTheWhereToGoHint() {
-        let keychain = MacOnboardingScreen.screen(for: .iCloudKeychainOff)
-        XCTAssertEqual(keychain.hint?.path, "System Settings › your name › iCloud › Passwords and Keychain")
-        XCTAssertEqual(keychain.buttons.map(\.action), [.openSettings, .retry])
+    func testThePasscodeScreenHasTheWhereToGoHint() {
         let passcode = MacOnboardingScreen.screen(for: .passcodeRequired)
         XCTAssertEqual(passcode.title, "Set a device passcode")
         XCTAssertEqual(passcode.hint?.path, "System Settings › Touch ID & Password")
@@ -52,8 +59,8 @@ final class MacOnboardingScreenTests: XCTestCase {
     func testSyncingScreensAndTheSafetyStop() {
         XCTAssertEqual(MacOnboardingScreen.screen(for: .waitingForICloud(credentialID: Data([1]), stalled: false)).kind, .busy)
         let stalled = MacOnboardingScreen.screen(for: .waitingForICloud(credentialID: Data([1]), stalled: true))
-        XCTAssertEqual(stalled.title, "Still syncing. Give it a moment.")
-        XCTAssertEqual(stalled.buttons.map(\.action), [.retry])
+        XCTAssertEqual(stalled.title, "Hiy can't open this Mac's wallet")
+        XCTAssertEqual(stalled.buttons.map(\.action), [.retry, .contactSupport])
         let stop = MacOnboardingScreen.screen(for: .fatalAddressMismatch(local: address, other: address, source: .relay))
         XCTAssertEqual(stop.title, "We paused your Hiy to keep it safe. Your money is not lost.")
         XCTAssertEqual(stop.message, "Sending is turned off while we look into a setup problem.")

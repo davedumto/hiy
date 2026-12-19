@@ -43,10 +43,6 @@ public enum SampleData {
     /// Conversations a person can start for a hiy, besides the hiyves.
     public static func conversation(for person: Person) -> Conversation? { conversations.first { $0.person == person } }
 
-    /// How many conversations the user hosts, out of how many the plan allows (menu "1 of 3", sidebar "Hosting 1 of 3").
-    public static let hostedHiyves = 1
-    public static let hostedHiyveLimit = 3
-
     public static func amount(_ text: String) -> USDCAmount {
         // swiftlint:disable:next force_try
         try! USDCAmount(parsing: text)

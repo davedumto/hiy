@@ -110,7 +110,7 @@ extension AppModel {
     // MARK: Test money
 
     func requestTestMoney() {
-        guard testMoneyTask == nil, testMoney == .notAsked, let directory = directory() else { return }
+        guard testMoneyTask == nil, testMoney == .notAsked || testMoney == .unavailable, let directory = directory() else { return }
         testMoney = .asking
         testMoneyTask = Task { [weak self] in
             do {

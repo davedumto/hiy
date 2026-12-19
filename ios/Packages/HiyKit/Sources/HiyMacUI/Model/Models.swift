@@ -122,14 +122,22 @@ public struct HiyCard: Identifiable, Equatable, Sendable {
     public let isSample: Bool
     /// True when the money is held for someone who is not on Hiy yet, so the words are the claim's (a phone number, no account).
     public let heldForNonUser: Bool
+    /// When the hiy was made. Shown as the time on the card.
+    public let createdAt: Date?
+    /// What the Details row shows: the other side's account and the transaction. Both optional.
+    public let counterpartAddress: StellarAddress?
+    public let txHash: String?
 
     /// The card id of an escrow hiy: the same in the sender's thread, the recipient's thread and the relay's list.
     public static func id(for claimID: ClaimID) -> String { "claim-\(claimID.hex)" }
 
     public init(
         id: String, direction: Direction, counterpart: String, amount: USDCAmount, reason: String, status: Status, isSample: Bool,
-        claimID: ClaimID? = nil, heldForNonUser: Bool = false
+        claimID: ClaimID? = nil, heldForNonUser: Bool = false, createdAt: Date? = nil, counterpartAddress: StellarAddress? = nil, txHash: String? = nil
     ) {
+        self.createdAt = createdAt
+        self.counterpartAddress = counterpartAddress
+        self.txHash = txHash
         self.id = id
         self.claimID = claimID
         self.direction = direction

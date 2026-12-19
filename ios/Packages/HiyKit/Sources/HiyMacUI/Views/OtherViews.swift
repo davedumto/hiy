@@ -1,7 +1,7 @@
 import HiyCore
 import SwiftUI
 
-/// B6: a new wallet's home. Real balance, real address.
+/// B6: a new wallet's home. The balance, large, with Add money and Cash out.
 struct HomeReadyView: View {
     let model: AppModel
 
@@ -16,34 +16,14 @@ struct HomeReadyView: View {
                 }.buttonStyle(.plain).accessibilityLabel(Copy.text("common.settings"))
             }.padding(.horizontal, 12)
             Spacer()
-            BalanceText(model: model)
-            Text(Copy.text("home.balance.label")).font(Theme.font(Theme.Size.body + 3)).foregroundStyle(Theme.Text.tertiary)
-            HStack(spacing: 10) {
-                Button { model.push(.receive) } label: {
-                    Text(Copy.text("common.receive")).font(Theme.font(Theme.Size.body + 3, Theme.Weight.button)).foregroundStyle(Theme.Action.primaryButtonText)
-                        .padding(.horizontal, 26).frame(height: 44).background(Theme.Action.primaryButtonBackground, in: Capsule())
-                }.buttonStyle(.plain)
-                AddressPill(model: model)
-            }.padding(.top, 6)
-            Text(Copy.text("home.new.body")).font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.tertiary).padding(.top, 4)
-            Button(Copy.text("home.sample.show")) { model.sampleDataOn = true }
+            BalanceHeader(model: model, style: .full).padding(.horizontal, 22)
+            Text(Copy.text("home.new.body")).font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.tertiary).padding(.top, 8)
+            #if DEBUG
+            Button(Copy.text("debug.home.sample")) { model.sampleDataOn = true }
                 .buttonStyle(.plain).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary).frame(minHeight: Theme.minimumTapTarget)
+            #endif
             Spacer()
             Spacer()
-        }
-    }
-}
-
-struct BalanceText: View {
-    let model: AppModel
-    var body: some View {
-        VStack(spacing: 2) {
-            AmountText(text: model.displayedBalance?.dollarsDisplay ?? "$0.00")
-                .opacity(model.displayedBalance == nil && model.balance != .failed ? 0.5 : 1)
-            if model.balance == .failed {
-                Text(Copy.text(model.displayedBalance == nil ? "home.balance.failed" : "home.balance.stale"))
-                    .font(Theme.font(Theme.Size.small)).foregroundStyle(Theme.Text.timeLabel)
-            }
         }
     }
 }
@@ -80,13 +60,7 @@ struct WalletScreen: View {
             NavBar(title: Copy.text("balance.screen.title")) { model.pop() }
             ScrollView {
                 VStack(spacing: 14) {
-                    BalanceText(model: model).padding(.top, 8)
-                    Text(Copy.text("common.balance")).font(Theme.font(Theme.Size.body + 3)).foregroundStyle(Theme.Text.tertiary)
-                    HStack(spacing: 10) {
-                        SecondaryButton(title: Copy.text("balance.actions.addMoney")) { model.push(.info(Copy.text("balance.actions.addMoney"))) }
-                        SecondaryButton(title: Copy.text("balance.actions.cashOut")) { model.push(.info(Copy.text("balance.actions.cashOut"))) }
-                    }
-                    SecondaryButton(title: Copy.text("common.receive")) { model.push(.receive) }
+                    BalanceHeader(model: model, style: .full).padding(.top, 8)
                     VStack(alignment: .leading, spacing: 8) {
                         ForEach(Array(Dictionary(grouping: model.walletHistory, by: \.day).keys.sorted { $0 == Copy.text("common.today") ? true : $1 != Copy.text("common.today") && $0 < $1 }), id: \.self) { day in
                             SectionLabel(day)
@@ -130,11 +104,33 @@ struct ReceiveScreen: View {
                     .multilineTextAlignment(.center).textSelection(.enabled).padding(16)
                     .background(Theme.Surface.fill2, in: RoundedRectangle(cornerRadius: Theme.Radius.groupedList))
                 AddressPill(model: model)
+                TestMoneyRow(model: model)
                 Text(Copy.text("receive.outside.note")).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.tertiary)
                     .multilineTextAlignment(.center).padding(.horizontal, 24)
                 Spacer()
                 Spacer()
             }.padding(.horizontal, 16)
+        }
+    }
+}
+
+/// "Add money" on the test network: the faucet gives a new Hiy test USDC once (D-064).
+struct TestMoneyRow: View {
+    let model: AppModel
+
+    var body: some View {
+        VStack(spacing: 6) {
+            switch model.testMoney {
+            case .notAsked, .unavailable:
+                SecondaryButton(title: Copy.text("receive.outside.faucet")) { model.requestTestMoney() }
+                if model.testMoney == .unavailable {
+                    Text(Copy.text("receive.outside.faucet.unavailable")).font(Theme.font(Theme.Size.small)).foregroundStyle(Theme.Text.tertiary)
+                }
+            case .asking:
+                Text(Copy.text("receive.outside.faucet.asking")).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
+            case .received(let amount):
+                Text(Copy.text("receive.outside.faucet.received", ["amount": amount.dollarsDisplay])).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
+            }
         }
     }
 }
@@ -168,11 +164,13 @@ struct SettingsScreen: View {
                         RowDivider()
                         settingRow(Copy.text("balance.screen.title")) { model.push(.wallet) }
                     }
+                    #if DEBUG
                     GroupedList {
-                        Toggle(isOn: $sample) { Text(Copy.text("settings.list.sample")).font(Theme.font(Theme.Size.body + 4)).foregroundStyle(Theme.Text.primary) }
+                        Toggle(isOn: $sample) { Text(Copy.text("debug.settings.sample")).font(Theme.font(Theme.Size.body + 4)).foregroundStyle(Theme.Text.primary) }
                             .toggleStyle(.switch).padding(16)
                             .onChange(of: sample) { _, new in model.sampleDataOn = new }
                     }
+                    #endif
                     GroupedList {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(Copy.text("settings.about.title")).font(Theme.font(Theme.Size.body, Theme.Weight.button)).foregroundStyle(Theme.Text.secondary)
@@ -216,6 +214,7 @@ struct InfoScreen: View {
             VStack(spacing: 12) {
                 Spacer()
                 PlaceholderTile(word: Copy.text("settings.placeholder.tile"))
+                if title == Copy.text("balance.actions.cashOut") { Pill { Text(Copy.text("balance.header.testMode")).font(Theme.font(Theme.Size.body, Theme.Weight.button)).foregroundStyle(Theme.Accent.honey) } }
                 Text(title).font(Theme.font(Theme.Size.onboardingHeadline, Theme.Weight.headline)).foregroundStyle(Theme.Text.primary)
                 Text(Self.message(for: title)).font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.tertiary).multilineTextAlignment(.center)
                     .padding(.horizontal, 28)
@@ -227,7 +226,7 @@ struct InfoScreen: View {
 
     static func message(for title: String) -> String {
         switch title {
-        case Copy.text("balance.actions.addMoney"), Copy.text("balance.actions.cashOut"): return Copy.text("settings.placeholder.bank")
+        case Copy.text("balance.actions.cashOut"): return Copy.text("settings.placeholder.cashOut")
         case Copy.text("settings.list.signOut"): return Copy.text("settings.placeholder.signOut")
         default: return Copy.text("settings.placeholder.generic")
         }

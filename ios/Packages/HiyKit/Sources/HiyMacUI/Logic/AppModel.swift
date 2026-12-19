@@ -134,6 +134,12 @@ public final class AppModel {
     public var hiyve = SampleData.sundayLunchHiyve()
     public private(set) var balance: BalanceState = .unknown
     public private(set) var lastBalance: USDCAmount?
+    /// When `lastBalance` was last confirmed by the chain.
+    public private(set) var lastBalanceAt: Date?
+    /// How the last read moved the balance, for the header's animation. Cleared on the next read.
+    public private(set) var balanceMovement: BalanceMovement?
+    /// The person chose to hide the balance (shown as four dots). Remembered across launches.
+    public private(set) var balanceHidden: Bool
     public private(set) var isOnline = true
     /// The send in progress or just finished, shown by the send screens.
     public private(set) var send: SendFlow?
@@ -173,6 +179,7 @@ public final class AppModel {
         self.accountPicture = services.accountPicture()
         self.notes = services.hiyNotes.load()
         self.tagStepDone = services.preferences.bool(PrefKey.tagStepDone)
+        self.balanceHidden = services.preferences.bool(PrefKey.balanceHidden)
         self.faces = services.faces.load()
     }
 
@@ -205,6 +212,14 @@ public final class AppModel {
         return lastBalance
     }
 
+    /// What the balance header shows now.
+    public var balanceView: BalanceView { BalanceView.make(state: balance, last: lastBalance, confirmedAt: lastBalanceAt) }
+
+    public func toggleBalanceHidden() {
+        balanceHidden.toggle()
+        services.preferences.set(balanceHidden, for: PrefKey.balanceHidden)
+    }
+
     public func refreshBalance() {
         guard let address, balanceTask == nil else { return }
         balance = .loading
@@ -213,7 +228,9 @@ public final class AppModel {
             do { result = .success(try await services.balance.balance(of: address)) } catch { result = .failure(error) }
             switch result {
             case .success(let value):
+                balanceMovement = BalanceMovement.between(lastBalance, value)
                 lastBalance = value
+                lastBalanceAt = services.now()
                 balance = .loaded(value)
             case .failure:
                 balance = .failed
@@ -484,7 +501,7 @@ public final class AppModel {
             let card = HiyCard(
                 id: cardID, direction: hiy.direction == .sent ? .sent : .received, counterpart: person.name, amount: hiy.amount,
                 reason: hiy.reason, status: status, isSample: false, claimID: hiy.claimID,
-                heldForNonUser: hiy.direction == .sent && hiy.counterpart == nil)
+                heldForNonUser: hiy.direction == .sent && hiy.counterpart == nil, createdAt: hiy.createdAt, counterpartAddress: person.address)
             var items = threads[conversationID] ?? []
             if let index = items.firstIndex(where: { $0.id == cardID }) {
                 if case .hiy(let existing) = items[index], case .working = existing.status { continue }
@@ -515,7 +532,8 @@ public final class AppModel {
             if !items.contains(where: { $0.id == hiy.id }) {
                 let card = HiyCard(
                     id: hiy.id, direction: hiy.direction == .sent ? .sent : .received, counterpart: person.name, amount: hiy.amount,
-                    reason: hiy.reason, status: hiy.cardStatus, isSample: false, claimID: nil, heldForNonUser: false)
+                    reason: hiy.reason, status: hiy.cardStatus, isSample: false, claimID: nil, heldForNonUser: false,
+                    createdAt: hiy.createdAt, counterpartAddress: hiy.counterpart, txHash: hiy.txHash)
                 items.append(.day(id: "day-\(hiy.id)", label: DayLabel.text(for: hiy.createdAt, now: now)))
                 items.append(.hiy(card))
                 threads[conversationID] = items

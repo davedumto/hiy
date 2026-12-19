@@ -1,0 +1,64 @@
+# UI components
+
+Every component that was added for the payment-first Mac app (D-083), with its purpose, states and tokens. Tokens are from `Resources/colors.json` through `Theme` (`Theme.Text`, `Theme.Surface`, `Theme.Action`, `Theme.Size`, `Theme.Radius`) except where a line says otherwise. A component is listed in the same change that adds it. Screens are in `docs/design/screens/`.
+
+Source: `ios/Packages/HiyKit/Sources/HiyMacUI/Views/` unless a path is given.
+
+## BalanceHeader
+
+`Views/BalanceHeader.swift`. The balance, always on screen (D-080).
+
+- **Purpose:** show "Your Hiy" and the amount, with "Add money" and "Cash out" beside it in the full style.
+- **Styles:** *full* (the large block at the top of the window's sidebar, and on a new wallet's home and the Your Hiy screen) and *compact* (a pill, 32 points tall, above every screen of the menu bar dropdown; the same pill is the "BalanceHeader compact pill").
+- **States (from `BalanceView`):** skeleton (first read; a grey bar that pulses, still with Reduce Motion); value; value with "Updating..." (a read in progress keeps the last amount); stale with "As of {time}" (a failed read keeps the last confirmed amount); unavailable (a failed first read: "Couldn't read your balance", no amount); hidden (four dots; tap to show, remembered across launches).
+- **Movement:** a rise tints the amount honey for about a second and the digits roll; a fall rolls only. Neither animates with Reduce Motion.
+- **Tokens:** `Theme.Text.primary`, `.tertiary`, `.timeLabel`; `Theme.Surface.fill2`, `.fill3`; `Theme.Action.primaryButtonBackground` and `Text`; `Theme.Size.amountLarge` (70%), `.body`, `.small`; `Theme.Accent.honey` (defined in `Theme.swift`, because the design canvas has no honey token yet).
+- **Accessibility:** one element; label "Your Hiy"; value the amount or four dots; hint "Tap to hide" or "Tap to show".
+
+## ThreadActionButton
+
+`Views/ThreadViews.swift`. The two actions in a thread's header: Hiy (filled, `primaryButtonBackground`) and Ask (outlined, `fill3`). Ask is not shown until asks exist. 34 points tall. States: normal, pressed (system).
+
+## ConversationHeader
+
+`Views/ThreadViews.swift`. Back chevron (popover only), the face, the name, `@tag` (or the conversation's own subtitle), Hiy and Ask, the expand or collapse control. Tokens: `Theme.Size.screenTitle`, `.body`; `Theme.Text.primary`, `.secondary`.
+
+## ConversationRow (sidebar)
+
+`Views/RootViews.swift`. Face, name, time, and one plain line of preview in `Theme.Text.secondary`, no capsule. A hiy shows in the card's words: "You hiy'd Tobi $12.00", "Tobi hiy'd you $12.00", "$12.00 is waiting for Tobi". Selected: `Theme.Surface.fill2` behind the row.
+
+## HiyCardView (hiy card)
+
+`Views/ThreadViews.swift`. Amount largest (`Theme.Size.amountCard`), the sentence under it, the note, then a footer with the status chip and the time, then Details. States: sending, sent, failed (with Retry), incoming (Accept and Decline), incoming failed, working, accepted, received, declined, waiting (with the refund countdown, or "waiting for {name}" for a person not on Hiy), refunding, not accepted, expired. Sent cards use `Theme.Surface.bubbleMine`, received `fill2`. Radius `Theme.Radius.hiyCard`.
+
+## StatusChip
+
+`Views/ThreadViews.swift`. A capsule (`Theme.Surface.fill3`, `Theme.Text.secondary`, `Theme.Size.small + 1`) with the state in words. Wraps to two lines.
+
+## CardDetails
+
+`Views/ThreadViews.swift`. "Details" under a card; opens to the other side's account and the transaction hash in monospace, selectable. Shown only when the card has either. Closed by default. This is where chain words are allowed (D-053).
+
+## AmountSheet
+
+`Views/SendViews.swift`. One sheet for a hiy: Cancel, "Hiy {name}", the amount in `AmountText`, a line (free, or what is wrong), "What's it for?", the keypad, and "Hiy with Touch ID". Typing digits, point and delete works as well as the keypad. Return confirms, Escape cancels. States: empty (button disabled), valid, not enough money, to yourself, cannot receive, offline note. The amount and the person are always on the sheet, even when the balance is hidden. The balance pill is above it.
+
+## Composer (note bar)
+
+`Views/ThreadViews.swift`. A one-line capsule (`fill2`, 40 points) with "Add a note"; "Send" appears once there is text. Plain notes are secondary (D-073).
+
+## TestMoneyRow
+
+`Views/OtherViews.swift`. On "Receive from outside Hiy": "Get test money" (once per wallet, D-064). States: not asked, asking, received ("{amount} added to your Hiy."), unavailable (can be tried again).
+
+## TagStepView and AddressChangeView
+
+`Views/TagViews.swift`. The tag step after onboarding (reserve, skip, errors) and the block shown when a person's tag points at a new wallet (D-064).
+
+## ChoosePayeeView
+
+`Views/SendViews.swift`. Faces first, then an exact `@tag` or a full phone number. The paste field is debug-only.
+
+## Test mode label
+
+`Views/OtherViews.swift` (`InfoScreen`). A pill, `Theme.Surface.fill3` with `Theme.Accent.honey` text, on the Cash out screen: "Test mode" (D-069).

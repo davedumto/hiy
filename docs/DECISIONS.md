@@ -81,6 +81,24 @@
 | D-070 | Invites are one https link; the page offers "Open in Hiy for Mac" or "Continue on the web" | Accepted, not built | D-065 |
 | D-071 | The relay must be hosted on the internet over https before anyone but the developer can use Hiy | Accepted, not built | D-065 |
 | D-072 | Android users are served through the web app | Accepted; web app not built | D-065 |
+| D-073 | P1: threads are payment-first: two primary actions, Hiy and Ask; plain notes are secondary ("Add a note") | Accepted; Ask not built | D-063 |
+| D-074 | P2: glossary: hiyve is a shared space with at least one other person (two is allowed), bill, share, ask; the UI never says "request" | Accepted | D-049, D-058 |
+| D-075 | P3: every hiy and ask can carry a text note (up to 280 characters) and a voice note (up to 60 seconds, m4a) | Accepted; voice not built | D-063 |
+| D-076 | P4: voice notes are stored by the relay: random 128-bit id, only the two parties may fetch, 1 MB cap, testnet only | Accepted, not built | D-075 |
+| D-077 | P5: asks are relay records (open, paid, declined, cancelled); paying an ask is a normal hiy with the ask id attached, and the ask is paid only after that hiy is verified on chain | Accepted, not built | D-073 |
+| D-078 | P6: one Touch ID signature opens a 24-hour relay session for non-money actions; every money movement still needs its own signature | Accepted, not built | D-064 |
+| D-079 | P7: nothing copied from the reference app's layout: no "N of 3" hosting pill, no chip previews in the sidebar, no message-first composer; our tokens and the honey accent | Accepted | D-050 |
+| D-080 | P8: the balance is always on screen, shows only what is true, can be hidden, and rounds down to cents | Accepted | D-073 |
+| D-081 | P9: a claim card reads "{amount} is waiting for {name}" until it is accepted, and only then "You hiy'd {name} {amount}" | Accepted | D-062 |
+| D-082 | P10: sample data is off in every normal build; a labelled Debug switch turns it on in debug builds only | Accepted | D-034 |
+| D-083 | P11: every new UI component is listed in `docs/design/components.md` with its purpose, states and tokens | Accepted | none |
+| D-084 | P12: the carried-over items W1 to W20 are recorded where they were done (D-060 to D-064) | Accepted | D-060 to D-064 |
+| D-085 | After the payment-first session the iOS target is tagged `archive/ios-app` and removed from main, with the iOS-only files; HiyKit code the Mac uses stays | Accepted, not done | D-065 |
+| D-086 | The web app's relying party for the hackathon is `hiy-passkey.vercel.app`; a permanent domain is chosen before mainnet | Accepted | D-046, D-066 |
+| D-087 | The relay is hosted on an always-on host (Railway or Fly.io, the founder chooses) with a persistent volume for SQLite, on the platform's https subdomain, secrets only in the host's secret store; the App Attest gate is replaced by the SPEC section 8 controls in the hosting session | Accepted, not built | D-071 |
+| D-088 | iPhone web push works only for Home Screen web apps (iOS 16.4 or later): UNVERIFIED until tested on a real iPhone; live updates while the app is open are enough for the hackathon | Accepted | D-065 |
+| D-089 | One person may have two wallets (Mac and web); the documents say "use one device per person"; nothing enforces it | Accepted | D-068 |
+| D-090 | The Mac's onboarding has no iCloud states: the platform-passkey branch is removed from the Mac app and the Mac screens never mention iCloud or Keychain | Accepted | D-066 |
 
 ---
 
@@ -666,3 +684,36 @@
 - **Decision:** CTO (point 8). Android users use Hiy web in Chrome, installed as a PWA. This replaces VISION's "Android users are not served in the first release" and SPEC 11 D1 ("Apple-only first").
 - **Status:** the web app is not built, so no Android user can use Hiy yet.
 - **VISION affected:** 3, 9 (item 1). **SPEC affected:** 11 D1.
+
+## D-073 to D-084: the payment-first brief (P1 to P12)
+
+- **Date:** 2026-12-19
+- **Decision:** CTO. The Mac app is payment-first. The table rows above are the decisions; this entry records the detail the rows leave out.
+- **D-073 (P1).** A thread's header has the face (or faces), the name and the @tag, and two actions: Hiy (filled) and Ask (outlined). The Ask button is hidden until asks exist (D-077). A plain note is a quiet "Add a note" line under the thread. The message-first composer with its voice, record and plus icons is gone.
+- **D-074 (P2).** *hiyve:* a shared space with at least one other person, so a hiyve of two is allowed. *bill:* an amount split among a hiyve's members. *share:* one member's part. *ask:* a request for money, as noun and verb. The screen never says "request" (the copy lint enforces it, D-064).
+- **D-075 (P3).** A text note is up to 280 characters (built with the hiy, D-063). A voice note is up to 60 seconds, recorded as m4a. Both may travel with a hiy or an ask.
+- **D-076 (P4).** The relay stores voice notes. An upload returns a random 128-bit id. Only the two parties may fetch one, checked against a session (D-078). At most 1 MB. Testnet only: production needs encryption at rest, which is not built.
+- **D-077 (P5).** An ask is an off-chain relay record with the states open, paid, declined and cancelled. Paying an ask is an ordinary hiy that carries the ask's id. The ask becomes paid only after the relay verifies that hiy on chain: it succeeded, it is canonical USDC, and it is from the payer, to the asker, for the asked amount.
+- **D-078 (P6).** The person signs once with Touch ID (`session.open`, D-064). The relay answers with a 24-hour session token bound to the wallet address, revocable. The token covers non-money actions (listing, voice notes, declining, cancelling). Every money movement still needs its own Touch ID signature.
+- **D-079 (P7).** Removed from the reference app's look: the "N of 3" hosting pill, chip-style message previews in the sidebar, the message-first composer. Cash App branding is never used. Colours and sizes come from our tokens; the honey accent is `Theme.Accent.honey` until the design canvas has a token for it.
+- **D-080 (P8).** The balance is the largest thing at the top of the sidebar, labelled "Your Hiy", with "Add money" and "Cash out". It is on screen in every view: the large header in the window's sidebar and on a new wallet's home, a compact pill above every screen of the menu bar dropdown, and the first line of the menu bar's right-click menu. States are truthful: the first read shows a skeleton, never $0.00; a read in progress keeps the last value and says "Updating..."; a failed read keeps the last confirmed value and says "As of {time}"; a failed first read shows no amount. A tap hides it as four dots; the choice is remembered across launches. Amounts on the amount sheet and in the Details are always shown. Money is `Int64` base units, shown with two decimals rounded down (1.2345678 is $1.23). A rise or fall animates briefly, and not at all with Reduce Motion. "Add money" opens "Receive from outside Hiy", which has the test-money faucet (D-064). "Cash out" opens the mocked Linq and Koywe flow, marked "Test mode" (D-069).
+- **D-081 (P9).** Until the other person accepts, a claim reads "{amount} is waiting for {name}". Only then does it read "You hiy'd {name} {amount}".
+- **D-082 (P10).** `sampleDataOn` is false at launch. The switches that turn it on (Settings and the empty home) exist only in debug builds, labelled "Debug: ...".
+- **D-083 (P11).** The list is `docs/design/components.md`. A component is added to it in the same change that adds it to the code.
+- **D-084 (P12).** W1 is D-063, W2 and W3 and W4 and W5 are D-060 to D-062, W13 and W15 and W16 and W18 and W19 and W20 are D-064.
+
+## D-085 to D-089: answers to the platform report
+
+- **Date:** 2026-12-19
+- **D-085.** After the payment-first session, tag the then-current commit `archive/ios-app`, then remove the iOS target and the iOS-only files from main. Keep every part of `HiyKit` the Mac uses. Not done yet.
+- **D-086.** For the hackathon the web app is served from `hiy-passkey.vercel.app` (D-046). A permanent domain is chosen before mainnet, because passkeys are bound to their domain.
+- **D-087.** Hosting: Railway or Fly.io (the founder chooses), always on, with a persistent volume for the SQLite file, on the platform's own https subdomain. Secrets live only in the host's secret store. The App Attest gate is replaced by the SPEC section 8 controls in the hosting session, not before.
+- **D-088.** Web push to an iPhone needs the web app added to the Home Screen (iOS 16.4 or later). UNVERIFIED until tried on a real iPhone. Live updates while the app is open are enough for the hackathon.
+- **D-089.** Two wallets for one person are allowed. The documents advise one device per person. Nothing enforces it.
+
+## D-090: The Mac's onboarding has no iCloud states
+
+- **Date:** 2026-12-19
+- **Decision:** CTO (answer 7). Checked in Part C what the Mac build does with the iCloud states of the onboarding machine. Findings: `MacEnvironment.rpID` was a constant `nil`, so the platform-passkey branch (`PlatformCredentialProbe`, `PlatformPasskeyRegistrar`, `KeychainDescriptorStore`, `PlatformPasskeySigner`) never ran and is now removed from the Mac app. The vault is the Mac's probe and registrar, so `iCloudKeychainOff` can never be reached. `waitingForICloud` can be reached only when the key exists but the descriptor file does not. It used to say "on its way from iCloud", which is false on a Mac; it now says Hiy found a key but not its wallet, and offers Try again and Contact support. `descriptorConflict` no longer mentions iCloud.
+- **Kept:** the states stay in the shared `HiyOnboarding` machine, because the web passkey flow needs them (D-066). The iOS screens that use them go with the iOS target (D-085).
+- **Copy:** removed `onboarding.keychain.tile`, `.body`, `.hint.path`, `onboarding.syncing.tile`, `.body`; the iOS-only keychain title became `ios.onboarding.keychain.title`; added `onboarding.missing.title` and `.body`.

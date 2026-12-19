@@ -66,11 +66,10 @@ public struct MacOnboardingScreen: Equatable, Sendable {
         case .registering, .derivingAddress, .savingDescriptor:
             return .init(kind: .busy, title: Copy.text("onboarding.busy.title"))
         case .iCloudKeychainOff:
+            // Only a platform passkey can say this, and the Mac's key lives in the Secure Enclave (D-066). Never reached on a Mac.
             return .init(
-                kind: .tile(Copy.text("onboarding.keychain.tile")), title: Copy.text("onboarding.keychain.title"),
-                message: Copy.text("onboarding.keychain.body"),
-                hint: .init(title: hintTitle, path: Copy.text("onboarding.keychain.hint.path")),
-                buttons: [openSettings, tryAgain])
+                kind: .tile(Copy.text("onboarding.tile.setup")), title: Copy.text("onboarding.setup.title"),
+                message: Copy.text("onboarding.setup.body"), buttons: [.init(Copy.text("common.tryAgain"), .retry)])
         case .passcodeRequired:
             return .init(
                 kind: .tile(Copy.text("onboarding.passcode.tile")), title: Copy.text("onboarding.passcode.title"),
@@ -78,10 +77,11 @@ public struct MacOnboardingScreen: Equatable, Sendable {
                 hint: .init(title: hintTitle, path: Copy.text("onboarding.passcode.hint.path")),
                 buttons: [openSettings, tryAgain])
         case .waitingForICloud(_, let stalled):
+            // On a Mac this is not iCloud: the key is here and the wallet that goes with it is not (D-066).
             if stalled {
                 return .init(
-                    kind: .tile(Copy.text("onboarding.syncing.tile")), title: Copy.text("error.syncing"),
-                    message: Copy.text("onboarding.syncing.body"), buttons: [.init(Copy.text("common.tryAgain"), .retry)])
+                    kind: .tile(Copy.text("onboarding.tile.paused")), title: Copy.text("onboarding.missing.title"),
+                    message: Copy.text("onboarding.missing.body"), buttons: [.init(Copy.text("common.tryAgain"), .retry), contactSupport])
             }
             return .init(kind: .busy, title: Copy.text("onboarding.finding.title"))
         case .descriptorConflict:

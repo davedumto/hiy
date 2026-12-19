@@ -16,7 +16,8 @@ final class SnapshotTests: XCTestCase {
     private func render<V: View>(_ view: V, size: CGSize, name: String) throws {
         let dir = ProcessInfo.processInfo.environment["HIY_SNAPSHOT_DIR"]
         // A real AppKit hosting view, so scroll views, text fields and menus draw as they do on screen.
-        let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height))
+        // The real panel is glass over the desktop; offscreen there is no desktop, so a dark backing stands in for it.
+        let host = NSHostingView(rootView: ZStack { Color(red: 0.10, green: 0.10, blue: 0.12); view }.frame(width: size.width, height: size.height))
         host.frame = NSRect(origin: .zero, size: size)
         let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.appearance = NSAppearance(named: .darkAqua)
@@ -66,6 +67,40 @@ final class SnapshotTests: XCTestCase {
         let m = try await ModelFixture.model(tagStepDone: false)
         XCTAssertTrue(m.showsTagStep)
         try render(PopoverRootView(model: m), size: PopoverRootView.size, name: "popover-tag-step")
+    }
+
+    /// The hiy-first screens (Part C): thread header with Hiy, the one-sheet amount screen, the balance in each state.
+    func testHiyFirstScreens() async throws {
+        let m = try await ModelFixture.model(balance: ScriptedBalance([.value("1234.5678")]))
+        m.sampleDataOn = true
+        m.select(SampleData.tobiConversation)
+        try render(PopoverRootView(model: m), size: PopoverRootView.size, name: "popover-thread-hiy-first")
+        try render(ExpandedRootView(model: m), size: ExpandedRootView.size, name: "window-hiy-first")
+        let person = try XCTUnwrap(SampleData.tobiConversation.person)
+        XCTAssertTrue(m.beginHiy(to: person))
+        try render(PopoverRootView(model: m), size: PopoverRootView.size, name: "popover-amount-sheet")
+        m.finishSend()
+        m.push(.receive)
+        try render(PopoverRootView(model: m), size: PopoverRootView.size, name: "popover-add-money")
+        m.pop()
+        m.push(.info(Copy.text("balance.actions.cashOut")))
+        try render(PopoverRootView(model: m), size: PopoverRootView.size, name: "popover-cash-out-test-mode")
+        m.pop()
+        m.toggleBalanceHidden()
+        try render(ExpandedRootView(model: m), size: ExpandedRootView.size, name: "window-balance-hidden")
+        m.toggleBalanceHidden()
+    }
+
+    func testBalanceStatesAreDrawn() async throws {
+        let first = try await ModelFixture.model(balance: ScriptedBalance([.hold]), readInitialBalance: false)
+        first.sampleDataOn = true
+        first.refreshBalance()
+        try render(ExpandedRootView(model: first), size: ExpandedRootView.size, name: "window-balance-skeleton")
+        let stale = try await ModelFixture.model(balance: ScriptedBalance([.value("12.34"), .fail]), now: { Date(timeIntervalSince1970: 1_766_000_000) })
+        stale.sampleDataOn = true
+        stale.refreshBalance()
+        await stale.waitForBalance()
+        try render(PopoverRootView(model: stale), size: PopoverRootView.size, name: "popover-balance-stale")
     }
 
     func testPopoverScreens() async throws {
@@ -169,8 +204,8 @@ final class SnapshotTests: XCTestCase {
         for (name, state) in [
             ("onb-welcome", OnboardingState.offerCreate(problem: nil)),
             ("onb-welcome-error", .offerCreate(problem: .registrationFailed("x"))),
-            ("onb-keychain", .iCloudKeychainOff), ("onb-passcode", .passcodeRequired),
-            ("onb-syncing", .waitingForICloud(credentialID: Data([1]), stalled: true)), ("onb-name", .askName),
+            ("onb-passcode", .passcodeRequired),
+            ("onb-missing-wallet", .waitingForICloud(credentialID: Data([1]), stalled: true)), ("onb-name", .askName),
             ("onb-busy", .registering), ("onb-stop", .fatalAddressMismatch(local: address, other: address, source: .relay)),
         ] {
             // Draw the screen for a state without running a machine: the flow view reads the machine, so use the copy model through a stub machine.

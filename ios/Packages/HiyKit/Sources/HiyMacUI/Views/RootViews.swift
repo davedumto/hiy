@@ -47,13 +47,15 @@ public struct PopoverRootView: View {
                 AddressChangeView(model: model, change: change)
             } else if model.showsTagStep {
                 TagStepView(model: model)
-            } else if let route = model.path.last {
-                RouteScreen(route: route, model: model).id(route)
             } else {
-                HomeContent(model: model)
+                VStack(spacing: 8) {
+                    // The balance is on screen in every view of the dropdown (P8). A new wallet's home shows it large instead.
+                    if model.popoverShowsBalancePill { BalanceHeader(model: model, style: .compact) }
+                    if let route = model.path.last { RouteScreen(route: route, model: model).id(route) } else { HomeContent(model: model) }
+                }
             }
         }
-        .onPreferenceChange(WantedContentHeightKey.self) { model.popoverWantsContentHeight($0) }
+        .onPreferenceChange(WantedContentHeightKey.self) { model.popoverWantsContentHeight($0.map { $0 + (model.popoverShowsBalancePill ? PopoverMetrics.balancePillHeight : 0) }) }
         // Margins around every screen, so nothing sits against the popover's edge. The background stays full-bleed.
         .padding(.horizontal, 12).padding(.top, PopoverMetrics.topMargin).padding(.bottom, PopoverMetrics.bottomMargin)
         .background(PopoverBackground())
@@ -123,15 +125,10 @@ struct ConversationsSidebar: View {
                 AvatarView(initial: model.avatarInitial, tintKey: "Me / Kemi", size: 26, image: model.accountPicture)
             }
             .padding(.leading, 76).padding(.trailing, 16).padding(.top, 12)
-            HStack(alignment: .center) {
-                Text(Copy.text("home.list.title")).font(Theme.font(Theme.Size.sidebarTitleMac, Theme.Weight.headline)).foregroundStyle(Theme.Text.primary)
-                    .lineLimit(1).fixedSize()
-                IconView(.chevronDown, size: 12).foregroundStyle(Theme.Text.secondary)
-                Spacer()
-                Text(Copy.text("home.list.limit", ["n": "\(SampleData.hostedHiyves)", "limit": "\(SampleData.hostedHiyveLimit)"]))
-                    .font(Theme.font(Theme.Size.label, Theme.Weight.button)).foregroundStyle(Theme.Text.secondary).multilineTextAlignment(.center)
-                    .lineLimit(1).fixedSize().padding(.horizontal, 12).padding(.vertical, 6).background(Theme.Surface.fill3, in: Capsule())
-            }.padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 12)
+            // The balance is the largest thing in the sidebar and never leaves it (P8).
+            BalanceHeader(model: model, style: .full).padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 14)
+            Text(Copy.text("home.list.title")).font(Theme.font(Theme.Size.body + 1, Theme.Weight.button)).foregroundStyle(Theme.Text.tertiary)
+                .padding(.horizontal, 18).padding(.bottom, 6)
             if model.showsConversations {
                 ScrollView {
                     VStack(spacing: 0) {
@@ -150,8 +147,10 @@ struct ConversationsSidebar: View {
                 if model.sampleDataOn { SampleDataNote().padding(20) }
             } else {
                 Text(Copy.text("home.list.empty")).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary).padding(14)
-                Button(Copy.text("home.sample.show")) { model.sampleDataOn = true }
+                #if DEBUG
+                Button(Copy.text("debug.home.sample")) { model.sampleDataOn = true }
                     .buttonStyle(.plain).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.primary).padding(.horizontal, 14)
+                #endif
                 Spacer()
             }
         }
@@ -179,13 +178,22 @@ struct ConversationRow: View {
                         Text(Self.time(conversation)).font(Theme.font(Theme.Size.small)).foregroundStyle(Theme.Text.timeLabel)
                     }
                     Text(Self.preview(model.threads[conversation.id] ?? [], conversation: conversation)).font(Theme.font(Theme.Size.small + 1)).foregroundStyle(Theme.Text.secondary)
-                        .lineLimit(1).padding(.horizontal, 10).padding(.vertical, 5).background(Theme.Surface.fill2, in: Capsule())
+                        .lineLimit(1)
                 }
             }
             .padding(.horizontal, 12).padding(.vertical, 12)
             .background(selected ? Theme.Surface.fill2 : .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.groupedList))
             .padding(.horizontal, 12).contentShape(Rectangle())
         }.buttonStyle(.plain)
+    }
+
+    /// The last money event, in the words the card uses: "You hiy'd Tobi $12.00", "Tobi hiy'd you $12.00", "$12.00 is waiting for Tobi".
+    static func hiyPreview(_ card: HiyCard) -> String {
+        if card.direction == .sent {
+            if case .waiting = card.status, card.heldForNonUser { return Copy.text("hiy.card.waitingTitle", ["amount": card.amount.dollarsDisplay, "name": card.counterpart]) }
+            return Copy.text("hiy.card.sentTitle", ["name": card.counterpart]) + " " + card.amount.dollarsDisplay
+        }
+        return Copy.text("hiy.card.receivedTitle", ["name": card.counterpart]) + " " + card.amount.dollarsDisplay
     }
 
     static func time(_ conversation: Conversation) -> String {
@@ -198,7 +206,7 @@ struct ConversationRow: View {
             switch item {
             case .text(_, _, let text): return text
             case .voice(_, _, let seconds): return Copy.text("home.list.preview.voice", ["duration": String(format: "0:%02d", seconds)])
-            case .hiy(let card): return "\(card.reason) · \(card.amount.dollarsDisplay)"
+            case .hiy(let card): return hiyPreview(card)
             case .day: continue
             }
         }

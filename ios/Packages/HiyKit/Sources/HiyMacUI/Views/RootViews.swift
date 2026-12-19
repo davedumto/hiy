@@ -219,30 +219,100 @@ struct ConversationRow: View {
 /// Leaving a chat in the popover: every conversation, and the screens the header does not reach.
 struct ConversationListScreen: View {
     let model: AppModel
+    @State private var menuOpen = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(spacing: 0) {
-            NavBar(title: Copy.text("home.list.title"), trailing: AnyView(settingsMenu)) { model.pop() }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    VStack(spacing: 2) { ForEach(model.conversations) { conversation in ConversationRow(conversation: conversation, model: model) } }
-                    SampleDataNote()
+        ZStack(alignment: .topTrailing) {
+            VStack(spacing: 0) {
+                NavBar(title: Copy.text("home.list.title"), trailing: AnyView(gear)) { model.pop() }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        VStack(spacing: 2) { ForEach(model.conversations) { conversation in ConversationRow(conversation: conversation, model: model) } }
+                        SampleDataNote()
+                    }
+                    .padding(.horizontal, 6).padding(.vertical, 8)
                 }
-                .padding(.horizontal, 6).padding(.vertical, 8)
+            }
+            if menuOpen {
+                // A click anywhere else closes it. The menu is drawn here, in the panel, so opening it never takes the keyboard.
+                Color.clear.contentShape(Rectangle()).onTapGesture { setMenu(false) }
+                SettingsMenuCard(items: items) { action in setMenu(false); action() }
+                    .padding(.top, 52).padding(.trailing, 16)
+                    .transition(reduceMotion ? .opacity : .scale(scale: 0.85, anchor: .topTrailing).combined(with: .opacity))
             }
         }
     }
 
-    /// The gear at the top right: Hiy, Balance and Settings, where they were a list under the conversations.
-    private var settingsMenu: some View {
-        Menu {
-            Button(Copy.text("home.actions.hiy")) { model.push(.choosePayee) }
-            Button(Copy.text("common.balance")) { model.push(.wallet) }
-            Button(Copy.text("common.settings")) { model.push(.settings) }
-        } label: {
-            IconView(.settings, size: 20).foregroundStyle(Theme.Text.secondary).frame(width: Theme.minimumTapTarget, height: Theme.minimumTapTarget)
+    private var gear: some View {
+        Button { setMenu(!menuOpen) } label: {
+            IconView(.settings, size: 20).foregroundStyle(menuOpen ? Theme.Accent.honey : Theme.Text.secondary)
+                .frame(width: Theme.minimumTapTarget, height: Theme.minimumTapTarget)
+                .rotationEffect(.degrees(menuOpen && !reduceMotion ? 60 : 0))
         }
-        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-        .accessibilityLabel(Copy.text("common.settings"))
+        .buttonStyle(.plain).accessibilityLabel(Copy.text("common.settings"))
+    }
+
+    private func setMenu(_ open: Bool) {
+        if reduceMotion { menuOpen = open } else { withAnimation(.spring(response: 0.32, dampingFraction: 0.72)) { menuOpen = open } }
+    }
+
+    private var items: [SettingsMenuCard.Item] {
+        [
+            .init(title: Copy.text("home.actions.hiy"), glyph: .wave) { model.push(.choosePayee) },
+            .init(title: Copy.text("common.balance"), glyph: .card) { model.push(.wallet) },
+            .init(title: Copy.text("common.settings"), glyph: .icon(.settings)) { model.push(.settings) },
+        ]
+    }
+}
+
+/// The gear's menu: a small glass card with honey glyphs, and a honey wash under the row the pointer is on.
+struct SettingsMenuCard: View {
+    struct Item: Identifiable {
+        enum Glyph { case wave, card, icon(HiyIcon) }
+        let id = UUID()
+        let title: String
+        let glyph: Glyph
+        let action: () -> Void
+    }
+
+    let items: [Item]
+    let choose: (@escaping () -> Void) -> Void
+    @State private var hovered: UUID?
+
+    var body: some View {
+        VStack(spacing: 2) {
+            ForEach(items) { item in
+                Button { choose(item.action) } label: {
+                    HStack(spacing: 12) {
+                        glyph(item.glyph).frame(width: 26, height: 26)
+                            .background(Theme.Accent.honey.opacity(hovered == item.id ? 0.30 : 0.16), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        Text(item.title).font(Theme.font(Theme.Size.body + 2, Theme.Weight.button)).foregroundStyle(Theme.Text.primary)
+                        Spacer(minLength: 16)
+                    }
+                    .padding(.horizontal, 10).frame(height: 44).frame(minWidth: 178)
+                    .background(hovered == item.id ? Theme.Accent.honey.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .onHover { inside in hovered = inside ? item.id : (hovered == item.id ? nil : hovered) }
+            }
+        }
+        .padding(6)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.Surface.walletCardRim, lineWidth: 1))
+        .shadow(color: .black.opacity(0.28), radius: 18, y: 8)
+        .fixedSize()
+    }
+
+    @ViewBuilder
+    private func glyph(_ glyph: Item.Glyph) -> some View {
+        switch glyph {
+        case .wave: IconView(.waveHand, size: 15).foregroundStyle(Theme.Accent.honey)
+        case .icon(let icon): IconView(icon, size: 15).foregroundStyle(Theme.Accent.honey)
+        case .card:
+            RoundedRectangle(cornerRadius: 3, style: .continuous).strokeBorder(Theme.Accent.honey, lineWidth: 1.6).frame(width: 15, height: 11)
+                .overlay(alignment: .top) { Rectangle().fill(Theme.Accent.honey).frame(height: 2.5).padding(.top, 2.5) }
+        }
     }
 }

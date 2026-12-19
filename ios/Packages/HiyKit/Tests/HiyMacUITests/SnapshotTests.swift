@@ -156,6 +156,12 @@ final class SnapshotTests: XCTestCase {
         try render(ExpandedRootView(model: m), size: ExpandedRootView.size, name: "window-thread-light", light: true)
     }
 
+    func testSettingsMenuCard() throws {
+        let items: [SettingsMenuCard.Item] = [.init(title: "Hiy", glyph: .wave) {}, .init(title: "Balance", glyph: .card) {}, .init(title: "Settings", glyph: .icon(.settings)) {}]
+        try render(SettingsMenuCard(items: items) { _ in }.padding(30), size: CGSize(width: 300, height: 220), name: "settings-menu-card")
+        try render(SettingsMenuCard(items: items) { _ in }.padding(30), size: CGSize(width: 300, height: 220), name: "settings-menu-card-light", light: true)
+    }
+
     func testBalanceStatesAreDrawn() async throws {
         let first = try await ModelFixture.model(balance: ScriptedBalance([.hold]), readInitialBalance: false)
         first.sampleDataOn = true

@@ -1,0 +1,51 @@
+{
+  "theme": "dark (light mode not designed yet)",
+  "surface": {
+    "menuBarPopover": "linear-gradient(180deg, #252527 0%, #2E2E31 55%, #434347 100%)",
+    "macWindowDetail": "#28282B",
+    "macWindowSidebar": "#212123",
+    "iphoneBackground": "#1C1C1E",
+    "ipadSidebar": "#24262B",
+    "ipadDetail": "#1C1C1E",
+    "frameRim": "rgba(255,255,255,0.14)",
+    "fill1": "rgba(255,255,255,0.06)",
+    "fill2": "rgba(255,255,255,0.08)",
+    "fill3": "rgba(255,255,255,0.12)",
+    "bubbleMine": "rgba(255,255,255,0.15)",
+    "bubbleTheirs": "rgba(255,255,255,0.08)",
+    "divider": "rgba(255,255,255,0.08)",
+    "keyboard": "#2B2B2E"
+  },
+  "text": {
+    "primary": "#F2F2F7",
+    "secondary": "#AEAEB2",
+    "tertiary": "#98989D",
+    "timeLabel": "#8E8E93",
+    "disabled": "#7C7C80"
+  },
+  "action": {
+    "primaryButtonBg": "#F2F2F7",
+    "primaryButtonText": "#111111",
+    "secondaryButtonBg": "rgba(255,255,255,0.12)",
+    "error": "#E5484D",
+    "destructiveText": "#FF8A85",
+    "appleSystemBlue (system sheets only)": "#0A84FF"
+  },
+  "avatarTints": {
+    "Me / Kemi": "#6B4E3A",
+    "Flat 4B": "#3E5368",
+    "Sunday lunch": "#5A4A73",
+    "Tobi": "#2F6FA8",
+    "Ama": "#7A4A55",
+    "Bank": "#2E5A4A",
+    "Cash": "#5E5734",
+    "Add (+)": "transparent, 1.5px ring rgba(255,255,255,0.4)"
+  },
+  "radius": { "iphoneFrame": 48, "ipadFrame": 30, "popover": 40, "macWindow": 22, "pill": 999, "bubble": 22, "paymentCard": 24, "groupedList": 18, "field": 16, "button": 26, "composer": 28 },
+  "type": {
+    "family": "SF Pro (system)",
+    "sizes": { "amountLarge": 50, "onboardingHeadline": 28, "screenTitle": 22, "sidebarTitleIpad": 30, "sidebarTitleMac": 26, "body": 15, "small": 13, "label": 12.5 },
+    "weights": { "headline": 700, "button": 600, "wordmark": 800 }
+  },
+  "minimumTapTarget": 44
+}

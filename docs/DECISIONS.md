@@ -52,6 +52,9 @@
 | D-042 | The Hiy relay serves the sponsor interface until the managed relayer key exists | Accepted | §4.4 |
 | D-043 | One context rule id per authorization context when signing | Accepted (found on testnet) | §3, §4.3 |
 | D-044 | Mac dropdown 424 wide, 194 to 652 tall by content, grows from the menu bar item | Accepted | none |
+| D-045 | Onboarding uses the Mac account's name and asks only when there is none | Accepted | §3 |
+| D-046 | Passkey relying party is hiy-passkey.vercel.app, a static file on Vercel | Accepted (testnet) | §3.2 |
+| D-047 | New Mac wallets use a Secure Enclave key behind Touch ID; older wallets keep the software key | Accepted (Touch ID signing UNVERIFIED) | §3.1 |
 
 ---
 

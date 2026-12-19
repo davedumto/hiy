@@ -1,9 +1,10 @@
 // swift-tools-version: 6.2
-// HiyKit: the Swift engine behind the Hiy app, split into three modules.
+// HiyKit: the Swift engine behind the Hiy app, split into four modules.
 //
-//   HiyCore     money, addresses, network configuration (no dependencies)
-//   HiyPasskey  CBOR/COSE/DER handling and the PasskeySigner implementations (CryptoKit, AuthenticationServices)
-//   HiyStellar  auth digest, WebAuthn signature encoding, InvocationGuard, RelayClient (Soneso SDK for XDR)
+//   HiyCore       money, addresses, network configuration (no dependencies)
+//   HiyPasskey    CBOR/COSE/DER handling and the PasskeySigner implementations (CryptoKit, AuthenticationServices)
+//   HiyStellar    auth digest, WebAuthn signature encoding, InvocationGuard, RelayClient, local address derivation
+//   HiyOnboarding the first-launch state machine and its injected dependencies (no UI)
 //
 // Every target is Swift 6 language mode and treats warnings as errors, so "zero warnings in our
 // modules" is enforced by the build, not by review. Run the tests with:  cd ios/Packages/HiyKit && swift test
@@ -21,6 +22,7 @@ let package = Package(
         .library(name: "HiyCore", targets: ["HiyCore"]),
         .library(name: "HiyPasskey", targets: ["HiyPasskey"]),
         .library(name: "HiyStellar", targets: ["HiyStellar"]),
+        .library(name: "HiyOnboarding", targets: ["HiyOnboarding"]),
     ],
     dependencies: [
         // XDR types (credentials v2, the v2 host preimage, ScVal) and the XDR encoder. Pinned exactly:
@@ -42,10 +44,16 @@ let package = Package(
             ],
             swiftSettings: strict
         ),
+        .target(name: "HiyOnboarding", dependencies: ["HiyCore", "HiyPasskey", "HiyStellar"], swiftSettings: strict),
         // Test-only helper that finds the repo's golden vectors and deployments file.
         .target(name: "HiyTestSupport", path: "Tests/HiyTestSupport", swiftSettings: strict),
         .testTarget(name: "HiyCoreTests", dependencies: ["HiyCore", "HiyTestSupport"], swiftSettings: strict),
         .testTarget(name: "HiyPasskeyTests", dependencies: ["HiyPasskey", "HiyCore", "HiyTestSupport"], swiftSettings: strict),
+        .testTarget(
+            name: "HiyOnboardingTests",
+            dependencies: ["HiyOnboarding", "HiyStellar", "HiyPasskey", "HiyCore", "HiyTestSupport"],
+            swiftSettings: strict
+        ),
         .testTarget(
             name: "HiyStellarTests",
             dependencies: [

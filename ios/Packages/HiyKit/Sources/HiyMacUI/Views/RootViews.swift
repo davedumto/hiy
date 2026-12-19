@@ -55,11 +55,12 @@ public struct PopoverRootView: View {
                 }
             }
         }
-        .onPreferenceChange(WantedContentHeightKey.self) { model.popoverWantsContentHeight($0.map { $0 + (model.popoverShowsBalancePill ? PopoverMetrics.balancePillHeight : 0) }) }
+        .onPreferenceChange(WantedContentHeightKey.self) { model.popoverWantsContentHeight($0) }
+        .onChange(of: model.popoverShowsBalancePill) { _, _ in model.updatePopoverHeight() }
         // Margins around every screen, so nothing sits against the popover's edge. The background stays full-bleed.
         .padding(.horizontal, 12).padding(.top, PopoverMetrics.topMargin).padding(.bottom, PopoverMetrics.bottomMargin)
         .background(PopoverBackground())
-        .frame(width: Self.size.width, height: model.popoverHeight)
+        .frame(width: Self.size.width, height: model.popoverHeight, alignment: .top)
         .ignoresSafeArea()
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.popover, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.popover, style: .continuous).strokeBorder(Theme.Surface.frameRim, lineWidth: 1))

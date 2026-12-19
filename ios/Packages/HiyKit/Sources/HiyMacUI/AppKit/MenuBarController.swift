@@ -120,7 +120,7 @@ public final class MenuBarController: NSObject, NSWindowDelegate {
             context.timingFunction = Motion.openCurve
             panel.animator().setFrame(target, display: true)
             panel.animator().alphaValue = 1
-        } completionHandler: { [weak self] in MainActor.assumeIsolated { self?.panel.invalidateShadow() } }
+        }
         outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             Task { @MainActor in self?.closePanel() }
         }

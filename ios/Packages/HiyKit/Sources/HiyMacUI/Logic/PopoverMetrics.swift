@@ -11,8 +11,10 @@ public enum PopoverMetrics {
     public static let topMargin: CGFloat = 12
     public static let bottomMargin: CGFloat = 18
 
-    /// The compact balance pill that sits above every screen of the dropdown, with the gap under it.
-    public static let balancePillHeight: CGFloat = 40
+    /// The balance card that sits above every screen of the dropdown (`BalanceHeader`, compact), and the gap under it.
+    public static let balanceCardHeight: CGFloat = 70
+    public static let balanceCardGap: CGFloat = 8
+    public static let balanceCardSpace = balanceCardHeight + balanceCardGap
 
     /// The height to give a screen that asks for `wanted` points of content. `nil` (a screen that does not measure itself,
     /// such as onboarding, a form or the settings) gets the full height. A screen that is only the margins plus a little

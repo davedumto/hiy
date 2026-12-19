@@ -61,6 +61,17 @@ public enum Theme {
         /// The sidebar sits a little darker than the detail pane, as the opaque frames do.
         public static let glassSidebarTint = Theme.adaptive(dark: Color.black.opacity(0.18), light: Color.black.opacity(0.05))
 
+        /// The balance card: honey over the glass, richer in the light appearance where the glass is paler.
+        public static var walletCard: LinearGradient {
+            LinearGradient(
+                colors: [Theme.adaptive(dark: Accent.honey.opacity(0.34), light: Accent.honey.opacity(0.62)),
+                         Theme.adaptive(dark: Accent.honey.opacity(0.10), light: Accent.honey.opacity(0.24))],
+                startPoint: .topLeading, endPoint: .bottomTrailing)
+        }
+        /// The card's edge and the two soft discs drawn in its corner.
+        public static let walletCardRim = Theme.adaptive(dark: Accent.honey.opacity(0.45), light: Accent.honey.opacity(0.70))
+        public static let walletCardDisc = Theme.adaptive(dark: Color.white.opacity(0.07), light: Color.white.opacity(0.30))
+
         /// The popover's vertical gradient.
         public static var menuBarPopover: LinearGradient {
             let stops = Theme.resolve { try Theme.tokens.surfaceGradient("menuBarPopover") }
@@ -160,6 +171,8 @@ public enum Theme {
              Surface.bubbleMine, Surface.bubbleTheirs, Surface.divider, Text.primary, Text.secondary, Text.tertiary,
              Text.timeLabel, Text.onTint, Text.disabled, Action.primaryButtonBackground, Action.primaryButtonText,
              Action.secondaryButtonBackground, Action.error, Action.destructiveText]
+        _ = [Surface.walletCardRim, Surface.walletCardDisc]
+        _ = Surface.walletCard
         _ = Surface.menuBarPopover
         _ = [Radius.popover, Radius.macWindow, Radius.bubble, Radius.hiyCard, Radius.groupedList, Radius.field, Radius.button,
              Radius.composer, Radius.pill]

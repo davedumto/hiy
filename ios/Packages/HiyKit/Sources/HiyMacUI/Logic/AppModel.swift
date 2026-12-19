@@ -128,7 +128,16 @@ public final class AppModel {
 
     /// A screen says how much content it has (`nil`: it does not measure itself and takes the full height).
     public func popoverWantsContentHeight(_ wanted: CGFloat?) {
-        let height = PopoverMetrics.height(forContent: wanted)
+        wantedContentHeight = wanted
+        updatePopoverHeight()
+    }
+
+    /// What the screen under the balance card asked for, kept so the height is worked out again when the card appears or goes.
+    private var wantedContentHeight: CGFloat?
+
+    /// The panel's height from the screen's own height plus the balance card when it is showing.
+    public func updatePopoverHeight() {
+        let height = PopoverMetrics.height(forContent: wantedContentHeight.map { $0 + (popoverShowsBalancePill ? PopoverMetrics.balanceCardSpace : 0) })
         guard abs(height - popoverHeight) >= 1 else { return }
         popoverHeight = height
         onPopoverHeightChanged?(height)

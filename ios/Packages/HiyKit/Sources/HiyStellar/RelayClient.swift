@@ -59,6 +59,9 @@ public enum TransferState: String, Sendable, Equatable, Decodable {
     case pending
     case success
     case failed
+    /// Closed by the relay after three rejected submits (D-028). Nothing was sent. The client must prepare a
+    /// new transfer with a new idempotency key; submitting this one again is `409 conflict`.
+    case rejected
 }
 
 public struct SubmittedTransfer: Sendable, Equatable {
@@ -70,7 +73,7 @@ public struct TransferStatus: Sendable, Equatable {
     public let preparedID: String
     public let status: TransferState
     public let txHash: String?
-    /// Set when `status` is `failed`.
+    /// Set when `status` is `failed` (the transaction failed on chain) or `rejected` (the last rejection).
     public let failure: Failure?
 
     public struct Failure: Sendable, Equatable, Decodable {

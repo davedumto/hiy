@@ -44,11 +44,36 @@ export interface TransferRecord {
   signedEntryXdr: string | null;
   txHash: string | null;
   failure: StoredFailure | null;
+  /** Rejected submissions so far (D-028). The transfer becomes `rejected` at `MAX_STRIKES`. */
+  strikes: number;
   createdAt: number;
   updatedAt: number;
 }
 
-const SCHEMA_VERSION = 1;
+/** Rejected submits one prepared transfer survives (D-028). */
+export const MAX_STRIKES = 3;
+
+const SCHEMA_VERSION = 2;
+
+/** The prepared-transfers table. A function of the name so the v1 -> v2 migration can build the new table beside the old one. */
+const preparedTransfersTable = (name: string): string => `
+CREATE TABLE ${name} (
+  prepared_id      TEXT PRIMARY KEY,
+  idempotency_key  TEXT NOT NULL UNIQUE,
+  request_hash     TEXT NOT NULL,
+  from_address     TEXT NOT NULL,
+  to_address       TEXT NOT NULL,
+  amount           TEXT NOT NULL,
+  entry_xdr        TEXT NOT NULL,
+  latest_ledger    INTEGER NOT NULL,
+  state            TEXT NOT NULL CHECK (state IN ('prepared','pending','success','failed','rejected')),
+  signed_entry_xdr TEXT,
+  tx_hash          TEXT,
+  failure_json     TEXT,
+  strikes          INTEGER NOT NULL DEFAULT 0,
+  created_at       INTEGER NOT NULL,
+  updated_at       INTEGER NOT NULL
+);`;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS accounts (
@@ -65,22 +90,20 @@ CREATE TABLE IF NOT EXISTS deploy_requests (
   tx_hash         TEXT,
   created_at      INTEGER NOT NULL
 );
-CREATE TABLE IF NOT EXISTS prepared_transfers (
-  prepared_id      TEXT PRIMARY KEY,
-  idempotency_key  TEXT NOT NULL UNIQUE,
-  request_hash     TEXT NOT NULL,
-  from_address     TEXT NOT NULL,
-  to_address       TEXT NOT NULL,
-  amount           TEXT NOT NULL,
-  entry_xdr        TEXT NOT NULL,
-  latest_ledger    INTEGER NOT NULL,
-  state            TEXT NOT NULL CHECK (state IN ('prepared','pending','success','failed')),
-  signed_entry_xdr TEXT,
-  tx_hash          TEXT,
-  failure_json     TEXT,
-  created_at       INTEGER NOT NULL,
-  updated_at       INTEGER NOT NULL
-);
+`;
+
+/**
+ * v1 -> v2: `rejected` joined the allowed states and `strikes` was added. SQLite cannot change a CHECK
+ * constraint, so the table is rebuilt (create new, copy, drop old, rename) inside one transaction.
+ */
+const MIGRATE_V1_TO_V2 = `
+${preparedTransfersTable("prepared_transfers_v2")}
+INSERT INTO prepared_transfers_v2 (prepared_id, idempotency_key, request_hash, from_address, to_address, amount, entry_xdr,
+  latest_ledger, state, signed_entry_xdr, tx_hash, failure_json, strikes, created_at, updated_at)
+SELECT prepared_id, idempotency_key, request_hash, from_address, to_address, amount, entry_xdr,
+  latest_ledger, state, signed_entry_xdr, tx_hash, failure_json, 0, created_at, updated_at FROM prepared_transfers;
+DROP TABLE prepared_transfers;
+ALTER TABLE prepared_transfers_v2 RENAME TO prepared_transfers;
 `;
 
 interface AccountRow { address: string; credential_id: string; public_key: string; deploy_tx_hash: string | null; created_at: number }
@@ -88,7 +111,7 @@ interface DeployRow { idempotency_key: string; request_hash: string; address: st
 interface TransferRow {
   prepared_id: string; idempotency_key: string; request_hash: string; from_address: string; to_address: string;
   amount: string; entry_xdr: string; latest_ledger: number; state: TransferState; signed_entry_xdr: string | null;
-  tx_hash: string | null; failure_json: string | null; created_at: number; updated_at: number;
+  tx_hash: string | null; failure_json: string | null; strikes: number; created_at: number; updated_at: number;
 }
 
 export class Store {
@@ -102,8 +125,16 @@ export class Store {
     this.db.pragma("foreign_keys = ON");
     const version = this.db.pragma("user_version", { simple: true }) as number;
     if (version > SCHEMA_VERSION) throw new Error(`database schema v${version} is newer than this relay understands (v${SCHEMA_VERSION})`);
-    this.db.exec(SCHEMA);
-    this.db.pragma(`user_version = ${SCHEMA_VERSION}`);
+    this.migrate(version);
+  }
+
+  private migrate(from: number): void {
+    this.db.transaction(() => {
+      this.db.exec(SCHEMA);
+      if (from === 0) this.db.exec(preparedTransfersTable("prepared_transfers"));
+      if (from === 1) this.db.exec(MIGRATE_V1_TO_V2);
+      this.db.pragma(`user_version = ${SCHEMA_VERSION}`);
+    })();
   }
 
   close(): void {
@@ -152,12 +183,12 @@ export class Store {
     this.db
       .prepare(
         `INSERT INTO prepared_transfers (prepared_id, idempotency_key, request_hash, from_address, to_address, amount, entry_xdr,
-           latest_ledger, state, signed_entry_xdr, tx_hash, failure_json, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           latest_ledger, state, signed_entry_xdr, tx_hash, failure_json, strikes, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         t.preparedId, t.idempotencyKey, t.requestHash, t.from, t.to, t.amount.toString(), t.entryXdr, t.latestLedger,
-        t.state, t.signedEntryXdr, t.txHash, t.failure ? JSON.stringify(t.failure) : null, t.createdAt, t.updatedAt,
+        t.state, t.signedEntryXdr, t.txHash, t.failure ? JSON.stringify(t.failure) : null, t.strikes, t.createdAt, t.updatedAt,
       );
   }
 
@@ -181,12 +212,33 @@ export class Store {
     );
   }
 
+  /**
+   * Counts one rejected submit against a `prepared` transfer (D-028). The count and the state change are one
+   * statement, so two racing rejections cannot both read "2 strikes" and leave the transfer open. At
+   * `MAX_STRIKES` the state becomes `rejected` and `closing` is stored as the reason. Returns the updated
+   * record, or undefined when the row is not `prepared` (nothing is counted against a sent transfer).
+   */
+  recordStrike(preparedId: string, closing: StoredFailure, now: number): TransferRecord | undefined {
+    const changes = this.db
+      .prepare(
+        `UPDATE prepared_transfers
+            SET strikes = strikes + 1,
+                state = CASE WHEN strikes + 1 >= ? THEN 'rejected' ELSE state END,
+                failure_json = CASE WHEN strikes + 1 >= ? THEN ? ELSE failure_json END,
+                updated_at = ?
+          WHERE prepared_id = ? AND state = 'prepared'`,
+      )
+      .run(MAX_STRIKES, MAX_STRIKES, JSON.stringify(closing), now, preparedId).changes;
+    return changes === 1 ? this.getTransfer(preparedId) : undefined;
+  }
+
   private toTransfer(r: TransferRow | undefined): TransferRecord | undefined {
     if (!r) return undefined;
     return {
       preparedId: r.prepared_id, idempotencyKey: r.idempotency_key, requestHash: r.request_hash, from: r.from_address, to: r.to_address,
       amount: BigInt(r.amount), entryXdr: r.entry_xdr, latestLedger: r.latest_ledger, state: r.state, signedEntryXdr: r.signed_entry_xdr,
-      txHash: r.tx_hash, failure: r.failure_json ? (JSON.parse(r.failure_json) as StoredFailure) : null, createdAt: r.created_at, updatedAt: r.updated_at,
+      txHash: r.tx_hash, failure: r.failure_json ? (JSON.parse(r.failure_json) as StoredFailure) : null, strikes: r.strikes,
+      createdAt: r.created_at, updatedAt: r.updated_at,
     };
   }
 }

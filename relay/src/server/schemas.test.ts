@@ -15,6 +15,7 @@ describe("shared samples (docs/vectors/relay-v1)", () => {
     ["submit", s.submitRequest, s.submitResponse],
     ["status-success", null, s.statusResponse],
     ["status-failed", null, s.statusResponse],
+    ["status-rejected", null, s.statusResponse],
     ["error", null, s.errorResponse],
   ];
   for (const [name, request, response] of pairs) {

@@ -165,6 +165,29 @@ final class RelayClientTests: XCTestCase {
         XCTAssertTrue(status.failure?.cause?.contains("invokeHostFunctionTrapped") == true)
     }
 
+    func testTransferStatusRejectedHasNoTransactionAndNamesTheLastRejection() async throws {
+        let transport = MockTransport([try RelayFixture("status-rejected").replying()])
+        let status = try await client(transport).transferStatus(preparedID: "prep_01HZX8Q4N0K2W7M3T5B9R6V1YC")
+        XCTAssertEqual(status.status, .rejected)
+        XCTAssertNil(status.txHash, "a rejected transfer was never sent")
+        XCTAssertEqual(status.failure?.code, "simulation_failed")
+        XCTAssertTrue(status.failure?.cause?.contains("#3114") == true)
+    }
+
+    func testSubmittingAClosedTransferIsAConflictTheCallerCanRecognise() async throws {
+        let closed = Data(#"{"error":{"code":"conflict","message":"this prepared transfer was closed after 3 rejected submits; prepare a new one"}}"#.utf8)
+        let transport = MockTransport([.init(status: 409, body: closed)])
+        let signed = SignedAuthEntry(
+            entryXDR: try chain.vector.string("steps.12_signedAuthEntryXdr"), signatureExpirationLedger: chain.expiration,
+            digest: chain.digest, assertion: chain.assertion)
+        await XCTAssertThrowsAsync(try await client(transport).submitTransfer(preparedID: "prep_01HZX8Q4N0K2W7M3T5B9R6V1YC", signed: signed)) {
+            guard case .server(let status, let code, let message, _)? = $0 as? RelayError else { return XCTFail("\($0)") }
+            XCTAssertEqual(status, 409)
+            XCTAssertEqual(code, "conflict")
+            XCTAssertTrue(message.contains("closed after 3 rejected submits"))
+        }
+    }
+
     func testBaseURLWithAPathPrefix() async throws {
         let transport = MockTransport([try RelayFixture("predict").replying()])
         _ = try await client(transport, base: URL(string: "https://example.com/hiy/")!)

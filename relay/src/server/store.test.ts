@@ -4,14 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, it } from "node:test";
 import Database from "better-sqlite3";
-import { Store, type TransferRecord } from "./store.js";
+import { MAX_STRIKES, Store, type TransferRecord } from "./store.js";
 
 const hash = (n: number): string => n.toString(16).padStart(64, "0");
 
 function transfer(over: Partial<TransferRecord> = {}): TransferRecord {
   return {
     preparedId: "prep_1", idempotencyKey: "key-1", requestHash: "h1", from: "CFROM", to: "GTO", amount: 25_000_000n, entryXdr: "AAAA",
-    latestLedger: 100, state: "prepared", signedEntryXdr: null, txHash: null, failure: null, createdAt: 1_000, updatedAt: 1_000, ...over,
+    latestLedger: 100, state: "prepared", signedEntryXdr: null, txHash: null, failure: null, strikes: 0, createdAt: 1_000, updatedAt: 1_000, ...over,
   };
 }
 
@@ -96,6 +96,49 @@ describe("Store", () => {
     assert.throws(() => s.insertTransfer(transfer({ state: "weird" as never })), /CHECK/);
   });
 
+  describe("recordStrike (D-028)", () => {
+    const reason = { code: "entry_mismatch", message: "the signed entry differs", cause: "nonce" };
+
+    it("counts up and leaves the transfer prepared until the last strike, which stores the reason", () => {
+      const s = open();
+      s.insertTransfer(transfer());
+      for (let strike = 1; strike < MAX_STRIKES; strike++) {
+        const t = s.recordStrike("prep_1", reason, 2_000 + strike)!;
+        assert.equal(t.strikes, strike);
+        assert.equal(t.state, "prepared");
+        assert.equal(t.failure, null, "the reason is kept only when the transfer closes");
+        assert.equal(t.updatedAt, 2_000 + strike);
+      }
+      const closed = s.recordStrike("prep_1", reason, 3_000)!;
+      assert.equal(closed.strikes, MAX_STRIKES);
+      assert.equal(closed.state, "rejected");
+      assert.deepEqual(closed.failure, reason);
+    });
+
+    it("counts nothing once the transfer is closed, sent or finished, or when it does not exist", () => {
+      const s = open();
+      s.insertTransfer(transfer({ preparedId: "closed", idempotencyKey: "k1", strikes: MAX_STRIKES, state: "rejected" }));
+      s.insertTransfer(transfer({ preparedId: "sent", idempotencyKey: "k2" }));
+      s.markPending("sent", "SIGNED", hash(1), 5);
+      s.insertTransfer(transfer({ preparedId: "done", idempotencyKey: "k3" }));
+      s.markPending("done", "SIGNED", hash(2), 5);
+      s.markFinished("done", "success", null, 6);
+      for (const id of ["closed", "sent", "done", "missing"]) assert.equal(s.recordStrike(id, reason, 9), undefined, id);
+      assert.equal(s.getTransfer("closed")?.strikes, MAX_STRIKES, "never past the maximum");
+      assert.equal(s.getTransfer("sent")?.strikes, 0);
+      assert.equal(s.getTransfer("sent")?.state, "pending");
+      assert.equal(s.getTransfer("done")?.state, "success");
+    });
+
+    it("cannot be sent after it closed: markPending refuses a rejected transfer", () => {
+      const s = open();
+      s.insertTransfer(transfer());
+      for (let i = 0; i < MAX_STRIKES; i++) s.recordStrike("prep_1", reason, 2_000);
+      assert.throws(() => s.markPending("prep_1", "SIGNED", hash(1), 3_000), /not in state prepared/);
+      assert.equal(s.getTransfer("prep_1")?.txHash, null);
+    });
+  });
+
   describe("on disk", () => {
     const dirs: string[] = [];
     afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
@@ -108,6 +151,109 @@ describe("Store", () => {
       a.close();
       const b = open(path);
       assert.equal(b.getTransfer("prep_1")?.amount, 25_000_000n);
+    });
+
+    it("keeps the strike count and the closed state across a restart", () => {
+      const path = join(tmp(), "relay.sqlite");
+      const a = open(path);
+      a.insertTransfer(transfer());
+      a.recordStrike("prep_1", { code: "expired_signature", message: "m" }, 2_000);
+      a.recordStrike("prep_1", { code: "expired_signature", message: "m" }, 2_001);
+      a.close();
+      const b = open(path);
+      assert.equal(b.getTransfer("prep_1")?.strikes, 2);
+      assert.equal(b.getTransfer("prep_1")?.state, "prepared");
+      assert.equal(b.recordStrike("prep_1", { code: "expired_signature", message: "last" }, 2_002)?.state, "rejected");
+      b.close();
+      const c = open(path);
+      assert.equal(c.getTransfer("prep_1")?.state, "rejected");
+      assert.equal(c.getTransfer("prep_1")?.failure?.message, "last");
+    });
+
+    it("a new database is schema v2 and accepts the rejected state", () => {
+      const path = join(tmp(), "fresh.sqlite");
+      open(path).close();
+      const raw = new Database(path);
+      assert.equal(raw.pragma("user_version", { simple: true }), 2);
+      raw.close();
+      const s = open(path);
+      assert.doesNotThrow(() => s.insertTransfer(transfer({ state: "rejected", strikes: MAX_STRIKES })));
+    });
+
+    describe("migration from schema v1", () => {
+      /** A database exactly as the v1 relay left it: the v1 tables, user_version 1, rows in every state. */
+      const writeV1 = (path: string): void => {
+        const raw = new Database(path);
+        raw.exec(`
+          CREATE TABLE accounts (address TEXT PRIMARY KEY, credential_id TEXT NOT NULL, public_key TEXT NOT NULL, deploy_tx_hash TEXT, created_at INTEGER NOT NULL);
+          CREATE TABLE deploy_requests (idempotency_key TEXT PRIMARY KEY, request_hash TEXT NOT NULL, address TEXT NOT NULL, tx_hash TEXT, created_at INTEGER NOT NULL);
+          CREATE TABLE prepared_transfers (
+            prepared_id TEXT PRIMARY KEY, idempotency_key TEXT NOT NULL UNIQUE, request_hash TEXT NOT NULL, from_address TEXT NOT NULL,
+            to_address TEXT NOT NULL, amount TEXT NOT NULL, entry_xdr TEXT NOT NULL, latest_ledger INTEGER NOT NULL,
+            state TEXT NOT NULL CHECK (state IN ('prepared','pending','success','failed')), signed_entry_xdr TEXT, tx_hash TEXT,
+            failure_json TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+          INSERT INTO accounts VALUES ('C1', 'aa', '04', NULL, 1);
+          INSERT INTO deploy_requests VALUES ('dk', 'dh', 'C1', NULL, 2);
+        `);
+        const insert = raw.prepare("INSERT INTO prepared_transfers VALUES (?, ?, 'h', 'CFROM', 'GTO', '9007199254740993', 'AAAA', 100, ?, ?, ?, ?, 1000, 1001)");
+        insert.run("p_prepared", "k_prepared", "prepared", null, null, null);
+        insert.run("p_pending", "k_pending", "pending", "SIGNED", hash(1), null);
+        insert.run("p_success", "k_success", "success", "SIGNED", hash(2), null);
+        insert.run("p_failed", "k_failed", "failed", "SIGNED", hash(3), JSON.stringify({ code: "transaction_failed", message: "m", cause: "c" }));
+        raw.pragma("user_version = 1");
+        raw.close();
+      };
+
+      it("keeps every row and every column, starts the strike count at 0 and moves to v2", () => {
+        const path = join(tmp(), "v1.sqlite");
+        writeV1(path);
+        const s = open(path);
+
+        assert.deepEqual(s.getAccount("C1"), { address: "C1", credentialId: "aa", publicKey: "04", deployTxHash: null, createdAt: 1 });
+        assert.equal(s.getDeployRequest("dk")?.address, "C1");
+        for (const [id, state] of [["prepared", "prepared"], ["pending", "pending"], ["success", "success"], ["failed", "failed"]] as const) {
+          const t = s.getTransfer(`p_${id}`)!;
+          assert.equal(t.state, state, id);
+          assert.equal(t.strikes, 0, id);
+          assert.equal(t.amount, 9_007_199_254_740_993n, `${id}: amount exact beyond 2^53`);
+          assert.equal(t.idempotencyKey, `k_${id}`);
+          assert.equal(t.createdAt, 1_000);
+          assert.equal(t.updatedAt, 1_001);
+        }
+        assert.equal(s.getTransfer("p_pending")?.txHash, hash(1));
+        assert.equal(s.getTransfer("p_pending")?.signedEntryXdr, "SIGNED");
+        assert.deepEqual(s.getTransfer("p_failed")?.failure, { code: "transaction_failed", message: "m", cause: "c" });
+        s.close();
+
+        const raw = new Database(path);
+        assert.equal(raw.pragma("user_version", { simple: true }), 2);
+        const tables = (raw.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all() as Array<{ name: string }>).map((r) => r.name);
+        assert.deepEqual(tables, ["accounts", "deploy_requests", "prepared_transfers"], "no leftover temporary table");
+        raw.close();
+      });
+
+      it("the migrated table accepts strikes and `rejected`, and still enforces both unique keys", () => {
+        const path = join(tmp(), "v1.sqlite");
+        writeV1(path);
+        const s = open(path);
+        for (let i = 0; i < MAX_STRIKES; i++) s.recordStrike("p_prepared", { code: "expired_signature", message: "m" }, 5_000);
+        assert.equal(s.getTransfer("p_prepared")?.state, "rejected");
+        assert.throws(() => s.insertTransfer(transfer({ preparedId: "new", idempotencyKey: "k_prepared" })), /UNIQUE/);
+        assert.throws(() => s.insertTransfer(transfer({ preparedId: "p_pending", idempotencyKey: "other" })), /UNIQUE/);
+        assert.throws(() => s.insertTransfer(transfer({ preparedId: "bad", idempotencyKey: "kb", state: "weird" as never })), /CHECK/);
+        assert.doesNotThrow(() => s.insertTransfer(transfer({ preparedId: "ok", idempotencyKey: "kok" })));
+      });
+
+      it("migrating twice is a no-op: a v2 file reopens with its data and strikes", () => {
+        const path = join(tmp(), "v1.sqlite");
+        writeV1(path);
+        const first = open(path);
+        first.recordStrike("p_prepared", { code: "expired_signature", message: "m" }, 5_000);
+        first.close();
+        const again = open(path);
+        assert.equal(again.getTransfer("p_prepared")?.strikes, 1);
+        assert.equal(again.getTransfer("p_success")?.state, "success");
+      });
     });
 
     it("refuses a database written by a newer schema", () => {

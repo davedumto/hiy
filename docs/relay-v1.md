@@ -74,15 +74,17 @@ response  { "txHash": "<64 hex>", "status": "success" | "pending" }
 
 In order, the relay:
 
-1. loads the prepared transfer (`404 not_found`; `410 expired` after the 15 minutes);
-2. checks the signed entry equals the stored entry in everything except the credentials `signature` and `signatureExpirationLedger` (`422 entry_mismatch`), and that the expiration is still in the future (`422 expired_signature`);
+1. loads the prepared transfer (`404 not_found`) and refuses a closed one (`409 conflict`, see the three-strike rule below);
+2. checks that it is not older than 15 minutes (`410 expired`), then checks the signed entry equals the stored entry in everything except the credentials `signature` and `signatureExpirationLedger` (`422 entry_mismatch`), and that the expiration is still in the future (`422 expired_signature`);
 3. rebuilds the transaction with the signed entry and re-simulates it in **enforcing** mode, which runs the account's `__check_auth` (`422 simulation_failed`, with `cause`);
 4. signs as the source account, submits, and polls `getTransaction` for up to 30 seconds;
 5. stores the result.
 
 `status` is `success` when the transaction was confirmed within the poll window and `pending` when it was submitted but not yet confirmed (poll `GET /v1/transfers/:preparedId`). A transaction that fails on chain answers `422 transaction_failed` and the stored status is `failed`.
 
-A rejection before anything is sent (`entry_mismatch`, `expired_signature`, `simulation_failed`, `network_error`) does **not** use up the prepared transfer: its status stays `prepared` and the nonce is unspent, so a corrected signature can be submitted until the 15 minutes pass. The transfer becomes `pending` the moment the network accepts the transaction, before the relay starts polling, and the hash is stored then.
+A rejection before anything is sent (`entry_mismatch`, `expired_signature`, `simulation_failed`, `invalid_request`, `network_error`) does not use up the prepared transfer by itself: its status stays `prepared` and the nonce is unspent, so a corrected signature can be submitted until the 15 minutes pass. The transfer becomes `pending` the moment the network accepts the transaction, before the relay starts polling, and the hash is stored then.
+
+**Three-strike rule (D-028).** A prepared transfer survives two rejected submits. A rejected submit is one where the client sent something wrong: `entry_mismatch`, `expired_signature`, `simulation_failed`, or an entry that cannot be decoded or whose expiration differs from `signatureExpirationLedger` (`invalid_request`). The third closes the transfer: that response carries its own code and status (for example `422 simulation_failed`) with a note that the transfer is closed, and from then on the status is `rejected`. Every later submit for that `preparedId` is `409 conflict`, whatever it carries, even a valid signature, and the relay makes no chain call for it. Not counted: `network_error` (the relay or the network failed), `rate_limited`, `not_found`, `expired`, `conflict`, a request that fails validation before it reaches the transfer, and anything after the transaction was sent. The count is stored, so a restart does not reset it. A closed transfer never reopens; `POST /v1/transfers/prepare` with a new `idempotencyKey` makes a new one (the old key still returns the stored, closed transfer).
 
 All transactions go out from the relay's one source account, so they are sent one at a time and each is awaited until it is confirmed (or the poll window ends): throughput is about one transaction per ledger. Channel accounts would lift that; not needed for testnet.
 
@@ -91,12 +93,12 @@ Idempotent: submitting the same `preparedId` again with the same signed entry re
 ### `GET /v1/transfers/:preparedId`
 
 ```
-response  { "preparedId", "status": "prepared" | "pending" | "success" | "failed",
+response  { "preparedId", "status": "prepared" | "pending" | "success" | "failed" | "rejected",
             "txHash": "<64 hex>" | null,
-            "error"?: { "code", "message", "cause"? } }     // present when status is failed
+            "error"?: { "code", "message", "cause"? } }     // present when status is failed or rejected
 ```
 
-`failed` means the transaction was sent and failed on chain (`error.code` is `transaction_failed`, `txHash` is set). A `pending` transfer is looked up on the network on each call and the answer is stored once it is final; a final answer is served from storage. A transfer that was prepared and never sent is `410 expired` after the 15 minutes.
+`failed` means the transaction was sent and failed on chain (`error.code` is `transaction_failed`, `txHash` is set). `rejected` means the transfer was closed by the three-strike rule: nothing was sent, `txHash` is `null`, and `error` is the last rejection (its own `code`, for example `entry_mismatch`). A `rejected` transfer is never `410 expired`: it stays `rejected`. A `pending` transfer is looked up on the network on each call and the answer is stored once it is final; a final answer is served from storage. A transfer that was prepared and never sent is `410 expired` after the 15 minutes.
 
 ## Errors
 
@@ -114,7 +116,7 @@ Every non-2xx response has this body:
 | 401 | `attestation_required` | attestation missing or invalid |
 | 403 | `policy_denied` | a contract or function outside the allowlist, or an account the factory did not deploy |
 | 404 | `not_found` | unknown `preparedId` |
-| 409 | `conflict` | an idempotency key reused with a different body |
+| 409 | `conflict` | an idempotency key reused with a different body; a transfer that was already submitted with a different signed entry; any submit for a `rejected` transfer |
 | 410 | `expired` | the prepared transfer was never sent and is older than 15 minutes (`/submit` and `GET`) |
 | 422 | `entry_mismatch` | the signed entry differs from the prepared one beyond signature and expiration |
 | 422 | `expired_signature` | `signatureExpirationLedger` is not in the future |
@@ -165,8 +167,8 @@ Rate limits count every `/v1` request per client IP, and per account: the passke
 | e | an expiration already in the past | `422 expired_signature`, stopped by the relay |
 | f | user-verification bit clear | `422 simulation_failed`, `#3117 [VerifiedBitNotSet]` |
 
-After every rejected case the transfer is still `prepared` and no balance moved.
+After every rejected case no balance moved. The transfer is still `prepared` until the third rejected submit, when it becomes `rejected`.
 
 ## Samples
 
-`docs/vectors/relay-v1/` holds one `{ "request", "response" }` file per endpoint, built from the golden vector (`docs/vectors/auth-digest.json`): `predict`, `deploy`, `prepare`, `submit`, `status-success`, `status-failed`, `error`. The Swift tests assert the client sends exactly each `request` and decodes each `response`. The relay's tests validate the same files against its request and response schemas.
+`docs/vectors/relay-v1/` holds one `{ "request", "response" }` file per endpoint, built from the golden vector (`docs/vectors/auth-digest.json`): `predict`, `deploy`, `prepare`, `submit`, `status-success`, `status-failed`, `status-rejected`, `error`. The Swift tests assert the client sends exactly each `request` and decodes each `response`. The relay's tests validate the same files against its request and response schemas.

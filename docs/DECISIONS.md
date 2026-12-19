@@ -21,7 +21,7 @@
 | D-011 | Keep the hand-written CBOR decoder | Accepted | §2.2 |
 | D-012 | VISION and SPEC frozen; §3.1 edit reverted | Accepted | §3.1 |
 | D-013 | Git repository; `/docs` is the source of truth; no remote yet | Accepted | none |
-| D-014 | Address recovery design recorded | Accepted, not built | §3.4 |
+| D-014 | Address recovery design recorded | Accepted; client half built (D-032), relay index not built | §3.4 |
 | D-015 | Smart account address derives from the full signer set | Correction | §3.2 step 5, §11 P3 |
 | D-016 | The passkey signs the auth digest, not the host payload hash | Correction | §3.2, §4.1 |
 | D-017 | The host payload depends on the credentials version; testnet records v2 | Correction | §3.2, §4.1 |
@@ -30,8 +30,17 @@
 | D-020 | RP_ID is the root of trust; the verifier checks neither origin nor rpIdHash | Accepted | §3.2, §8 |
 | D-021 | Relay transaction protocol is prepare / submit | Accepted | §4.1, §4.4 |
 | D-022 | The client rejects any auth entry that is not exactly the intended transfer | Accepted | §4.1, §8 |
-| D-023 | Soneso `stellar-ios-mac-sdk` 3.18.0 supplies the XDR types; the signing path stays our own | Accepted, CTO input requested | §2.2, §3.2 |
+| D-023 | Soneso `stellar-ios-mac-sdk` 3.18.0 supplies the XDR types; the signing path stays our own | Accepted; open question closed by D-026 | §2.2, §3.2 |
 | D-024 | The iOS engine is one local package, `HiyKit`, in three modules | Accepted | §2.2 |
+| D-025 | Relay v1 server behaviour where D-021 and SPEC 4.4 leave room | Accepted; confirmed by D-027 | §4.4 |
+| D-026 | Keep our own signing path; Soneso's OZ module is only a test oracle | Accepted | §2.2, §3.2 |
+| D-027 | The D-025 choices are confirmed | Accepted | §4.4 |
+| D-028 | Three-strike rule: a prepared transfer closes after 3 rejected submits | Accepted | §4.4, §8 |
+| D-029 | One relay source account for now; channel accounts next session | Accepted | §4.4 |
+| D-030 | Onboarding model: no account, the Apple ID is the account, lazy deployment | Accepted | §3.1, §3.4, VISION Act 1 and Act 7 |
+| D-031 | Existing-wallet check before creation | Accepted | §3.4 |
+| D-032 | Wallet descriptor in a synchronizable Keychain item | Accepted | §3.4 |
+| D-033 | The client derives its own `C…` address; the relay only cross-checks | Accepted | §3.2 step 5 |
 
 ---
 
@@ -251,3 +260,62 @@
   - **Limits are in memory**, per process: 120 requests per minute per IP and 30 per minute per account by default.
 - **Reason:** These follow from D-002 (the relay pays and sends everything), D-010 and D-022 (the relay is not trusted with what is signed, and does not hold keys), and SPEC 4.4. None changes a SPEC sentence beyond what D-021 already replaced.
 - **SPEC affected:** §4.4 (rate limits and policy are now concrete).
+
+## D-026: Keep our own signing path; Soneso's OZ module is only a test oracle
+
+- **Date:** 2026-12-19
+- **Decision:** `HiyStellar` keeps its own digest, signature encoding, `InvocationGuard` and signing path. Soneso's OpenZeppelin smart-account module (`smartaccount/oz/`) is not adopted. It is used in tests only, as an independent implementation to compare against: the golden vector (D-023) and, from this session, 200 seeded random inputs (`SonesoDifferentialTests`).
+- **Reason:** CTO. About 20,700 lines we did not write would sit on the signing path of every transfer. Our path is small, checked against the on-chain vector, and a second implementation is only needed to catch our mistakes.
+- **Settles:** the open question in D-023.
+- **SPEC affected:** §2.2, §3.2.
+
+## D-027: The D-025 choices are confirmed
+
+- **Date:** 2026-12-19
+- **Decision:** All of D-025 stands: one account per passkey (fixed salt 0); a 15-minute prepared window; a rejected signature leaves the transfer `prepared`; `failed` always means a transaction that was sent; the deploy response `txHash` is nullable. D-028 refines the second-to-last rule (a limit on how often).
+- **Reason:** CTO.
+- **SPEC affected:** §4.4.
+
+## D-028: Three-strike rule: a prepared transfer closes after 3 rejected submits
+
+- **Date:** 2026-12-19
+- **Decision:** After 3 rejected submits on one `preparedId` the relay sets its status to `rejected` and refuses every further submit for it with `409 conflict`, even with a valid signature. `GET /v1/transfers/:preparedId` shows `rejected`. Strikes 1 and 2 leave the transfer `prepared` (D-027). The count is stored, so it survives a restart.
+- **What counts as a rejected submit (my reading of the rule; see QUESTIONS in the session report):** `entry_mismatch`, `expired_signature`, `simulation_failed`, and an entry that cannot be decoded or whose expiration does not match the one in the request. These are the client sending something wrong. `network_error` (the relay or the network failed), `rate_limited`, `not_found`, `expired` and `conflict` do not count.
+- **Reason:** CTO. A prepared transfer is a free oracle: without a limit anyone holding a `preparedId` can try signatures against the enforcing simulation for 15 minutes.
+- **SPEC affected:** §4.4, §8.
+
+## D-029: One relay source account for now; channel accounts next session
+
+- **Date:** 2026-12-19
+- **Decision:** The relay keeps a single source account and sends one transaction at a time (D-025). Channel accounts are the next session's work.
+- **Reason:** CTO. Throughput of about one transaction per ledger is enough for the demo.
+- **SPEC affected:** §4.4.
+
+## D-030: Onboarding model: no account, the Apple ID is the account, lazy deployment
+
+- **Date:** 2026-12-19
+- **Decision:** There is no sign-up and no server-side account. The Apple ID is the account. The first open asks for one Face ID to create the passkey. The wallet's `C…` address exists immediately and can receive money; deployment stays lazy and happens on the first send. A new device or a reinstall finds the existing wallet (D-031, D-032) and never creates a second one. The only optional question is "What should friends call you?".
+- **VISION edits authorized by the CTO for this session, and no others:** the body of section 5 "Act 1" and the body of "Act 7", replaced with the CTO's text. This is the one exception to D-012.
+- **Reason:** CTO.
+- **SPEC affected:** §3.1, §3.4; VISION Act 1 and Act 7.
+
+## D-031: Existing-wallet check before creation
+
+- **Date:** 2026-12-19
+- **Decision:** Before offering to create a wallet, the app asks iCloud Keychain for an existing Hiy passkey with an assertion request that uses `.preferImmediatelyAvailableCredentials` and a random challenge. If one exists the app restores that wallet; if the wallet descriptor (D-032) has not arrived yet it waits and retries, and never creates a new wallet.
+- **Reason:** CTO. Creating a second passkey for the same Apple ID would leave the user with two wallets and the first one's funds out of sight.
+- **SPEC affected:** §3.4.
+
+## D-032: Wallet descriptor in a synchronizable Keychain item
+
+- **Date:** 2026-12-19
+- **Decision:** The wallet descriptor `{version, credentialId, publicKey, cAddress, network, createdAt}` is stored when the wallet is created, as a generic-password Keychain item with `kSecAttrSynchronizable = true` and `kSecAttrAccessibleAfterFirstUnlock`. It is public data. This is the client half of D-014 (option 1). The relay index by `credentialId` (option 2) stays deferred.
+- **Reason:** CTO. D-015 means the address cannot be recomputed from a credential id alone, so the public key has to travel with the passkey.
+- **SPEC affected:** §3.4.
+
+## D-033: The client derives its own `C…` address; the relay only cross-checks
+
+- **Date:** 2026-12-19
+- **Decision:** The client computes the account address locally from the factory, the verifier, the network, the 65-byte public key, the credential id and the fixed salt 0 (formula in D-015). The relay's `/predict` is a cross-check. A mismatch is a hard error: the wallet is blocked from sending and the client never adopts an address it did not compute itself.
+- **Reason:** CTO. The relay is not trusted with where the user's money lives (D-010, D-022).
+- **SPEC affected:** §3.2 step 5.

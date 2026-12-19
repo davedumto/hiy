@@ -39,7 +39,9 @@ public struct URLSessionTransport: HTTPTransport {
 
 public struct DeployedAccount: Sendable, Equatable {
     public let address: StellarAddress
-    public let txHash: String
+    /// `nil` when the relay did not send a deploy transaction because the account was already on chain
+    /// and the relay does not know the original hash.
+    public let txHash: String?
 }
 
 public struct PreparedTransfer: Sendable, Equatable {
@@ -112,7 +114,7 @@ public struct RelayClient: Sendable {
         let response: DeployResponse = try await post("/v1/accounts/deploy", body)
         return DeployedAccount(
             address: try contractAddress(response.address, field: "address"),
-            txHash: try transactionHash(response.txHash)
+            txHash: try response.txHash.map(transactionHash)
         )
     }
 
@@ -257,7 +259,7 @@ private struct SubmitRequest: Encodable {
 }
 
 private struct PredictResponse: Decodable { let address: String }
-private struct DeployResponse: Decodable { let address: String; let txHash: String }
+private struct DeployResponse: Decodable { let address: String; let txHash: String? }
 
 private struct PrepareResponse: Decodable {
     let preparedId: String

@@ -5,16 +5,22 @@
   "type": "module",
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "node --import tsx --test src/*.test.ts",
+    "start": "tsx src/server/main.ts",
+    "test": "node --import tsx --test \"src/**/*.test.ts\"",
+    "test:integration": "node --import tsx --test --test-concurrency=1 --test-timeout=600000 \"integration/**/*.test.ts\"",
     "spike:a": "tsx scripts/spike-a-undeployed-receive.ts",
     "setup:relay-account": "tsx scripts/setup-relay-account.ts",
     "deploy:contracts": "tsx scripts/deploy-contracts.ts",
     "e2e": "tsx scripts/e2e-smart-account.ts"
   },
   "dependencies": {
-    "@stellar/stellar-sdk": "^17.5.0"
+    "@stellar/stellar-sdk": "^17.5.0",
+    "better-sqlite3": "^13.2.0",
+    "fastify": "^5.12.10",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^26.6.12",
     "tsx": "^4.23.16",
     "typescript": "^7.1.2"

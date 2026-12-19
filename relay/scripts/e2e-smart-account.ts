@@ -32,6 +32,7 @@ import {
   type Transaction,
 } from "@stellar/stellar-sdk";
 import { readDeployments, type Deployments } from "../src/deployments.js";
+import { annotate, describeEvents, shorten } from "../src/diagnostics.js";
 import {
   buildTx,
   circleTestnetUsdc,
@@ -80,24 +81,6 @@ const TAMPERED_AMOUNT: bigint = 26_000_000n; // 2.6 USDC
 /** ~17 minutes at 5 s per ledger. The host allows far longer; this only needs to outlive the run. */
 const EXPIRY_LEDGERS_AHEAD = 200;
 
-/** OZ stellar-contracts v0.8.0 error codes (verifiers/webauthn.rs, smart_account/mod.rs). */
-const OZ_ERRORS: Record<number, string> = {
-  3000: "ContextRuleNotFound",
-  3002: "UnvalidatedContext",
-  3003: "ExternalVerificationFailed",
-  3016: "UnauthorizedSigner",
-  3110: "SignaturePayloadInvalid",
-  3111: "ClientDataTooLong",
-  3112: "JsonParseError",
-  3113: "TypeFieldInvalid",
-  3114: "ChallengeInvalid",
-  3115: "AuthDataFormatInvalid",
-  3116: "PresentBitNotSet",
-  3117: "VerifiedBitNotSet",
-  3118: "BackupEligibilityAndStateNotSet",
-  3119: "KeyDataInvalid",
-};
-
 interface CaseResult {
   id: string;
   description: string;
@@ -113,55 +96,6 @@ interface CaseResult {
 const results: CaseResult[] = [];
 const log = (msg: string, detail?: unknown): void =>
   console.log(detail === undefined ? msg : `${msg} ${JSON.stringify(detail, jsonReplacer)}`);
-
-/** Replace `Error(Contract, #N)` with the OZ error name. The full text is kept for matching and the JSON summary. */
-function annotate(error: string): string {
-  return error.replace(/Error\(Contract, #(\d+)\)/g, (m, n: string) => {
-    const name = OZ_ERRORS[Number(n)];
-    return name ? `${m} [${name}]` : m;
-  });
-}
-
-/** A readable form of an ScVal from a diagnostic event. Errors become `Error(Contract, #N)`. */
-function describeScVal(v: xdr.ScVal): string {
-  try {
-    const native = scValToNative(v) as unknown;
-    if (v.type === "scvError" && native && typeof native === "object") {
-      const e = native as { type: string; code: number | string };
-      return e.type === "contract" ? `Error(Contract, #${e.code})` : `Error(${e.type}, ${e.code})`;
-    }
-    return JSON.stringify(native, jsonReplacer);
-  } catch {
-    return `<${v.type}>`;
-  }
-}
-
-/**
- * Diagnostic events of a simulation, one compact line each. Calls and returns show the function name
- * only (their arguments are large); error events show everything.
- */
-function describeEvents(events: xdr.DiagnosticEvent[] | undefined): string {
-  const lines: string[] = [];
-  for (const ev of events ?? []) {
-    const body = ev.event.body;
-    if (body.type !== "v0") continue;
-    const { topics, data } = body.v0;
-    const kind = topics[0] ? String(scValToNative(topics[0])) : "";
-    const fnName = topics[2] ? String(scValToNative(topics[2])) : "";
-    if (kind === "fn_call") lines.push(`call ${fnName}`);
-    else if (kind === "fn_return") lines.push(`return ${fnName}`);
-    else lines.push(`${topics.map(describeScVal).join(", ")} => ${describeScVal(data)}`.slice(0, 400));
-  }
-  return lines.join("\n");
-}
-
-/** One line for the console: the headline, plus every contract error and trap message found anywhere in the text. */
-function shorten(error: string): string {
-  const headline = error.split("\n")[0] ?? error;
-  const contractErrors = [...new Set(error.match(/Error\(Contract, #\d+\)(?: \[\w+\])?/g) ?? [])];
-  const hostMessages = [...new Set(error.match(/(?:not normalized to low form|signature verification failed|invalid ECDSA[^"\]]*)/gi) ?? [])];
-  return [headline, ...contractErrors, ...hostMessages].join(" | ").slice(0, 500);
-}
 
 // ---------------------------------------------------------------------------
 // Transaction helpers

@@ -44,10 +44,10 @@ Deploy the account through the factory. The factory is the only contract this en
 
 ```
 request   { "credentialId", "publicKey", "idempotencyKey" }
-response  { "address": "C...", "txHash": "<64 hex>" }
+response  { "address": "C...", "txHash": "<64 hex>" | null }
 ```
 
-Replaying the same key with the same body returns the same answer without a second transaction. The same key with a different body is `409 conflict`. If the address already exists on chain (deployed under another key), the endpoint answers with that address and the original deploy hash if known, and does not send a transaction.
+Replaying the same key with the same body returns the same answer without a second transaction. The same key with a different body is `409 conflict`. If the address already exists on chain (deployed under another key, or by an earlier attempt that did not finish storing its answer), the endpoint answers with that address and the original deploy hash if the relay knows it, otherwise `txHash` is `null`; it sends no transaction. The account is recorded either way, so it can be used as a transfer source. A deploy that does not confirm within the poll window is `502 network_error` naming the transaction; retry with the same key.
 
 ### `POST /v1/transfers/prepare`
 
@@ -58,10 +58,12 @@ request   { "from": "C...", "to": "G... or C...", "amount": "<base units>", "ide
 response  { "preparedId", "authEntryXdr", "latestLedger": <u32>, "networkPassphrase" }
 ```
 
-- `from` must be a smart account the factory deployed (policy below). `to` must not be the relay's own account.
+- `from` must be a smart account the factory deployed (policy below). `to` is any `G...` or `C...` address; the relay adds no rule about it. A recipient without a USDC trustline fails the simulation (`422 simulation_failed`, `cause` says so).
 - The entry is v2 address credentials (D-018). It has no signature and carries the nonce that recording chose.
 - `latestLedger` is the ledger of the simulation. The client picks `signatureExpirationLedger` from it (the app uses `latestLedger + 100`).
-- Idempotent: the same key with the same body returns the same `preparedId` and entry, with the same nonce. A different body is `409 conflict`. A prepared transfer is kept for 15 minutes.
+- `preparedId` is opaque to the client (the relay generates it).
+- Idempotent: the same key with the same body returns the same `preparedId` and entry, with the same nonce, from one simulation. A different body is `409 conflict`. After the 15 minutes a replay still returns the stored answer, but `/submit` is `410 expired`: prepare again with a new key.
+- The relay checks the entry it got back from the simulation before storing it: v2 credentials for `from`, a single root call `transfer(from, to, amount)` on the USDC SAC, no sub-invocations (`403 policy_denied` otherwise).
 
 ### `POST /v1/transfers/submit`
 
@@ -80,7 +82,11 @@ In order, the relay:
 
 `status` is `success` when the transaction was confirmed within the poll window and `pending` when it was submitted but not yet confirmed (poll `GET /v1/transfers/:preparedId`). A transaction that fails on chain answers `422 transaction_failed` and the stored status is `failed`.
 
-Idempotent: submitting the same `preparedId` again with the same signed entry returns the stored result and never sends a second transaction. A different signed entry for a prepared transfer that was already submitted is `409 conflict`.
+A rejection before anything is sent (`entry_mismatch`, `expired_signature`, `simulation_failed`, `network_error`) does **not** use up the prepared transfer: its status stays `prepared` and the nonce is unspent, so a corrected signature can be submitted until the 15 minutes pass. The transfer becomes `pending` the moment the network accepts the transaction, before the relay starts polling, and the hash is stored then.
+
+All transactions go out from the relay's one source account, so they are sent one at a time and each is awaited until it is confirmed (or the poll window ends): throughput is about one transaction per ledger. Channel accounts would lift that; not needed for testnet.
+
+Idempotent: submitting the same `preparedId` again with the same signed entry returns the stored result and never sends a second transaction (also after the 15 minutes). A different signed entry for a prepared transfer that was already submitted is `409 conflict`. Two submits for one `preparedId` at the same moment are queued; the second sees the first one's result.
 
 ### `GET /v1/transfers/:preparedId`
 
@@ -89,6 +95,8 @@ response  { "preparedId", "status": "prepared" | "pending" | "success" | "failed
             "txHash": "<64 hex>" | null,
             "error"?: { "code", "message", "cause"? } }     // present when status is failed
 ```
+
+`failed` means the transaction was sent and failed on chain (`error.code` is `transaction_failed`, `txHash` is set). A `pending` transfer is looked up on the network on each call and the answer is stored once it is final; a final answer is served from storage. A transfer that was prepared and never sent is `410 expired` after the 15 minutes.
 
 ## Errors
 
@@ -107,20 +115,57 @@ Every non-2xx response has this body:
 | 403 | `policy_denied` | a contract or function outside the allowlist, or an account the factory did not deploy |
 | 404 | `not_found` | unknown `preparedId` |
 | 409 | `conflict` | an idempotency key reused with a different body |
-| 410 | `expired` | the prepared transfer is older than 15 minutes |
+| 410 | `expired` | the prepared transfer was never sent and is older than 15 minutes (`/submit` and `GET`) |
 | 422 | `entry_mismatch` | the signed entry differs from the prepared one beyond signature and expiration |
 | 422 | `expired_signature` | `signatureExpirationLedger` is not in the future |
 | 422 | `simulation_failed` | enforcing simulation rejected the entry; `cause` says why |
 | 422 | `transaction_failed` | the transaction was submitted and failed on chain |
 | 429 | `rate_limited` | a per-account or per-IP limit; `Retry-After` is set |
-| 502 | `network_error` | the Stellar RPC is unreachable or answered nonsense |
+| 502 | `network_error` | the Stellar RPC is unreachable or answered nonsense, the network is busy (`TRY_AGAIN_LATER`) or refused the transaction before including it (`cause` says why, for example `txBadSeq`) |
 | 500 | `internal` | anything else; nothing internal is leaked |
 
 ## Policy (SPEC 4.4)
 
-- **Contracts the relay will invoke:** the canonical USDC SAC, the account factory, and accounts the factory deployed (recorded in the relay's `accounts` table when `/deploy` succeeds). Nothing else.
-- **Functions:** `transfer` on the USDC SAC, `deploy` on the factory. Nothing else.
+- **Contracts the relay will invoke:** the canonical USDC SAC and the account factory. Nothing else. Accounts the factory deployed (recorded in the relay's `accounts` table when `/deploy` succeeds) are the only addresses allowed as the `from` of a transfer; the relay never calls them directly.
+- **Functions:** `transfer` on the USDC SAC; `deploy` and the read-only `predict_address` on the factory. Nothing else. The chain gateway asserts this before it builds any call, and `/prepare` asserts it again on the entry the simulation returned.
 - **Rate limits:** per account and per client IP, with the limits and the window in the relay configuration. Over the limit is `429`.
+
+## Running it
+
+`npm run start` in `relay/` (needs `relay/.env` with `RELAY_SOURCE_SECRET`, the contracts deployed, `npm run setup:relay-account` done). Configuration comes from the environment; every variable has a default:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `NODE_ENV` | `development` | `development`, `test` or `production` |
+| `HOST`, `PORT` | `127.0.0.1`, `8787` | listen address |
+| `HIY_DB_PATH` | `data/relay.sqlite` | SQLite file (`data/` is git-ignored); `:memory:` for tests |
+| `HIY_DEV_SKIP_ATTEST` | `false` | `true` or `false` exactly; refused when `NODE_ENV=production` |
+| `RATE_LIMIT_WINDOW_MS`, `RATE_LIMIT_PER_IP`, `RATE_LIMIT_PER_ACCOUNT` | `60000`, `120`, `30` | fixed windows, in memory |
+| `PREPARED_TTL_SECONDS` | `900` | how long a prepared transfer can be submitted |
+| `SUBMIT_POLL_SECONDS` | `30` | how long `/submit` waits for confirmation |
+| `TRUST_PROXY` | `false` | take the client IP from `X-Forwarded-For`; only behind a proxy that sets it |
+| `LOG_LEVEL` | `info` | pino level; request bodies are never logged |
+
+Rate limits count every `/v1` request per client IP, and per account: the passkey's `credentialId` for `/predict` and `/deploy`, `from` for `/prepare`, and the transfer's `from` for `/submit` and `GET`. They are per process and reset on restart.
+
+## Verified on testnet
+
+`npm run test:integration` (`relay/integration/http-e2e.test.ts`) runs the whole flow through this API over a real socket with a software passkey, then the negative cases below through `/submit`. The last run's public output is `docs/relay-v1-testnet-run.json` (transaction hashes, status codes, `cause` text).
+
+| Case | What is sent | Result |
+|---|---|---|
+| main | valid signature | `200 success` |
+| a | the signed entry of an earlier transfer, for a new identical transfer | `422 entry_mismatch` (nonce), stopped by the relay |
+| a2 | that earlier signature moved into the new transfer's own entry | `422 simulation_failed`, `Error(Contract, #3114) [ChallengeInvalid]` |
+| b | the same signature in its high-S form | `422 simulation_failed`, `not normalized to low form` |
+| c | the invocation changed to a larger amount after signing | `422 entry_mismatch` (rootInvocation), stopped by the relay |
+| c2 | a signature for one amount in the entry for another | `422 simulation_failed`, `#3114 [ChallengeInvalid]` |
+| d | signature from a different P-256 key | `422 simulation_failed`, `failed secp256r1 verification` |
+| d2 | the other key presented as the signer | `422 simulation_failed`, `#3002 [UnvalidatedContext]` |
+| e | an expiration already in the past | `422 expired_signature`, stopped by the relay |
+| f | user-verification bit clear | `422 simulation_failed`, `#3117 [VerifiedBitNotSet]` |
+
+After every rejected case the transfer is still `prepared` and no balance moved.
 
 ## Samples
 

@@ -1,17 +1,18 @@
 import CryptoKit
 import Foundation
+import HiyCore
 
 /// The two fields of `clientDataJSON` that matter here. Unknown fields (origin, crossOrigin, ...)
 /// are ignored, the same way the OZ verifier ignores them.
-struct ClientData: Decodable, Equatable {
-    let type: String
-    let challenge: String
+public struct ClientData: Decodable, Equatable, Sendable {
+    public let type: String
+    public let challenge: String
 }
 
-enum WebAuthnAssertion {
+public enum WebAuthnVerifier {
     /// ES256 as WebAuthn defines it: the signature covers `authenticatorData || SHA256(clientDataJSON)`.
     /// `rawSignature` is 64-byte `r || s`; `publicKey65` is `0x04 || x || y`.
-    static func isValid(
+    public static func isValid(
         rawSignature: Data,
         publicKey65: Data,
         authenticatorData: Data,
@@ -26,7 +27,7 @@ enum WebAuthnAssertion {
         return key.isValidSignature(signature, for: message)
     }
 
-    static func parseClientData(_ json: Data) -> ClientData? {
+    public static func parseClientData(_ json: Data) -> ClientData? {
         try? JSONDecoder().decode(ClientData.self, from: json)
     }
 }
@@ -35,18 +36,18 @@ enum WebAuthnAssertion {
 /// Mirrors `webauthn::verify` in stellar-contracts v0.8.0
 /// (packages/accounts/src/verifiers/webauthn.rs:302-359). Lets a passkey assertion be checked on
 /// the phone before any transaction is built.
-enum OZVerifierRules {
-    static let maxClientDataLength = 1024
+public enum OZVerifierRules {
+    public static let maxClientDataLength = 1024
 
     /// `challengeDigest` is the 32-byte value the verifier receives as its `signature_payload`.
     /// An empty result means the verifier would accept everything except possibly the signature.
-    static func violations(authenticatorData: Data, clientDataJSON: Data, challengeDigest: Data) -> [String] {
+    public static func violations(authenticatorData: Data, clientDataJSON: Data, challengeDigest: Data) -> [String] {
         var problems: [String] = []
 
         if clientDataJSON.count > maxClientDataLength {
             problems.append("clientDataJSON longer than \(maxClientDataLength) bytes (ClientDataTooLong)")
         }
-        if let client = WebAuthnAssertion.parseClientData(clientDataJSON) {
+        if let client = WebAuthnVerifier.parseClientData(clientDataJSON) {
             if client.type != "webauthn.get" {
                 problems.append("type is \(client.type), expected webauthn.get (TypeFieldInvalid)")
             }

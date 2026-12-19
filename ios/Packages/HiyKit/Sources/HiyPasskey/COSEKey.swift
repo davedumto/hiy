@@ -1,7 +1,7 @@
 import CryptoKit
 import Foundation
 
-enum COSEError: Error, Equatable {
+public enum COSEError: Error, Equatable, Sendable {
     case notAMap
     case missingField(Int64)
     case unexpectedValue(field: Int64)
@@ -11,13 +11,13 @@ enum COSEError: Error, Equatable {
 
 /// A COSE_Key for ES256 (kty 2, alg -7, crv 1), the only key type Hiy accepts.
 /// Labels: 1 = kty, 3 = alg, -1 = crv, -2 = x, -3 = y (RFC 9053).
-struct COSEP256Key: Equatable {
-    let x: Data
-    let y: Data
+public struct COSEP256Key: Equatable, Sendable {
+    public let x: Data
+    public let y: Data
 
     /// `0x04 || x || y`: the 65-byte SEC1 uncompressed point. This is the prefix of the
     /// `key_data` an OZ WebAuthn signer needs (docs/spikes/C-oz-smart-account.md, section 2).
-    var uncompressed65: Data { Data([0x04]) + x + y }
+    public var uncompressed65: Data { Data([0x04]) + x + y }
 
     init(cbor: CBORValue) throws {
         guard case .map = cbor else { throw COSEError.notAMap }

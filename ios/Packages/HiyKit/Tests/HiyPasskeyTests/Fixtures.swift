@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 @testable import HiyPasskey
+import HiyCore
 
 /// Hand-assembled CBOR/WebAuthn bytes. Written independently of the decoder under test so a bug
 /// in the decoder cannot hide behind a matching bug in the encoder.

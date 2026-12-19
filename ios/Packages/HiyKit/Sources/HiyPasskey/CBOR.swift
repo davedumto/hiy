@@ -9,7 +9,7 @@ import Foundation
 /// wallet, every length is checked against the remaining input before any allocation, and the
 /// hostile-input cases are covered by tests. The tradeoff (we maintain it) is in
 /// docs/spikes/B-passkey-ios.md.
-enum CBORError: Error, Equatable {
+public enum CBORError: Error, Equatable, Sendable {
     case truncated
     case unsupported(String)
     case nestingTooDeep

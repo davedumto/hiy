@@ -1,23 +1,25 @@
 import Foundation
 
-struct AuthenticatorFlags: OptionSet, Equatable {
-    let rawValue: UInt8
+public struct AuthenticatorFlags: OptionSet, Equatable, Sendable {
+    public let rawValue: UInt8
 
-    static let userPresent = AuthenticatorFlags(rawValue: 0x01)
-    static let userVerified = AuthenticatorFlags(rawValue: 0x04)
-    static let backupEligible = AuthenticatorFlags(rawValue: 0x08)
-    static let backupState = AuthenticatorFlags(rawValue: 0x10)
-    static let attestedCredentialData = AuthenticatorFlags(rawValue: 0x40)
-    static let extensionData = AuthenticatorFlags(rawValue: 0x80)
+    public init(rawValue: UInt8) { self.rawValue = rawValue }
+
+    public static let userPresent = AuthenticatorFlags(rawValue: 0x01)
+    public static let userVerified = AuthenticatorFlags(rawValue: 0x04)
+    public static let backupEligible = AuthenticatorFlags(rawValue: 0x08)
+    public static let backupState = AuthenticatorFlags(rawValue: 0x10)
+    public static let attestedCredentialData = AuthenticatorFlags(rawValue: 0x40)
+    public static let extensionData = AuthenticatorFlags(rawValue: 0x80)
 }
 
-struct AttestedCredentialData: Equatable {
-    let aaguid: Data
-    let credentialID: Data
-    let publicKey: COSEP256Key
+public struct AttestedCredentialData: Equatable, Sendable {
+    public let aaguid: Data
+    public let credentialID: Data
+    public let publicKey: COSEP256Key
 }
 
-enum AuthenticatorDataError: Error, Equatable {
+public enum AuthenticatorDataError: Error, Equatable, Sendable {
     case tooShort(Int)
     case truncatedCredentialData
     case credentialIDLength(Int)
@@ -28,17 +30,17 @@ enum AuthenticatorDataError: Error, Equatable {
 
 /// WebAuthn authenticator data (https://www.w3.org/TR/webauthn-2/#sctn-authenticator-data):
 /// rpIdHash (32) | flags (1) | signCount (4, big-endian) | [attested credential data] | [extensions].
-struct AuthenticatorData: Equatable {
-    static let minimumLength = 37
+public struct AuthenticatorData: Equatable, Sendable {
+    public static let minimumLength = 37
     /// WebAuthn limits credential IDs to 1023 bytes.
-    static let maximumCredentialIDLength = 1023
+    public static let maximumCredentialIDLength = 1023
 
-    let rpIDHash: Data
-    let flags: AuthenticatorFlags
-    let signCount: UInt32
-    let attestedCredential: AttestedCredentialData?
+    public let rpIDHash: Data
+    public let flags: AuthenticatorFlags
+    public let signCount: UInt32
+    public let attestedCredential: AttestedCredentialData?
 
-    init(parsing data: Data) throws {
+    public init(parsing data: Data) throws {
         let bytes = [UInt8](data)
         guard bytes.count >= Self.minimumLength else { throw AuthenticatorDataError.tooShort(bytes.count) }
 

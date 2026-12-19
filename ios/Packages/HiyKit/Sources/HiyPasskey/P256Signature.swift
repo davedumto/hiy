@@ -1,6 +1,6 @@
 import Foundation
 
-enum SignatureError: Error, Equatable {
+public enum SignatureError: Error, Equatable, Sendable {
     case malformedDER(String)
     case componentOutOfRange
     case wrongRawLength(Int)
@@ -11,7 +11,7 @@ enum SignatureError: Error, Equatable {
 ///
 /// Low-S is required: the Soroban host rejects a high `s` with "ECDSA signature 's' part is not
 /// normalized to low form" (docs/spikes/C-oz-smart-account.md, section 5). Apple does not normalize.
-enum P256Signature {
+public enum P256Signature {
     /// P-256 group order n, big-endian.
     static let order: [UInt8] = [
         0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
@@ -26,7 +26,7 @@ enum P256Signature {
 
     /// DER -> 64-byte `r || s` with low-S. Strict: rejects trailing bytes, negative or zero
     /// integers, values at or above n, long-form lengths, and anything but exactly two INTEGERs.
-    static func rawLowS(fromDER der: Data) throws -> Data {
+    public static func rawLowS(fromDER der: Data) throws -> Data {
         var outer = DERReader(bytes: [UInt8](der))
         let sequence = try outer.readElement(tag: 0x30, name: "SEQUENCE")
         guard outer.isAtEnd else { throw SignatureError.malformedDER("trailing bytes after SEQUENCE") }
@@ -41,7 +41,7 @@ enum P256Signature {
     }
 
     /// True if the 64-byte raw signature has `s <= n/2`.
-    static func isLowS(raw: Data) throws -> Bool {
+    public static func isLowS(raw: Data) throws -> Bool {
         guard raw.count == 64 else { throw SignatureError.wrongRawLength(raw.count) }
         return compare([UInt8](raw.suffix(32)), halfOrder) <= 0
     }

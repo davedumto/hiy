@@ -1,6 +1,7 @@
 import CryptoKit
 import XCTest
 @testable import HiyPasskey
+import HiyCore
 
 final class COSEKeyTests: XCTestCase {
     private func parse(_ bytes: Data) throws -> COSEP256Key {

@@ -1,8 +1,9 @@
 import CryptoKit
 import XCTest
 @testable import HiyPasskey
+import HiyCore
 
-final class WebAuthnAssertionTests: XCTestCase {
+final class WebAuthnVerifierTests: XCTestCase {
     private let challenge = Data(SHA256.hash(data: Data("hiy-test-challenge".utf8)))
 
     private func rawLowS(_ assertion: Fixtures.SignedAssertion) throws -> Data {
@@ -12,7 +13,7 @@ final class WebAuthnAssertionTests: XCTestCase {
     func testValidAssertionVerifiesAfterConversion() throws {
         for _ in 0..<50 {
             let assertion = try Fixtures.signAssertion(challenge: challenge)
-            XCTAssertTrue(WebAuthnAssertion.isValid(
+            XCTAssertTrue(WebAuthnVerifier.isValid(
                 rawSignature: try rawLowS(assertion), publicKey65: assertion.publicKey65,
                 authenticatorData: assertion.authenticatorData, clientDataJSON: assertion.clientDataJSON
             ))
@@ -25,33 +26,33 @@ final class WebAuthnAssertionTests: XCTestCase {
 
         var authData = assertion.authenticatorData
         authData[authData.startIndex + 33] ^= 0x01
-        XCTAssertFalse(WebAuthnAssertion.isValid(rawSignature: raw, publicKey65: assertion.publicKey65, authenticatorData: authData, clientDataJSON: assertion.clientDataJSON))
+        XCTAssertFalse(WebAuthnVerifier.isValid(rawSignature: raw, publicKey65: assertion.publicKey65, authenticatorData: authData, clientDataJSON: assertion.clientDataJSON))
 
         var client = assertion.clientDataJSON
         client[client.startIndex + 2] ^= 0x01
-        XCTAssertFalse(WebAuthnAssertion.isValid(rawSignature: raw, publicKey65: assertion.publicKey65, authenticatorData: assertion.authenticatorData, clientDataJSON: client))
+        XCTAssertFalse(WebAuthnVerifier.isValid(rawSignature: raw, publicKey65: assertion.publicKey65, authenticatorData: assertion.authenticatorData, clientDataJSON: client))
 
         var badSignature = raw
         badSignature[badSignature.startIndex + 10] ^= 0x01
-        XCTAssertFalse(WebAuthnAssertion.isValid(rawSignature: badSignature, publicKey65: assertion.publicKey65, authenticatorData: assertion.authenticatorData, clientDataJSON: assertion.clientDataJSON))
+        XCTAssertFalse(WebAuthnVerifier.isValid(rawSignature: badSignature, publicKey65: assertion.publicKey65, authenticatorData: assertion.authenticatorData, clientDataJSON: assertion.clientDataJSON))
 
         let otherKey = P256.Signing.PrivateKey().publicKey.x963Representation
-        XCTAssertFalse(WebAuthnAssertion.isValid(rawSignature: raw, publicKey65: otherKey, authenticatorData: assertion.authenticatorData, clientDataJSON: assertion.clientDataJSON))
+        XCTAssertFalse(WebAuthnVerifier.isValid(rawSignature: raw, publicKey65: otherKey, authenticatorData: assertion.authenticatorData, clientDataJSON: assertion.clientDataJSON))
     }
 
     func testRejectsMalformedInputsWithoutCrashing() throws {
         let assertion = try Fixtures.signAssertion(challenge: challenge)
         let raw = try rawLowS(assertion)
-        XCTAssertFalse(WebAuthnAssertion.isValid(rawSignature: raw.dropLast(), publicKey65: assertion.publicKey65, authenticatorData: assertion.authenticatorData, clientDataJSON: assertion.clientDataJSON))
-        XCTAssertFalse(WebAuthnAssertion.isValid(rawSignature: raw, publicKey65: Data(count: 65), authenticatorData: assertion.authenticatorData, clientDataJSON: assertion.clientDataJSON))
-        XCTAssertFalse(WebAuthnAssertion.isValid(rawSignature: raw, publicKey65: Data(), authenticatorData: Data(), clientDataJSON: Data()))
+        XCTAssertFalse(WebAuthnVerifier.isValid(rawSignature: raw.dropLast(), publicKey65: assertion.publicKey65, authenticatorData: assertion.authenticatorData, clientDataJSON: assertion.clientDataJSON))
+        XCTAssertFalse(WebAuthnVerifier.isValid(rawSignature: raw, publicKey65: Data(count: 65), authenticatorData: assertion.authenticatorData, clientDataJSON: assertion.clientDataJSON))
+        XCTAssertFalse(WebAuthnVerifier.isValid(rawSignature: raw, publicKey65: Data(), authenticatorData: Data(), clientDataJSON: Data()))
     }
 
     func testParseClientDataIgnoresExtraFields() {
         let json = Fixtures.clientDataJSON(challenge: challenge, extra: ",\"crossOrigin\":false")
-        XCTAssertEqual(WebAuthnAssertion.parseClientData(json), ClientData(type: "webauthn.get", challenge: Base64URL.encode(challenge)))
-        XCTAssertNil(WebAuthnAssertion.parseClientData(Data("not json".utf8)))
-        XCTAssertNil(WebAuthnAssertion.parseClientData(Data("{\"type\":\"webauthn.get\"}".utf8)))
+        XCTAssertEqual(WebAuthnVerifier.parseClientData(json), ClientData(type: "webauthn.get", challenge: Base64URL.encode(challenge)))
+        XCTAssertNil(WebAuthnVerifier.parseClientData(Data("not json".utf8)))
+        XCTAssertNil(WebAuthnVerifier.parseClientData(Data("{\"type\":\"webauthn.get\"}".utf8)))
     }
 }
 
@@ -114,52 +115,5 @@ final class OZVerifierRulesTests: XCTestCase {
         let huge = Fixtures.clientDataJSON(challenge: digest, extra: ",\"pad\":\"" + String(repeating: "a", count: 1100) + "\"")
         XCTAssertTrue(violations(clientData: huge).joined().contains("ClientDataTooLong"))
         XCTAssertTrue(violations(clientData: Data("nope".utf8)).joined().contains("JsonParseError"))
-    }
-}
-
-final class EncodingTests: XCTestCase {
-    func testHexRoundTrip() throws {
-        let data = Data([0x00, 0x0f, 0xa5, 0xff])
-        XCTAssertEqual(data.hexString, "000fa5ff")
-        XCTAssertEqual(try Data(hexString: "000FA5ff"), data)
-        XCTAssertEqual(try Data(hexString: ""), Data())
-    }
-
-    func testHexRejectsBadInput() {
-        XCTAssertThrowsError(try Data(hexString: "abc")) { XCTAssertEqual($0 as? HexError, .oddLength) }
-        XCTAssertThrowsError(try Data(hexString: "zz")) { XCTAssertEqual($0 as? HexError, .invalidCharacter) }
-    }
-
-    func testBase64URLKnownVectors() throws {
-        // RFC 4648 section 10, URL-safe alphabet, no padding.
-        XCTAssertEqual(Base64URL.encode(Data()), "")
-        XCTAssertEqual(Base64URL.encode(Data("f".utf8)), "Zg")
-        XCTAssertEqual(Base64URL.encode(Data("fo".utf8)), "Zm8")
-        XCTAssertEqual(Base64URL.encode(Data("foo".utf8)), "Zm9v")
-        XCTAssertEqual(Base64URL.encode(Data([0xfb, 0xff, 0xfe])), "-__-")
-        XCTAssertEqual(try Base64URL.decode("-__-"), Data([0xfb, 0xff, 0xfe]))
-    }
-
-    func testBase64URLRoundTripsEveryLengthUpTo40() throws {
-        for length in 0...40 {
-            let data = Data((0..<length).map { UInt8(truncatingIfNeeded: $0 &* 37 &+ 11) })
-            XCTAssertEqual(try Base64URL.decode(Base64URL.encode(data)), data, "length \(length)")
-        }
-    }
-
-    func testBase64URLRejectsBadInput() {
-        for (text, error) in [
-            ("Zg==", Base64URLError.invalidCharacter),   // padding
-            ("a+b/", .invalidCharacter),                 // standard alphabet
-            ("Zm 9v", .invalidCharacter),                // whitespace
-            ("Z", .invalidLength),                       // 1 mod 4
-            ("Zh", .nonCanonical),                       // trailing bits set
-        ] {
-            XCTAssertThrowsError(try Base64URL.decode(text), text) { XCTAssertEqual($0 as? Base64URLError, error, text) }
-        }
-    }
-
-    func testChallengeEncodingIs43CharactersForA32ByteDigest() {
-        XCTAssertEqual(Base64URL.encode(Data(count: 32)).count, 43)
     }
 }

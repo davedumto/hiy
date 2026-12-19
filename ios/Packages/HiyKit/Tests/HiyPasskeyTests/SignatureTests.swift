@@ -1,6 +1,7 @@
 import CryptoKit
 import XCTest
 @testable import HiyPasskey
+import HiyCore
 
 final class P256SignatureTests: XCTestCase {
     private let n = P256Signature.order

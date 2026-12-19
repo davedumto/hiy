@@ -1,5 +1,6 @@
 import XCTest
 @testable import HiyPasskey
+import HiyCore
 
 final class CBORTests: XCTestCase {
     private func decode(_ hex: String) throws -> CBORValue {

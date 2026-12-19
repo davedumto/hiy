@@ -1,6 +1,6 @@
 import Foundation
 
-enum AttestationObjectError: Error, Equatable {
+public enum AttestationObjectError: Error, Equatable, Sendable {
     case cbor(CBORError)
     case notAMap
     case missingField(String)
@@ -13,12 +13,12 @@ enum AttestationObjectError: Error, Equatable {
 /// `{ "fmt": text, "attStmt": map, "authData": bytes }`.
 /// The attestation statement itself is not verified (SPEC 3.2 does not require it; the on-chain
 /// verifier ignores attestation too, see docs/spikes/C-oz-smart-account.md, section 4).
-struct AttestationObject: Equatable {
-    let format: String
-    let authenticatorData: AuthenticatorData
-    let rawAuthenticatorData: Data
+public struct AttestationObject: Equatable, Sendable {
+    public let format: String
+    public let authenticatorData: AuthenticatorData
+    public let rawAuthenticatorData: Data
 
-    init(parsing data: Data) throws {
+    public init(parsing data: Data) throws {
         let root: CBORValue
         do {
             root = try CBORDecoder.decode(data)
@@ -52,7 +52,7 @@ struct AttestationObject: Equatable {
     }
 
     /// The credential created by this registration. A registration without one is invalid.
-    func registeredCredential() throws -> AttestedCredentialData {
+    public func registeredCredential() throws -> AttestedCredentialData {
         guard let credential = authenticatorData.attestedCredential else {
             throw AttestationObjectError.noAttestedCredential
         }

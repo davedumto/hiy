@@ -30,13 +30,13 @@ final class MenuBarControllerTests: XCTestCase {
         return (MenuBarController(model: model), model)
     }
 
-    func testStatusItemHasTheAppIconAndThePopoverTheDesignSize() async throws {
+    func testStatusItemHasTheAppIconAndThePopoverTheReferenceWidth() async throws {
         let (c, _) = try await controller()
         let button = try XCTUnwrap(c.statusItemForTesting.button)
         let image = try XCTUnwrap(button.image)
         XCTAssertEqual(image.size, NSSize(width: 18, height: 18))
         let panel = c.panelForTesting
-        XCTAssertEqual(panel.contentRect(forFrameRect: panel.frame).size, NSSize(width: 400, height: 652))
+        XCTAssertEqual(panel.contentRect(forFrameRect: panel.frame).size, NSSize(width: 424, height: 652))
         XCTAssertTrue(panel.styleMask.contains(.borderless))
         XCTAssertFalse(panel.isOpaque, "the panel is see-through so the glass shows what is behind")
         XCTAssertEqual(panel.backgroundColor, .clear)
@@ -50,9 +50,71 @@ final class MenuBarControllerTests: XCTestCase {
         XCTAssertTrue(c.isPanelShown)
         c.panelForTesting.cancelOperation(nil)
         XCTAssertFalse(c.isPanelShown, "Escape closes it")
+        try await waitUntilGone(c)
         c.showPopover()
         NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: c.panelForTesting)
         XCTAssertFalse(c.isPanelShown, "losing focus closes it, as a transient popover does")
+    }
+
+    /// The panel shrinks away over a fraction of a second; wait for that to end.
+    private func waitUntilGone(_ c: MenuBarController) async throws {
+        for _ in 0..<50 where c.panelForTesting.isVisible { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertFalse(c.panelForTesting.isVisible, "the closing animation ended and the panel is off screen")
+    }
+
+    func testClosingShrinksThenHidesAndRestoresTheFullFrame() async throws {
+        let (c, _) = try await controller()
+        c.showPopover()
+        try await Task.sleep(for: .milliseconds(400))
+        let full = c.panelForTesting.frame
+        XCTAssertEqual(full.width, 424)
+        XCTAssertEqual(c.panelForTesting.alphaValue, 1, accuracy: 0.01, "fully open after the animation")
+        c.togglePopover()
+        XCTAssertFalse(c.isPanelShown, "closing counts as closed straight away")
+        c.togglePopover()
+        XCTAssertFalse(c.isPanelShown, "a click while it is closing does not reopen it")
+        try await waitUntilGone(c)
+        XCTAssertEqual(c.panelForTesting.frame, full, "the next open starts from the full frame")
+        XCTAssertEqual(c.panelForTesting.alphaValue, 1)
+    }
+
+    func testThePanelFollowsTheHeightTheScreenAsksForAndKeepsItsTopEdge() async throws {
+        let (c, model) = try await controller()
+        c.showPopover()
+        try await Task.sleep(for: .milliseconds(400))
+        let top = c.panelForTesting.frame.maxY
+        model.popoverWantsContentHeight(300)
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertEqual(c.panelForTesting.frame.height, 330, accuracy: 0.5)
+        XCTAssertEqual(c.panelForTesting.frame.maxY, top, accuracy: 0.5, "it shrinks upwards, under the menu bar item")
+        model.popoverWantsContentHeight(nil)
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertEqual(c.panelForTesting.frame.height, 652, accuracy: 0.5)
+        XCTAssertEqual(c.panelForTesting.frame.maxY, top, accuracy: 0.5)
+    }
+
+    func testAResizeWhileHiddenSetsTheNextOpenSize() async throws {
+        let (c, model) = try await controller()
+        try await Task.sleep(for: .milliseconds(200))  // the hosted screen reports once, as it first lays out
+        model.popoverWantsContentHeight(200)
+        XCTAssertEqual(c.panelForTesting.frame.height, 230, accuracy: 0.5)
+        XCTAssertEqual(model.popoverHeight, 230)
+    }
+
+    @MainActor
+    func testTheModelReportsOnlyRealHeightChanges() async throws {
+        let (_, model) = try await controller()
+        try await Task.sleep(for: .milliseconds(200))
+        var heights: [CGFloat] = []
+        model.onPopoverHeightChanged = { heights.append($0) }
+        XCTAssertEqual(model.popoverHeight, 652)
+        model.popoverWantsContentHeight(nil)
+        XCTAssertTrue(heights.isEmpty, "already at full height")
+        model.popoverWantsContentHeight(300)
+        model.popoverWantsContentHeight(300)
+        XCTAssertEqual(heights, [330], "the same height twice is one resize")
+        model.popoverWantsContentHeight(nil)
+        XCTAssertEqual(heights, [330, 652], "a screen that does not measure itself takes the full height back")
     }
 
     func testTheClickThatCausedFocusLossDoesNotReopenThePanel() async throws {

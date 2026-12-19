@@ -5,7 +5,9 @@ import SwiftUI
 struct HomeReadyView: View {
     let model: AppModel
 
-    var body: some View {
+    var body: some View { content.reportsNaturalHeight() }
+
+    private var content: some View {
         VStack(spacing: 10) {
             HStack {
                 Spacer()

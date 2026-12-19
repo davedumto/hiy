@@ -8,7 +8,8 @@ import HiyPasskey
 import HiyStellar
 
 /// Wires the Mac app to the real parts (D-034, D-035): a real wallet and balance and a real testnet send through
-/// the relay, with the software passkey from `SoftwarePasskeyVault`.
+/// the relay. The key is a Secure Enclave key behind Touch ID for new wallets (D-047) and the software key for wallets
+/// made before that (D-035).
 ///
 /// NOT RUN with Touch ID: the platform passkey needs RP_ID and a paid team's Associated Domains entitlement,
 /// both still blank. The vault is the stand-in, and the Settings screen says so.
@@ -52,7 +53,7 @@ enum MacEnvironment {
         let network = try NetworkConfig.bundledTestnet()
         let relay = RelayClient(baseURL: relayURL(), network: network)
         let directory = dataDirectory()
-        let vault = SoftwarePasskeyVault(directory: directory)
+        let vault = MacPasskeyVault.choose(directory: directory, enclaveAvailable: SecureEnclaveKey.isAvailable, factory: SecureEnclaveKey())
         let deriver = LocalAddressDeriver(network: network, relay: relay)
         let log: OnboardingLog = { NSLog("[onboarding] %@", $0) }
         let configuration = OnboardingConfiguration(networkName: network.name)
@@ -76,7 +77,7 @@ enum MacEnvironment {
             if let rpID {
                 passkey = await PlatformPasskeySigner(rpID: rpID, credentialID: descriptor.credentialID, presentationAnchor: { Self.anchor() })
             } else {
-                passkey = try await vault.passkeySigner()
+                passkey = try await vault.currentSigner()
             }
             let signer = try WebAuthnSigner(
                 verifier: network.webauthnVerifier, publicKey65: descriptor.publicKey65, credentialID: descriptor.credentialID)
@@ -104,7 +105,8 @@ enum MacEnvironment {
                 if let url = URL(string: "x-apple.systempreferences:") { NSWorkspace.shared.open(url) }
             },
             accountPicture: { Self.accountPicture() },
-            accountName: { Self.accountName() })
+            accountName: { Self.accountName() },
+            passkeyKind: vault.kind)
         return AppModel(machine: machine, services: services)
     }
 }

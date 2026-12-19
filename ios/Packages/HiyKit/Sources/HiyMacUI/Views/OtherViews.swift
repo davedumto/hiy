@@ -176,7 +176,9 @@ struct SettingsScreen: View {
                     GroupedList {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Test build").font(Theme.font(Theme.Size.body, Theme.Weight.button)).foregroundStyle(Theme.Text.secondary)
-                            Text("Stellar testnet. This Mac's passkey is a software key in this app's folder, not Touch ID.")
+                            Text(model.passkeyKind == .secureEnclave
+                                 ? "Stellar testnet. This wallet's key is in this Mac's Secure Enclave and needs Touch ID. It is not copied to iCloud."
+                                 : "Stellar testnet. This wallet's key is a software key in this app's folder, not Touch ID.")
                                 .font(Theme.font(Theme.Size.small)).foregroundStyle(Theme.Text.tertiary)
                         }.frame(maxWidth: .infinity, alignment: .leading).padding(16)
                     }

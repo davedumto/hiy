@@ -421,3 +421,14 @@
 - **Not done:** `rpID` is still `nil` in the Mac app, so the app keeps using the software key (D-035). Turning it on needs the Associated Domains entitlement for `webcredentials:hiy-passkey.vercel.app` on a Mac app signed by the paid team; adding it to the current ad-hoc build would stop the app from launching. Also, Apple expects the file as `application/json`; the first deploy served `application/octet-stream` (the header rule is in `vercel.json` and needs a deploy from the project root).
 - **SPEC affected:** §3.2 step 1 (relying party `hiy.app`) is replaced for now.
 
+## D-047: New Mac wallets use a Secure Enclave key behind Touch ID
+
+- **Date:** 2026-12-19
+- **Decision:** CTO. The Mac app is signed with a free Personal Team, and Apple allows the Associated Domains capability (needed for a real, iCloud-synced passkey) only to paid teams. So the Mac wallet key is a P-256 key made inside the Secure Enclave with access control `.userPresence` (Touch ID, or the Mac's password as the fallback), kept on this Mac only (`kSecAttrAccessibleWhenUnlockedThisDeviceOnly`). The app stores the key's opaque handle in `secure-enclave-passkey.json` (mode 0600), which only this Mac's chip can open.
+- **Why this works with no contract change:** the verifier checks the P-256 signature over `authenticatorData || SHA256(clientDataJSON)` and neither origin nor rpIdHash (D-020). `EnclavePasskeySigner` builds the same authenticatorData and clientDataJSON as the software signer, so a signature from the Enclave takes the same path.
+- **Which key a Mac uses (`MacPasskeyVault.choose`):** a key file already on disk wins (Enclave first, then software), so an existing wallet is never moved to a new key, which would be a new address. With neither, a Mac with an Enclave uses it; otherwise the software key.
+- **Costs:** no iCloud sync or backup (lose the Mac or the file, lose the wallet's key); no entry in Passwords; a Touch ID prompt for each payment, accept and decline. Listing, polling and balance reads do not sign.
+- **Verified:** the signer and vault with a software stand-in key; the real Enclave creating a key and reopening it from its handle (unit test run on this Mac). **UNVERIFIED:** a real Touch ID signature through the whole app, which needs a person at the sensor.
+- **Later:** with a paid team, switch to a real passkey (D-046 domain, Associated Domains) and the Enclave path can go.
+- **SPEC affected:** §3.1 says the passkey is an Apple passkey synced through iCloud Keychain; on the Mac this is a device-bound hardware key for now.
+

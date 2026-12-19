@@ -43,6 +43,10 @@ public struct PopoverRootView: View {
         ZStack {
             if model.machine.state.descriptor == nil || model.showingWalletReady {
                 OnboardingFlowView(model: model)
+            } else if let change = model.addressChange {
+                AddressChangeView(model: model, change: change)
+            } else if model.showsTagStep {
+                TagStepView(model: model)
             } else if let route = model.path.last {
                 RouteScreen(route: route, model: model).id(route)
             } else {
@@ -90,7 +94,9 @@ public struct ExpandedRootView: View {
             ZStack {
                 Theme.Surface.glassTint
                 Group {
-                    if let route = model.path.last { RouteScreen(route: route, model: model).id(route) } else { HomeContent(model: model) }
+                    if let change = model.addressChange { AddressChangeView(model: model, change: change) }
+                    else if model.showsTagStep { TagStepView(model: model) }
+                    else if let route = model.path.last { RouteScreen(route: route, model: model).id(route) } else { HomeContent(model: model) }
                 }
                 .padding(.horizontal, 18).padding(.top, 28).padding(.bottom, 20)
             }

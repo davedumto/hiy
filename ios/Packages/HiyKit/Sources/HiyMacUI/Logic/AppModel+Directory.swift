@@ -1,0 +1,215 @@
+import Foundation
+import HiyCore
+import HiyStellar
+
+public enum TagStatus: Equatable, Sendable {
+    case idle
+    case working
+    case failed(String)
+}
+
+public enum TestMoneyState: Equatable, Sendable {
+    case notAsked
+    case asking
+    case received(USDCAmount)
+    /// Not received (offline, already given, off on this relay). The balance is read as usual.
+    case unavailable
+}
+
+/// A face whose tag now points at another wallet than the one this Mac used before (W16).
+public struct AddressChange: Equatable, Sendable {
+    public let face: Face
+    public let person: Person
+}
+
+/// What a search found.
+public struct RecipientResults: Equatable, Sendable {
+    public var faces: [Person] = []
+    /// Someone found by their exact tag.
+    public var tagged: Person?
+    /// The tag looked up when nobody has it.
+    public var tagNotFound: String?
+    /// A phone number typed in full: not on Hiy until they join, so the money waits for them.
+    public var phone: Person?
+    /// The tag lookup could not be made (offline).
+    public var lookupFailed = false
+    public init() {}
+}
+
+extension AppModel {
+    // MARK: Directory
+
+    func directory() -> (any DirectoryService)? {
+        if directoryService == nil, let descriptor { directoryService = services.makeDirectory(descriptor) }
+        return directoryService
+    }
+
+    /// Asks the directory for this wallet's own tag (after sign-in and after a reinstall).
+    func loadOwnTag() {
+        guard myTag == nil, let directory = directory() else { return }
+        Task { [weak self] in
+            if let tag = try? await directory.ownTag() {
+                self?.myTag = tag
+                // A wallet that already has a tag does not need the step.
+                self?.finishTagStep()
+            }
+        }
+    }
+
+    /// The tag step shows after the wallet is ready and the name is done, until a tag is reserved or the step is skipped.
+    public var showsTagStep: Bool { descriptor != nil && !showingWalletReady && !tagStepDone && !isAskingForName }
+
+    private var isAskingForName: Bool {
+        if case .askName = machine.state { return true }
+        return false
+    }
+
+    /// What the person typed, as a tag, or `nil` when it cannot be one. Nothing is sent.
+    public func previewTag(_ input: String) -> String? { TagRules.normalized(input) }
+
+    public func reserveTag(_ input: String) {
+        guard tagStatus != .working, let directory = directory() else { return }
+        guard TagRules.normalized(input) != nil else { tagStatus = .failed(DirectoryFailure.invalid.message); return }
+        tagStatus = .working
+        tagTask = Task { [weak self] in
+            do throws(DirectoryFailure) {
+                let tag = try await directory.reserve(tag: input)
+                self?.myTag = tag
+                self?.tagStatus = .idle
+                self?.finishTagStep()
+            } catch {
+                // Touch ID cancelled is not an error to show: the person is still choosing.
+                self?.tagStatus = error == .cancelled ? .idle : .failed(error.message)
+            }
+        }
+    }
+
+    public func changeTag(_ input: String) {
+        guard tagStatus != .working, let directory = directory() else { return }
+        guard TagRules.normalized(input) != nil else { tagStatus = .failed(DirectoryFailure.invalid.message); return }
+        tagStatus = .working
+        tagTask = Task { [weak self] in
+            do throws(DirectoryFailure) {
+                self?.myTag = try await directory.change(tag: input)
+                self?.tagStatus = .idle
+            } catch {
+                self?.tagStatus = error == .cancelled ? .idle : .failed(error.message)
+            }
+        }
+    }
+
+    public func skipTagStep() { finishTagStep() }
+
+    func finishTagStep() {
+        tagStepDone = true
+        services.preferences.set(true, for: PrefKey.tagStepDone)
+    }
+
+    public func waitForTag() async { await tagTask?.value }
+
+    // MARK: Test money
+
+    func requestTestMoney() {
+        guard testMoneyTask == nil, testMoney == .notAsked, let directory = directory() else { return }
+        testMoney = .asking
+        testMoneyTask = Task { [weak self] in
+            do {
+                let amount = try await directory.requestTestMoney()
+                self?.testMoney = .received(amount)
+            } catch {
+                self?.testMoney = .unavailable
+            }
+            self?.testMoneyTask = nil
+            self?.refreshBalance()
+        }
+    }
+
+    public func waitForTestMoney() async { await testMoneyTask?.value }
+
+    // MARK: Faces
+
+    /// Remembers a person after a hiy to them starts. A face is the same person again by tag, then by phone, then by wallet.
+    func saveFace(_ person: Person) {
+        guard person.id.hasPrefix("pasted-") == false else { return }
+        let wallet = person.address.map(\.string)
+        var face = Face(id: person.id, name: person.name, tintKey: person.tintKey, tag: person.tag, address: wallet, phone: person.phone)
+        if let index = faces.firstIndex(where: { match($0, face) }) {
+            face = Face(id: faces[index].id, name: faces[index].name, tintKey: faces[index].tintKey, tag: face.tag ?? faces[index].tag, address: wallet ?? faces[index].address, phone: face.phone ?? faces[index].phone)
+            guard faces[index] != face else { return }
+            faces[index] = face
+        } else {
+            faces.insert(face, at: 0)
+        }
+        services.faces.save(faces)
+    }
+
+    private func match(_ a: Face, _ b: Face) -> Bool {
+        if let x = a.tag, let y = b.tag { return x == y }
+        if let x = a.phone, let y = b.phone { return x == y }
+        if let x = a.address, let y = b.address { return x == y }
+        return a.id == b.id
+    }
+
+    /// The faces that match what was typed: by name, `@tag` or phone.
+    public func faces(matching query: String) -> [Person] {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().replacingOccurrences(of: "@", with: "")
+        return faces.filter { q.isEmpty || $0.name.lowercased().contains(q) || ($0.tag?.contains(q) ?? false) || ($0.phone?.contains(q) ?? false) }.map { $0.person() }
+    }
+
+    /// Looks up what was typed: faces, an exact `@tag`, a full phone number. Only a tag or a phone ever reaches the relay.
+    public func recipients(matching query: String) async -> RecipientResults {
+        var results = RecipientResults()
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        results.faces = faces(matching: text)
+        if let phone = Self.phoneNumber(text) {
+            results.phone = Person(id: "phone-\(phone)", name: phone, tintKey: "Cash", address: nil, phone: phone)
+        }
+        if text.hasPrefix("@"), let tag = TagRules.normalized(text), let directory = directory() {
+            do {
+                if let match = try await directory.lookup(tag: tag) {
+                    let known = faces.first { $0.tag == match.tag }
+                    results.tagged = Person(
+                        id: known?.id ?? "tag-\(match.tag)", name: known?.name ?? "@\(match.tag)", tintKey: known?.tintKey ?? "Cash", address: match.address,
+                        phone: known?.phone, isOnHiy: true, tag: match.tag)
+                } else {
+                    results.tagNotFound = tag
+                }
+            } catch {
+                results.lookupFailed = true
+            }
+        }
+        return results
+    }
+
+    /// `+2348012345678` or `0801 234 5678`-style input as E.164, or nil. A number without a country code is not guessed.
+    static func phoneNumber(_ text: String) -> String? {
+        let compact = text.filter { !" -().".contains($0) }
+        guard compact.hasPrefix("+"), compact.dropFirst().allSatisfy(\.isASCII), compact.dropFirst().allSatisfy(\.isNumber), (8...15).contains(compact.count) else { return nil }
+        return compact.dropFirst().first == "0" ? nil : compact
+    }
+
+    /// Starts a hiy to someone chosen from the list. A face found by tag is looked up again first: if the tag now points at
+    /// another wallet, the hiy is blocked until the person has seen a full-screen warning (W16).
+    public func chooseRecipient(_ person: Person) async {
+        if let tag = person.tag, let known = faces.first(where: { $0.tag == tag }), let directory = directory(),
+           let match = try? await directory.lookup(tag: tag), let old = known.address, old != match.address.string {
+            let changed = Person(id: person.id, name: person.name, tintKey: person.tintKey, address: match.address, phone: person.phone, isOnHiy: true, tag: tag)
+            addressChange = AddressChange(face: known, person: changed)
+            return
+        }
+        beginHiy(to: person)
+    }
+
+    /// The person saw the warning and still wants to hiy the new wallet: the face is updated and the hiy goes on.
+    public func confirmAddressChange() {
+        guard let change = addressChange else { return }
+        addressChange = nil
+        if let index = faces.firstIndex(where: { $0.id == change.face.id }) {
+            faces[index].address = change.person.address?.string
+            services.faces.save(faces)
+        }
+        beginHiy(to: change.person)
+    }
+
+    public func cancelAddressChange() { addressChange = nil }
+}

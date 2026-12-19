@@ -19,6 +19,11 @@ public struct MacServices: Sendable {
     /// The wallet's escrowed hiys: listing from the relay, accepting and declining with the passkey.
     public var makeHiys: @Sendable (WalletDescriptor) -> any HiysRepository
     public var hiyNotes: any HiyNotesStore
+    /// Tags and test money (D-064).
+    public var makeDirectory: @Sendable (WalletDescriptor) -> any DirectoryService
+    public var preferences: any PreferencesStore
+    /// The people this Mac has hiy'd, kept on this Mac only (W16).
+    public var faces: any FacesStore
     /// How often the relay is asked for hiy changes (incoming hiys, expiries). `nil`: not at all (tests).
     public var hiyPollInterval: Duration?
     public var now: @Sendable () -> Date
@@ -38,6 +43,9 @@ public struct MacServices: Sendable {
         makeSendService: @escaping @Sendable (WalletDescriptor) async throws -> any SendService,
         makeHiys: @escaping @Sendable (WalletDescriptor) -> any HiysRepository = { _ in NoHiys() },
         hiyNotes: any HiyNotesStore = MemoryHiyNotes(),
+        makeDirectory: @escaping @Sendable (WalletDescriptor) -> any DirectoryService = { _ in NoDirectory() },
+        preferences: any PreferencesStore = MemoryPreferences(),
+        faces: any FacesStore = MemoryFaces(),
         hiyPollInterval: Duration? = nil,
         now: @escaping @Sendable () -> Date = { Date() },
         copyToPasteboard: @escaping @MainActor @Sendable (String) -> Void,
@@ -51,6 +59,9 @@ public struct MacServices: Sendable {
         self.makeSendService = makeSendService
         self.makeHiys = makeHiys
         self.hiyNotes = hiyNotes
+        self.makeDirectory = makeDirectory
+        self.preferences = preferences
+        self.faces = faces
         self.hiyPollInterval = hiyPollInterval
         self.now = now
         self.copyToPasteboard = copyToPasteboard
@@ -87,7 +98,7 @@ public enum BalanceState: Equatable, Sendable {
 @MainActor @Observable
 public final class AppModel {
     public let machine: OnboardingMachine
-    private let services: MacServices
+    let services: MacServices
 
     // Navigation
     public var path: [Route] = []
@@ -136,6 +147,19 @@ public final class AppModel {
     private var pollTask: Task<Void, Never>?
     private var settlementTasks: [String: Task<Void, Never>] = [:]
     private var repository: (any HiysRepository)?
+    var directoryService: (any DirectoryService)?
+    var tagTask: Task<Void, Never>?
+    var testMoneyTask: Task<Void, Never>?
+    /// This wallet's own `@tag`, once the directory has told us or it was just reserved.
+    public internal(set) var myTag: String?
+    public internal(set) var tagStatus = TagStatus.idle
+    /// The tag step was finished or skipped (kept across launches).
+    public internal(set) var tagStepDone: Bool
+    public internal(set) var testMoney = TestMoneyState.notAsked
+    /// People this Mac has hiy'd. Stored on this Mac only.
+    public internal(set) var faces: [Face]
+    /// Set while a face's tag points at a different wallet than the one this Mac knew; sending is blocked until it is confirmed.
+    public internal(set) var addressChange: AddressChange?
     private var notes: [String: RecipientNote]
     /// The state each hiy was last seen in, to notice when the balance must be read again.
     private var seenStates: [ClaimID: ClaimState] = [:]
@@ -148,6 +172,8 @@ public final class AppModel {
         self.services = services
         self.accountPicture = services.accountPicture()
         self.notes = services.hiyNotes.load()
+        self.tagStepDone = services.preferences.bool(PrefKey.tagStepDone)
+        self.faces = services.faces.load()
     }
 
     // MARK: Wallet
@@ -221,7 +247,10 @@ public final class AppModel {
             try? await Task.sleep(for: services.readyScreenDuration)
             showingWalletReady = false
         }
+        // A wallet made just now gets its test money once; the relay refuses a second grant, and refuses on a real network.
+        if case .savingDescriptor = old, case .askName = new { requestTestMoney() }
         if case .ready = new {
+            loadOwnTag()
             refreshBalance()
             refreshHiys()
             startHiyPolling()
@@ -286,6 +315,7 @@ public final class AppModel {
     private func hiyProgressed(person: Person, conversationID: String, status: HiyCard.Status) {
         guard let flow = send, let card = flow.card(status: status) else { return }
         ensureConversation(conversationID, for: person)
+        if status == .sending { saveFace(person) }
         if status == .sending { remember(person, key: flow.recipient.route?.usesEscrow == true ? flow.claimID.hex : flow.cardID) }
         var items = threads[conversationID] ?? []
         if let index = items.firstIndex(where: { $0.id == card.id }) {

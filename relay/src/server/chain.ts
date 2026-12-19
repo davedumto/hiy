@@ -68,6 +68,8 @@ export interface ChainGateway {
   executeCall(call: CallSpec, onSent?: (txHash: string) => void): Promise<SentTransfer>;
   /** Reads a claim from the contract. Undefined when the contract has no such claim. */
   readClaim(escrow: string, claimId: string): Promise<ChainClaim | undefined>;
+  /** Testnet faucet: sends `amount` USDC from the relay's own account to `to`. Needs no one's signature. */
+  sendFaucet(to: string, amount: bigint): Promise<SentTransfer>;
 }
 
 export interface StellarGatewayOptions {
@@ -182,6 +184,14 @@ export class StellarGateway implements ChainGateway {
   async executeCall(call: CallSpec, onSent?: (txHash: string) => void): Promise<SentTransfer> {
     this.assertAllowed(call);
     const { txHash, outcome } = await this.execute(callOp(call), "enforce", onSent);
+    return { txHash, outcome };
+  }
+
+  async sendFaucet(to: string, amount: bigint): Promise<SentTransfer> {
+    this.policy.assertCall(this.usdcSac, TRANSFER_FUNCTION);
+    const op = callOperation(this.usdcSac, TRANSFER_FUNCTION, transferArgs({ from: this.relay.publicKey(), to, amount }));
+    // Recording mode: the relay is the source and the sender, so the host adds source-account credentials by itself.
+    const { txHash, outcome } = await this.execute(op, undefined);
     return { txHash, outcome };
   }
 

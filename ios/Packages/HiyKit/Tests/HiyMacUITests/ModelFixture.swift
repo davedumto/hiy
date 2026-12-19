@@ -18,7 +18,7 @@ struct NoSend: SendService {
 /// A ready Mac model with a fixed balance and a send service that is offline, for screens that only need to draw.
 @MainActor
 enum ModelFixture {
-    static func model(name: String? = "Kemi") async throws -> AppModel {
+    static func model(name: String? = "Kemi", tagStepDone: Bool = true) async throws -> AppModel {
         let address = try StellarAddress(kind: .contract, payload: Data(SHA256.hash(data: Data("snap".utf8))))
         let descriptor = try WalletDescriptor(
             credentialID: Data([1, 2, 3]), publicKey65: P256.Signing.PrivateKey().publicKey.x963Representation, cAddress: address,
@@ -30,6 +30,7 @@ enum ModelFixture {
         await machine.start()
         let model = AppModel(machine: machine, services: MacServices(
             balance: ZeroBalance(), makeSendService: { _ in NoSend() }, copyToPasteboard: { _ in }, openSystemSettings: {}))
+        if tagStepDone { model.skipTagStep() }
         model.refreshBalance()
         await model.waitForBalance()
         return model

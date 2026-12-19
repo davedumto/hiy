@@ -98,7 +98,7 @@ export interface SponsoredRecord {
 /** Rejected submits one prepared transfer survives (D-028). */
 export const MAX_STRIKES = 3;
 
-const SCHEMA_VERSION = 5;
+const SCHEMA_VERSION = 6;
 
 // legacy-names:begin (older relays' databases; these statements keep the retired names on purpose)
 /** The prepared-transfers table. A function of the name so the v1 -> v2 migration can build the new table beside the old one. */
@@ -266,6 +266,43 @@ UPDATE sponsored_txs SET kind = 'accept' WHERE kind = 'claim';
 `;
 // legacy-names:end
 
+/**
+ * v5 -> v6 (D-064): tags, the nonces of signed requests, and testnet faucet grants. Only new tables, so every old row is
+ * untouched. A tag is stored lower case; one address has at most one tag; a tag given up is locked for 30 days.
+ */
+const MIGRATE_V5_TO_V6 = `
+CREATE TABLE IF NOT EXISTS tags (
+  tag          TEXT PRIMARY KEY,
+  address      TEXT NOT NULL UNIQUE,
+  reserved_at  INTEGER NOT NULL,
+  changed_at   INTEGER
+);
+CREATE TABLE IF NOT EXISTS released_tags (
+  tag           TEXT PRIMARY KEY,
+  released_at   INTEGER NOT NULL,
+  locked_until  INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS signed_nonces (
+  nonce      TEXT PRIMARY KEY,
+  address    TEXT NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS signed_nonces_expiry ON signed_nonces (expires_at);
+CREATE TABLE IF NOT EXISTS faucet_grants (
+  address     TEXT PRIMARY KEY,
+  amount      TEXT NOT NULL,
+  tx_hash     TEXT,
+  created_at  INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS faucet_grants_time ON faucet_grants (created_at);
+`;
+
+export interface TagRecord { tag: string; address: string; reservedAt: number; changedAt: number | null }
+interface TagRow { tag: string; address: string; reserved_at: number; changed_at: number | null }
+const toTag = (r: TagRow): TagRecord => ({ tag: r.tag, address: r.address, reservedAt: r.reserved_at, changedAt: r.changed_at });
+export interface FaucetGrant { address: string; amount: bigint; txHash: string | null; createdAt: number }
+interface FaucetRow { address: string; amount: string; tx_hash: string | null; created_at: number }
+
 interface ClaimRow {
   claim_id: string; sender: string; recipient: string | null; phone: string | null; amount: string; reason: string;
   created_at: number; expires_at: number; state: ClaimState; create_tx_hash: string | null; settle_tx_hash: string | null; refund_tx_hash: string | null;
@@ -304,6 +341,7 @@ export class Store {
       if (from < 3) this.db.exec(LEGACY_V3_TABLES);
       if (from < 4) this.db.exec(MIGRATE_V3_TO_V4);
       if (from < 5) this.db.exec(MIGRATE_V4_TO_V5);
+      if (from < 6) this.db.exec(MIGRATE_V5_TO_V6);
       this.db.pragma(`user_version = ${SCHEMA_VERSION}`);
     })();
   }
@@ -524,6 +562,76 @@ export class Store {
 
   recordSponsored(r: SponsoredRecord): void {
     this.db.prepare("INSERT OR IGNORE INTO sponsored_txs (tx_hash, kind, account, claim_id, created_at) VALUES (?, ?, ?, ?, ?)").run(r.txHash, r.kind, r.account, r.claimId, r.createdAt);
+  }
+
+  // tags --------------------------------------------------------------------------
+
+  getTag(tag: string): TagRecord | undefined {
+    const r = this.db.prepare("SELECT * FROM tags WHERE tag = ?").get(tag) as TagRow | undefined;
+    return r && toTag(r);
+  }
+
+  getTagOf(address: string): TagRecord | undefined {
+    const r = this.db.prepare("SELECT * FROM tags WHERE address = ?").get(address) as TagRow | undefined;
+    return r && toTag(r);
+  }
+
+  /** Seconds until which `tag` is locked after being given up, or 0 when it is not locked. */
+  tagLockedUntil(tag: string, now: number): number {
+    const r = this.db.prepare("SELECT locked_until FROM released_tags WHERE tag = ?").get(tag) as { locked_until: number } | undefined;
+    return r && r.locked_until > now ? r.locked_until : 0;
+  }
+
+  /** Gives `address` a tag it did not have. Throws (a constraint) when the tag or the address is already in the table. */
+  insertTag(tag: string, address: string, now: number): void {
+    this.db.transaction(() => {
+      this.db.prepare("DELETE FROM released_tags WHERE tag = ? AND locked_until <= ?").run(tag, now);
+      this.db.prepare("INSERT INTO tags (tag, address, reserved_at, changed_at) VALUES (?, ?, ?, NULL)").run(tag, address, now);
+    })();
+  }
+
+  /** Moves `address` from its tag to `next`; the old tag is locked until `lockedUntil`. */
+  changeTag(address: string, next: string, now: number, lockedUntil: number): void {
+    this.db.transaction(() => {
+      const old = this.db.prepare("SELECT tag FROM tags WHERE address = ?").get(address) as { tag: string } | undefined;
+      if (!old) throw new Error("the address has no tag");
+      this.db.prepare("DELETE FROM released_tags WHERE tag = ? AND locked_until <= ?").run(next, now);
+      this.db.prepare("UPDATE tags SET tag = ?, changed_at = ? WHERE address = ?").run(next, now, address);
+      this.db.prepare("INSERT OR REPLACE INTO released_tags (tag, released_at, locked_until) VALUES (?, ?, ?)").run(old.tag, now, lockedUntil);
+    })();
+  }
+
+  // signed requests ----------------------------------------------------------------
+
+  /** Remembers the nonce of a signed request. Returns false when it was used before (a replay). Expired nonces are dropped. */
+  useNonce(nonce: string, address: string, expiresAt: number, now: number): boolean {
+    this.db.prepare("DELETE FROM signed_nonces WHERE expires_at < ?").run(now);
+    return this.db.prepare("INSERT OR IGNORE INTO signed_nonces (nonce, address, expires_at) VALUES (?, ?, ?)").run(nonce, address, expiresAt).changes === 1;
+  }
+
+  // faucet --------------------------------------------------------------------------
+
+  getFaucetGrant(address: string): FaucetGrant | undefined {
+    const r = this.db.prepare("SELECT * FROM faucet_grants WHERE address = ?").get(address) as FaucetRow | undefined;
+    return r && { address: r.address, amount: BigInt(r.amount), txHash: r.tx_hash, createdAt: r.created_at };
+  }
+
+  /** Reserves the grant before the money is sent. Returns false when the address already has one. */
+  beginFaucetGrant(address: string, amount: bigint, now: number): boolean {
+    return this.db.prepare("INSERT OR IGNORE INTO faucet_grants (address, amount, tx_hash, created_at) VALUES (?, ?, NULL, ?)").run(address, amount.toString(), now).changes === 1;
+  }
+
+  finishFaucetGrant(address: string, txHash: string): void {
+    this.db.prepare("UPDATE faucet_grants SET tx_hash = ? WHERE address = ?").run(txHash, address);
+  }
+
+  /** The send failed: the address may ask again. */
+  cancelFaucetGrant(address: string): void {
+    this.db.prepare("DELETE FROM faucet_grants WHERE address = ? AND tx_hash IS NULL").run(address);
+  }
+
+  countFaucetGrantsSince(since: number): number {
+    return (this.db.prepare("SELECT COUNT(*) AS n FROM faucet_grants WHERE created_at >= ?").get(since) as { n: number }).n;
   }
 
   listSponsored(limit: number): SponsoredRecord[] {

@@ -39,6 +39,15 @@ const envSchema = z.object({
   HIY_DEV_OTP: strictBoolean.default(false),
   /** Where the development sender writes codes. */
   HIY_DEV_OTP_PATH: z.string().min(1).default("data/dev-otp.log"),
+  /** Testnet faucet for new wallets. Only on outside production; asking for it in production is refused. */
+  FAUCET_ENABLED: strictBoolean.optional(),
+  /** Base units (7 decimals): 200000000 is 20 USDC. */
+  FAUCET_AMOUNT_BASE_UNITS: z.coerce.bigint().positive().default(200_000_000n),
+  FAUCET_PER_IP_PER_DAY: positiveInt.default(5),
+  FAUCET_DAILY_CAP: positiveInt.default(200),
+  /** Exact tag lookups and tag changes, per client per window. */
+  TAG_LOOKUP_PER_IP: positiveInt.default(30),
+  TAG_WRITE_PER_IP: positiveInt.default(10),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
 });
 
@@ -55,6 +64,8 @@ export interface RelayConfig {
   refundJobIntervalSeconds: number;
   devOtp: boolean;
   devOtpPath: string;
+  faucet: { enabled: boolean; amount: bigint; perIpPerDay: number; dailyCap: number };
+  tags: { lookupPerIp: number; writePerIp: number };
   logLevel: "fatal" | "error" | "warn" | "info" | "debug" | "trace" | "silent";
 }
 
@@ -67,6 +78,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): RelayConfig {
   const e = parsed.data;
   assertAttestationCanBeSkipped(e.NODE_ENV, e.HIY_DEV_SKIP_ATTEST);
   assertDevOtpAllowed(e.NODE_ENV, e.HIY_DEV_OTP);
+  if (e.NODE_ENV === "production" && e.FAUCET_ENABLED === true) throw new ConfigError("FAUCET_ENABLED=true is not allowed when NODE_ENV=production");
   return {
     nodeEnv: e.NODE_ENV,
     host: e.HOST,
@@ -80,6 +92,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): RelayConfig {
     refundJobIntervalSeconds: e.REFUND_JOB_INTERVAL_SECONDS,
     devOtp: e.HIY_DEV_OTP,
     devOtpPath: e.HIY_DEV_OTP_PATH,
+    faucet: {
+      enabled: e.NODE_ENV !== "production" && (e.FAUCET_ENABLED ?? true),
+      amount: e.FAUCET_AMOUNT_BASE_UNITS, perIpPerDay: e.FAUCET_PER_IP_PER_DAY, dailyCap: e.FAUCET_DAILY_CAP,
+    },
+    tags: { lookupPerIp: e.TAG_LOOKUP_PER_IP, writePerIp: e.TAG_WRITE_PER_IP },
     logLevel: e.LOG_LEVEL,
   };
 }

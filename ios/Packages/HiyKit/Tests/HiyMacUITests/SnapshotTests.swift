@@ -62,6 +62,12 @@ final class SnapshotTests: XCTestCase {
         try render(PopoverRootView(model: m), size: PopoverRootView.size, name: "popover-escrow-waiting-and-refunded")
     }
 
+    func testTagStepScreen() async throws {
+        let m = try await ModelFixture.model(tagStepDone: false)
+        XCTAssertTrue(m.showsTagStep)
+        try render(PopoverRootView(model: m), size: PopoverRootView.size, name: "popover-tag-step")
+    }
+
     func testPopoverScreens() async throws {
         let m = try await model()
         let size = PopoverRootView.size

@@ -130,6 +130,20 @@ export class FakeChain implements ChainGateway {
     return this.land(call, onSent);
   }
 
+  /** Every faucet send, in order. */
+  readonly faucetSends: Array<{ to: string; amount: bigint }> = [];
+  faucetError: ApiError | undefined;
+
+  async sendFaucet(to: string, amount: bigint): Promise<SentTransfer> {
+    this.calls.push("sendFaucet");
+    await this.wait();
+    if (this.faucetError) throw this.faucetError;
+    this.faucetSends.push({ to, amount });
+    const txHash = this.nextHash();
+    this.transactions.set(txHash, this.sendOutcome);
+    return { txHash, outcome: this.sendOutcome };
+  }
+
   async executeCall(call: CallSpec, onSent?: (txHash: string) => void): Promise<SentTransfer> {
     this.calls.push(`executeCall:${call.fn}`);
     if (call.fn === "refund") this.refundTargets.push(call.contract);

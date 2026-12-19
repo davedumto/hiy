@@ -177,11 +177,11 @@ describe("Store", () => {
       assert.equal(c.getHiy("prep_1")?.failure?.message, "last");
     });
 
-    it("a new database is schema v5 and accepts the rejected state", () => {
+    it("a new database is schema v6 and accepts the rejected state", () => {
       const path = join(tmp(), "fresh.sqlite");
       open(path).close();
       const raw = new Database(path);
-      assert.equal(raw.pragma("user_version", { simple: true }), 5);
+      assert.equal(raw.pragma("user_version", { simple: true }), 6);
       raw.close();
       const s = open(path);
       assert.doesNotThrow(() => s.insertHiy(transfer({ state: "rejected", strikes: MAX_STRIKES })));
@@ -233,9 +233,9 @@ describe("Store", () => {
         s.close();
 
         const raw = new Database(path);
-        assert.equal(raw.pragma("user_version", { simple: true }), 5);
+        assert.equal(raw.pragma("user_version", { simple: true }), 6);
         const tables = (raw.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all() as Array<{ name: string }>).map((r) => r.name);
-        assert.deepEqual(tables, ["accounts", "claim_calls", "claims", "deploy_requests", "phone_codes", "prepared_hiys", "sponsored_txs"], "no leftover temporary table");
+        assert.deepEqual(tables, ["accounts", "claim_calls", "claims", "deploy_requests", "faucet_grants", "phone_codes", "prepared_hiys", "released_tags", "signed_nonces", "sponsored_txs", "tags"], "no leftover temporary table");
         raw.close();
       });
 
@@ -345,7 +345,7 @@ describe("Store", () => {
       s.close();
 
       const after = new Database(path);
-      assert.equal(after.pragma("user_version", { simple: true }), 5);
+      assert.equal(after.pragma("user_version", { simple: true }), 6);
       const names = (after.prepare("SELECT name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name").all() as Array<{ name: string }>).map((r) => r.name);
       assert.deepEqual(names.filter((n) => /drop|transfer/.test(n)), [], "no retired name is left in the schema");
       after.close();
@@ -407,6 +407,41 @@ describe("Store", () => {
       assert.equal(s.getAccount("C1")?.address, "C1");
       assert.throws(() => s.insertClaim(claimRecord({ claimId: "g".repeat(64), state: "claimed" as never })), /CHECK/);
       s.close();
+    });
+
+    it("migrates a v5 file to v6 (tags, nonces, faucet) and keeps every row", () => {
+      const path = join(tmp(), "v5.sqlite");
+      const id = "cd".repeat(32);
+      const first = open(path);
+      first.putAccount({ address: "C1", credentialId: "aa", publicKey: "04", deployTxHash: null, createdAt: 1 });
+      first.insertClaim(claimRecord({ claimId: id, state: "open" }));
+      first.insertHiy({
+        preparedId: "p1", idempotencyKey: "k1", requestHash: "h", from: "CFROM", to: "CTO", amount: 5n, entryXdr: "AAAA", latestLedger: 1, state: "prepared",
+        signedEntryXdr: null, txHash: null, failure: null, strikes: 0, createdAt: 1, updatedAt: 1,
+      });
+      first.close();
+      // Make the file what a v5 relay wrote: none of the v6 tables, and the old version number.
+      const raw = new Database(path);
+      raw.exec("DROP TABLE tags; DROP TABLE released_tags; DROP TABLE signed_nonces; DROP TABLE faucet_grants;");
+      raw.pragma("user_version = 5");
+      raw.close();
+
+      const s = open(path);
+      assert.equal(s.getAccount("C1")?.address, "C1");
+      assert.equal(s.getClaim(id)?.state, "open");
+      assert.equal(s.getHiy("p1")?.amount, 5n);
+      s.insertTag("kemi", "C1", 100);
+      assert.equal(s.getTagOf("C1")?.tag, "kemi");
+      assert.equal(s.useNonce("n1", "C1", 500, 100), true);
+      assert.equal(s.useNonce("n1", "C1", 500, 100), false, "a nonce is single use");
+      assert.equal(s.useNonce("n1", "C1", 900, 600), true, "an expired nonce is forgotten");
+      assert.equal(s.beginFaucetGrant("C1", 5n, 100), true);
+      assert.equal(s.beginFaucetGrant("C1", 5n, 100), false);
+      s.close();
+      const after = new Database(path);
+      assert.equal(after.pragma("user_version", { simple: true }), 6);
+      after.close();
+      open(path).close();
     });
 
     it("refuses a database written by a newer schema", () => {

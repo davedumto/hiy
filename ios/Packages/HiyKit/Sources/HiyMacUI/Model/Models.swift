@@ -125,7 +125,8 @@ public struct HiyCard: Identifiable, Equatable, Sendable {
     /// When the hiy was made. Shown as the time on the card.
     public let createdAt: Date?
     /// What the Details row shows: the other side's account and the transaction. Both optional.
-    public let counterpartAddress: StellarAddress?
+    /// The other side's Hiy tag (`kemi`), when known. A wallet address is never shown to a person.
+    public let counterpartTag: String?
     public let txHash: String?
     /// The voice note that came with the hiy, if any (D-079).
     public var voice: VoiceNote?
@@ -135,11 +136,11 @@ public struct HiyCard: Identifiable, Equatable, Sendable {
 
     public init(
         id: String, direction: Direction, counterpart: String, amount: USDCAmount, reason: String, status: Status, isSample: Bool,
-        claimID: ClaimID? = nil, heldForNonUser: Bool = false, createdAt: Date? = nil, counterpartAddress: StellarAddress? = nil, txHash: String? = nil, voice: VoiceNote? = nil
+        claimID: ClaimID? = nil, heldForNonUser: Bool = false, createdAt: Date? = nil, counterpartTag: String? = nil, txHash: String? = nil, voice: VoiceNote? = nil
     ) {
         self.voice = voice
         self.createdAt = createdAt
-        self.counterpartAddress = counterpartAddress
+        self.counterpartTag = counterpartTag
         self.txHash = txHash
         self.id = id
         self.claimID = claimID

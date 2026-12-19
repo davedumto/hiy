@@ -535,7 +535,7 @@ public final class AppModel {
             let card = HiyCard(
                 id: cardID, direction: hiy.direction == .sent ? .sent : .received, counterpart: person.name, amount: hiy.amount,
                 reason: hiy.reason, status: status, isSample: false, claimID: hiy.claimID,
-                heldForNonUser: hiy.direction == .sent && hiy.counterpart == nil, createdAt: hiy.createdAt, counterpartAddress: person.address)
+                heldForNonUser: hiy.direction == .sent && hiy.counterpart == nil, createdAt: hiy.createdAt, counterpartTag: person.tag)
             var items = threads[conversationID] ?? []
             if let index = items.firstIndex(where: { $0.id == cardID }) {
                 if case .hiy(let existing) = items[index], case .working = existing.status { continue }
@@ -567,7 +567,7 @@ public final class AppModel {
                 let card = HiyCard(
                     id: hiy.id, direction: hiy.direction == .sent ? .sent : .received, counterpart: person.name, amount: hiy.amount,
                     reason: hiy.reason, status: hiy.cardStatus, isSample: false, claimID: nil, heldForNonUser: false,
-                    createdAt: hiy.createdAt, counterpartAddress: hiy.counterpart, txHash: hiy.txHash, voice: hiy.voice)
+                    createdAt: hiy.createdAt, counterpartTag: person.tag, txHash: hiy.txHash, voice: hiy.voice)
                 items.append(.day(id: "day-\(hiy.id)", label: DayLabel.text(for: hiy.createdAt, now: now)))
                 items.append(.hiy(card))
                 threads[conversationID] = items

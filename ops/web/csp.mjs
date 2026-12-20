@@ -24,12 +24,14 @@ export function allHashes(siteDir) {
   return [...new Set(htmlFiles(siteDir).flatMap((f) => inlineScripts(readFileSync(f, "utf8")).map(hashOf)))].sort();
 }
 
-/** Adds the hashes to the script-src of the config's `/(.*)` policy. */
+/** Adds the hashes to the script-src of every content security policy in the config (the strict one for the app and invites, the looser one for the landing page). */
 export function withHashes(config, hashes) {
   const out = structuredClone(config);
-  const rule = out.headers.find((h) => h.source === "/(.*)");
-  const csp = rule.headers.find((h) => h.key === "Content-Security-Policy");
-  csp.value = csp.value.replace(/script-src 'self'/, `script-src 'self' ${hashes.join(" ")}`.trim());
+  for (const rule of out.headers) {
+    for (const header of rule.headers) {
+      if (header.key === "Content-Security-Policy") header.value = header.value.replace(/script-src 'self'/, `script-src 'self' ${hashes.join(" ")}`.trim());
+    }
+  }
   return out;
 }
 

@@ -310,8 +310,8 @@ describe("Vercel config", () => {
     const aasa = JSON.parse(readFileSync(resolve(webRoot, "public/.well-known/apple-app-site-association"), "utf8")) as { webcredentials: { apps: string[] } };
     assert.deepEqual(aasa.webcredentials.apps, ["Y4W9MM8549.app.hiy.mac", "Y4W9MM8549.app.hiy.ios"]);
   });
-  it("the policy source file never allows inline or eval script (only WebAssembly, for the 3D models), and the deploy adds hashes for Next's own inline scripts", () => {
-    const csp = header("/(.*)", "Content-Security-Policy")!;
+  it("the landing page's policy never allows inline or eval script (only WebAssembly, for the 3D models), and the deploy adds hashes for Next's own inline scripts", () => {
+    const csp = header("/", "Content-Security-Policy")!;
     assert.match(csp, /script-src 'self' 'wasm-unsafe-eval';/);
     assert.equal(/script-src[^;]*(unsafe-inline|[^-]unsafe-eval)/.test(csp), false);
     assert.match(csp, /img-src 'self' data: blob:;/);

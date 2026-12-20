@@ -912,3 +912,12 @@
   - **The QR code is made on the page** (`src/wallet/qr.ts`, byte mode, level M, versions 1 to 6; about 250 lines, no library, no network). It was read back by macOS's own QR reader for text of every size it supports, and its tests keep a digest of those codes.
   - **The "Test mode" badge** is on the balance card of the web home and now on the Mac's main balance card (full and compact) too; the Mac's Receive screen now shows the same warning above the address. Same copy keys on both.
 - **Consequences:** the Mac needs a rebuild and a release to carry the warning and badge; nothing else about releases changes.
+
+## D-119: One content security policy per route; web push is not built (Part G)
+
+- **Date:** 2026-12-20
+- **Decision:** CTO (defaults taken).
+  - **Two policies, never both on one path.** `/` (the landing page) keeps the looser one: `script-src 'self' 'wasm-unsafe-eval'` (the 3D models' decoder) and `blob:` for images and connections. Every other path (`/app`, the invite pages `/h/:id` and `/@tag`, `/design`, `/selfcheck`) gets the strict one: `script-src 'self'` plus the hashes of Next's own inline scripts, no `wasm-unsafe-eval`, no `blob:` anywhere in scripts, images from the site and `data:` only, connections to the site and the relay only. `media-src` allows `blob:` so a voice note plays from the page's memory. In `vercel.json` the strict rule is `/:path+` and the loose one is `/`, so no path matches both; the other security headers stay on `/(.*)`. `ops/web/csp.mjs` adds the hashes to both.
+  - **Web push is not built.** It needs a relay route to keep subscriptions, a signing key (a secret), a send path on each hiy or ask, and a real iPhone (iOS 16.4+, installed to the Home Screen) and an Android to test on. None of it can be checked here, and an unchecked push path is worse than none. The apps check every 8 seconds while open. It stays UNVERIFIED and unbuilt; the documents say so.
+  - **PWA colours are the brand's black** (`#000000`) for the splash and the status area, matching the landing page and the web home. The offline shell was already built in Part C: the app page and its scripts are kept, the balance is the last one read and marked "Last known balance", and an unreadable balance says "Balance unavailable", never `$0.00`.
+- **Consequences:** README and PLATFORMS.md carry the web links and the real-versus-mocked table. `docs/web/device-test.md` lists the steps to run on a real iPhone and Android.

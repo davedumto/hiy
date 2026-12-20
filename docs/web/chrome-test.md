@@ -150,3 +150,20 @@ Design page: `/design?screen=receive|receive-got|cash-out` (sample data).
 | Date | Chrome | Steps | Result |
 |------|--------|-------|--------|
 | not run | | F.1 to F.8 | UNVERIFIED (Node tests cover the state, the markup and the QR encoder; the QR was read back by macOS's reader) |
+
+## Part G: install, offline, headers
+
+| # | URL | Do | Expected |
+|---|-----|----|----------|
+| G.1 | `/app` in Chrome (desktop) | DevTools, Application, Manifest | Name "Hiy", start URL `/app`, display standalone, theme and background `#000000`, three icons (192, 512, maskable 512), no warnings. |
+| G.2 | same | Application, Service Workers | `sw.js` activated and running; Cache Storage has `hiy-shell-v1` with `/app`. |
+| G.3 | same | Address bar install icon, Install | Hiy opens in its own window without the address bar. |
+| G.4 | same, signed in | DevTools, Network, Offline, reload | The app opens from the kept copy; the balance is the last one with "Last known balance · As of …" (never `$0.00`); "You're offline". |
+| G.5 | same | Network tab, click the `app` document, Response Headers | `Content-Security-Policy` contains `script-src 'self' 'sha256-…'` and **not** `wasm-unsafe-eval`; `img-src 'self' data:`; `connect-src 'self' https://relay-production-46f25af5.up.railway.app`. |
+| G.6 | `/` (landing) | same | `script-src 'self' 'wasm-unsafe-eval' 'sha256-…'` (it needs it for the 3D models). |
+| G.7 | `/@dumto` (invite) | same | Same strict policy as `/app`. |
+| G.8 | `/app` | Console | No "Refused to ..." Content Security Policy errors while signing in, sending, and playing a voice note. **[FOUNDER: passkey, microphone]** |
+
+| Date | Chrome | Steps | Result |
+|------|--------|-------|--------|
+| not run | | G.1 to G.8 | UNVERIFIED. The headers are checked from the files by Node tests (`test/csp.routes.test.ts`) and, after the deploy, with `curl -I` (see the report). |

@@ -17,7 +17,7 @@ export const PENDING_JSON = "shared/copy/pending.json";
 export const BUNDLED_COPY = "ios/Packages/HiyKit/Sources/HiyCore/Resources/copy-en.json";
 
 /** Keys under these prefixes may use the chain words, because the screens they belong to may (D-053). */
-export const CHAIN_WORD_KEY_PREFIXES = ["receive.outside.", "settings.about.", "details.", "debug."];
+export const CHAIN_WORD_KEY_PREFIXES = ["receive.outside.", "settings.about.", "details.", "debug.", "web.landing.footer."];
 
 /** Shared keys have two parts; every other key is feature.screen.element or longer. */
 export const SHARED_KEY_FEATURES = ["common", "error"];
@@ -84,6 +84,11 @@ const SCREEN_WEB_HTML = /^web\/passkey-domain\/(index|app\/index|invite\/index)\
 const COPY_KEY_USERS = [/^ios\/Packages\/HiyKit\/Sources\/.*\.swift$/, /^web\/passkey-domain\/src\/.*\.(ts|tsx)$/, /^shared\/core\/src\/.*\.ts$/];
 const isKeyUser = (file) => COPY_KEY_USERS.some((re) => re.test(file));
 
+/** The copy keys a web page names with `{{copy:key}}` tokens; the build fills them from en.json. */
+export function htmlCopyKeys(html) {
+  return [...html.matchAll(/\{\{copy:([^}\s]+)\}\}/g)].map((m) => m[1]);
+}
+
 /** The string literals on one line of TypeScript: "...", '...' and `...` (interpolations removed), comments skipped. */
 export function tsLiterals(line) {
   const out = [];
@@ -125,7 +130,8 @@ export function copyLint(root) {
   }
   const keys = new Set(Object.keys(copy));
   const check = (file, line, text) => {
-    if (keys.has(text) || looksLikeIdentifier(text)) return;
+    // A {{copy:key}} token is the key's text, which the en.json check above already covers.
+    if (keys.has(text) || looksLikeIdentifier(text) || /^(\{\{copy:[^}\s]+\}\}\s*)+$/.test(text)) return;
     for (const word of bannedWordsIn(text)) hits.push({ rule: "copy", file, line, text: `"${text}" uses "${word}"` });
   };
   for (const file of trackedFiles(root)) {
@@ -297,6 +303,15 @@ export function keyLint(root) {
       if (/^\s*\/\//.test(line)) return;
       for (const text of literals(line)) {
         if (!/^[a-z][A-Za-z0-9]*(\.[A-Za-z0-9]+)+$/.test(text) || !features.has(text.split(".")[0])) continue;
+        if (!(text in copy)) hits.push({ rule: "key", file, line: i + 1, text: `"${text}" is not in en.json` });
+        else used.set(text, `${file}:${i + 1}`);
+      }
+    });
+  }
+  for (const file of trackedFiles(root)) {
+    if (!SCREEN_WEB_HTML.test(file) && !/^web\/passkey-domain\/.*\.html$/.test(file)) continue;
+    (readText(root, file) ?? "").split("\n").forEach((line, i) => {
+      for (const text of htmlCopyKeys(line)) {
         if (!(text in copy)) hits.push({ rule: "key", file, line: i + 1, text: `"${text}" is not in en.json` });
         else used.set(text, `${file}:${i + 1}`);
       }

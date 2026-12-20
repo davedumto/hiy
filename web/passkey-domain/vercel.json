@@ -1,6 +1,27 @@
 {
   "cleanUrls": false,
   "trailingSlash": false,
+  "framework": null,
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "rewrites": [
+    {
+      "source": "/app",
+      "destination": "/app/index.html"
+    },
+    {
+      "source": "/app/:path*",
+      "destination": "/app/index.html"
+    },
+    {
+      "source": "/h/:id",
+      "destination": "/invite/index.html"
+    },
+    {
+      "source": "/@:tag",
+      "destination": "/invite/index.html"
+    }
+  ],
   "headers": [
     {
       "source": "/.well-known/apple-app-site-association",
@@ -10,9 +31,36 @@
           "value": "application/json"
         }
       ]
+    },
+    {
+      "source": "/assets/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self' https://relay-production-46f25af5.up.railway.app; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        },
+        {
+          "key": "Permissions-Policy",
+          "value": "publickey-credentials-get=(self), publickey-credentials-create=(self), microphone=(self), camera=(), geolocation=()"
+        }
+      ]
     }
-  ],
-  "outputDirectory": "public",
-  "framework": null,
-  "buildCommand": ""
+  ]
 }

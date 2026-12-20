@@ -104,3 +104,22 @@ describe("design tokens", () => {
     assert.equal(css.split("\n").filter((l) => l.startsWith("  --")).length, vars.size);
   });
 });
+
+describe("tags and hiyve ids", () => {
+  it("normalise the way the relay does, for every shape of input", async () => {
+    const { normalizeTag: relayNormalize } = await import("../../../relay/src/server/tags.ts");
+    const { normalizeTag, HIYVE_ID_PATTERN } = await import("../src/index.ts");
+    const inputs = ["@Kemi_01", "kemi_01", " @tobi ", "ab", "abc", "a".repeat(20), "a".repeat(21), "@", "", "ke mi", "kemi!", "KÉMI", "@@kemi", "٣٣٣", "a-b-c", "@ABC"];
+    for (const input of inputs) {
+      let expected: string | null;
+      try {
+        expected = relayNormalize(input.trim());
+      } catch {
+        expected = null;
+      }
+      assert.equal(normalizeTag(input), expected, JSON.stringify(input));
+    }
+    assert.match("0123456789abcdef", HIYVE_ID_PATTERN);
+    for (const bad of ["0123456789ABCDEF", "0123456789abcde", "0123456789abcdefa", "xyz"]) assert.doesNotMatch(bad, HIYVE_ID_PATTERN);
+  });
+});

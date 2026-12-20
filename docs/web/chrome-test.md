@@ -34,3 +34,26 @@ What only a real browser can prove, and where it is scheduled:
 | Date | Chrome | Steps | Result |
 |------|--------|-------|--------|
 | not run | | A.4, A.5 | UNVERIFIED |
+
+## Part B: landing page and invite pages
+
+Open each URL in a fresh tab. **Lighthouse (B.9) needs the founder**: DevTools, Lighthouse tab, Mobile, categories Performance and Accessibility.
+
+| # | URL | Do | Expected |
+|---|-----|----|----------|
+| B.1 | `https://hiy-passkey.vercel.app/` | Look at the first screen | Headline "Your money in dollars, moving between your people." Honey line "Hiy me $20." Two buttons: "Open Hiy on the web", "Get Hiy for Mac". A card reading "You hiy'd Tobi $20.00". |
+| B.2 | same | Scroll | "How it works" with three numbered cards, then "Bills are easier together" with a seven-cell honeycomb whose cells fill honey one by one and the line "Sweet. Everyone's in.", then "Honest about where we are", then the footer "Testnet only. Ramps are in test mode." and "Hiy. Living the Hiylife." |
+| B.3 | same | Click "Open Hiy on the web" (header or hero) | Goes to `/app`: "Hiy on the web is on its way" and a "Back to the front page" button (until Part C) |
+| B.4 | same | Click "Get Hiy for Mac" | Opens `https://github.com/davedumto/hiy/releases/latest`, the newest release with the DMG |
+| B.5 | same, narrow window (about 390 wide) | Resize, or open DevTools device mode | One column, no sideways scroll, every button at least 44 high |
+| B.6 | same | Press Tab once, then Enter | A "Skip to content" link appears, and Enter jumps to the main content; every focused item shows a honey ring |
+| B.7 | `https://hiy-passkey.vercel.app/@Tobi` | Read the page | "@tobi invited you to Hiy" (the tag is lower-cased), tab title the same; "Continue on the web" links to `/app?invite=tag:tobi`; "Open in Hiy for Mac" links to `hiy://send?to=@tobi`. **[FOUNDER]** with Hiy for Mac installed, click it: Chrome asks to open Hiy and the amount sheet opens filled with @tobi. |
+| B.8 | `https://hiy-passkey.vercel.app/h/0123456789abcdef`, then `/h/nope`, then `/@ab` | Read each | First: "You're invited to a hiyve" with the same two buttons. The other two: "This link doesn't look right" and "Open Hiy on the web". |
+| B.9 | `/` | **[FOUNDER]** DevTools, Lighthouse, Mobile, Performance and Accessibility | Both at least 90. Record the numbers. |
+| B.10 | Paste `https://hiy-passkey.vercel.app/` into a chat or a link-preview checker | | A preview with the dark card, the headline, "Hiy me $20." and the honeycomb (image `/og.png`, 1200 by 630) |
+| B.11 | `/.well-known/apple-app-site-association` | Open | JSON naming `Y4W9MM8549.app.hiy.mac` and `.ios` (unchanged) |
+| B.12 | any page, DevTools Console | Reload | No errors, no blocked-by-CSP messages |
+
+| Date | Chrome | Steps | Result |
+|------|--------|-------|--------|
+| 2026-12-20 | Claude in Chrome (founder's Chrome), local build and live site | B.1 (first screen, local), B.7 (live `/@Tobi` text and both link targets) | seen: pass. All other steps UNVERIFIED. |

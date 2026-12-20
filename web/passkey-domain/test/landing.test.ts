@@ -26,6 +26,10 @@ describe("copy and tokens", () => {
 describe("the landing stylesheet", () => {
   const rootRule = /\.lp\{([^}]*)\}/.exec(lpCss)![1]!;
   const defined = new Map([...rootRule.matchAll(/(--[a-z-]+):([^;]+)/g)].map((m) => [m[1]!, m[2]!.trim()]));
+  it("has balanced braces, so one slip cannot switch off every rule after it", () => {
+    const code = lpCss.replace(/\/\*[\s\S]*?\*\//g, "");
+    assert.equal(code.split("{").length, code.split("}").length);
+  });
   it("defines every variable it uses on .lp", () => {
     for (const m of lpCss.matchAll(/var\((--[a-z0-9-]+)/g)) assert.ok(defined.has(m[1]!), `${m[1]} is not defined`);
   });

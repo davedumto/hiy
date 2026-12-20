@@ -69,8 +69,13 @@ extension AppModel {
     /// Shows `asks` in the threads: one card per ask, in the conversation of the person on the other side.
     public func applyAsks(_ asks: [Ask], now: Date) {
         var paidByOther = false
+        var arrivals: [Arrival] = []
         for ask in asks.reversed() {
             let person = person(forAddress: ask.counterpart, key: "ask-\(ask.id)")
+            // Someone asking this wallet for money, seen for the first time after the first read.
+            if asksLoaded, ask.role == .payer, ask.state == .open, seenAskStates[ask.id] == nil {
+                arrivals.append(Arrival(kind: .ask, name: person.name, amount: ask.amount.dollarsDisplay, reason: ask.reason))
+            }
             let conversationID = conversationID(for: person)
             ensureConversation(conversationID, for: person)
             var card = AskCard(ask: ask, counterpart: person.name)
@@ -87,6 +92,8 @@ extension AppModel {
             seenAskStates[ask.id] = ask.state
         }
         knownAsks = asks
+        asksLoaded = true
+        for arrival in arrivals { onArrival?(arrival) }
         if paidByOther { refreshBalance() }
     }
 

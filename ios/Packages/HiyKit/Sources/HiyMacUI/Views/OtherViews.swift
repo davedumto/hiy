@@ -173,6 +173,13 @@ struct SettingsScreen: View {
                             .onChange(of: sample) { _, new in model.sampleDataOn = new }
                     }
                     #endif
+                    if model.canCheckForUpdates {
+                        GroupedList {
+                            settingRow(model.updateReady.map { Copy.text("settings.list.updateReady", ["version": $0]) } ?? Copy.text("settings.list.checkUpdates")) {
+                                if model.updateReady != nil { model.installUpdate() } else { model.onCheckForUpdates?() }
+                            }
+                        }
+                    }
                     GroupedList {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(Copy.text("settings.about.title")).font(Theme.font(Theme.Size.body, Theme.Weight.button)).foregroundStyle(Theme.Text.secondary)
@@ -180,6 +187,9 @@ struct SettingsScreen: View {
                                  ? Copy.text("settings.about.enclave")
                                  : Copy.text("settings.about.software"))
                                 .font(Theme.font(Theme.Size.small)).foregroundStyle(Theme.Text.tertiary)
+                            if let version = model.appVersion {
+                                Text(Copy.text("settings.about.version", ["version": version])).font(Theme.font(Theme.Size.small)).foregroundStyle(Theme.Text.tertiary)
+                            }
                         }.frame(maxWidth: .infinity, alignment: .leading).padding(16)
                     }
                     GroupedList {

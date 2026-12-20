@@ -23,27 +23,20 @@ A release must open the wallet the previous release made (`docs/ops/upgrade-safe
 5. In the new build make a hiy to the dev friend (`docs/dev-friend.md`) with Touch ID. It must send, and `npm run dev:friend -- status` must show it arrived.
 6. Compare the three container files (descriptor, key file, faces) with the backup: unchanged except for what the new build wrote on purpose.
 
-## Updates (D-102)
+## Publish (D-102)
 
-Installed copies of 0.1.4 and newer update themselves from `appcast.xml` on `main`. After the upgrade test passes:
+Every installed app finds a release through the update feed within the hour, so nothing is published by hand any more:
 
-1. Publish the disk image first (below). The feed points at that file, so it must exist before the feed does.
-2. `ops/release/add-to-appcast.sh build/release/Hiy-<version>-mac.dmg` signs the image with the update key in this Mac's login keychain (account `hiy`) and adds the item to `appcast.xml`. It prints the version and build number and does not commit.
-3. Commit and push `appcast.xml` to `main`. Installed apps see the update within the hour.
+1. Build, then run the upgrade test above on that exact image.
+2. Make sure the encrypted backup of the update key exists (once, `docs/ops/update-signing.md`).
+3. Record the test: `ops/release/record-upgrade-test.sh --dmg build/release/Hiy-<version>-mac.dmg --backup <backup folder> --address C... --expect-tag <tag> --touch-id-sent`. Commit the record (`ops/release/upgrade-tests/<version>.txt`) and merge to `main`, pushed.
+4. Write the release notes to a file, then `ops/release/publish-mac.sh <version> --notes-file <file>`. It refuses unless the record passes for this exact image, the identity check passes, `main` is clean and equal to `origin/main`, and neither the release nor the feed entry exists. Then it signs the image with the update key (click Always Allow on the keychain dialog), creates the GitHub release, checks the file downloads, and pushes the feed entry last.
 
-Try an update on this Mac before publishing: build the new version, run the script with `APPCAST=<a copy of appcast.xml>`, serve that folder (`python3 -m http.server`), change the item's URL to the local server, and `defaults write app.hiy.mac HIYUpdateFeedURL http://127.0.0.1:<port>/appcast.xml` (delete the key afterwards). A build number must be higher than the installed one; each `build-mac.sh` run makes a new one.
+If it stops after signing, `appcast.xml` has an uncommitted entry: `git show HEAD:appcast.xml > appcast.xml`. The gates are tested by `ops/release/test-release-gates.sh`.
 
-The private key must not be lost: without it no update can be signed and every installed copy would need a manual download once more. Back it up (Keychain Access, "Sparkle" or the `hiy` item, export) to somewhere private, never the repository.
+Try an update on this Mac before publishing: build the new version, run `add-to-appcast.sh` with `APPCAST=<a copy of appcast.xml>`, serve that folder (`python3 -m http.server`), change the item's URL to the local server, and `defaults write app.hiy.mac HIYUpdateFeedURL http://127.0.0.1:<port>/appcast.xml` (delete the key afterwards). A build number must be higher than the installed one; each `build-mac.sh` run makes a new one.
 
-## Publish (you do this; nothing here publishes)
-
-    cd build/release
-    shasum -a 256 -c Hiy-0.1.1-mac.dmg.sha256
-    gh release create v0.1.1 Hiy-0.1.1-mac.dmg Hiy-0.1.1-mac.dmg.sha256 \
-      --title "Hiy 0.1.1 for Mac (testnet)" \
-      --notes "Testnet only: test USDC, no real money. Not notarized: follow Install Hiy for Mac in the README. SHA-256 in the .sha256 file."
-
-Then put the release address into the README (the placeholder in "Install Hiy for Mac"). The repository has no remote yet, so a remote on GitHub has to exist first.
+The update key: `docs/ops/update-signing.md` (where it is, the encrypted backup, what a loss costs).
 
 ## What the build points at
 

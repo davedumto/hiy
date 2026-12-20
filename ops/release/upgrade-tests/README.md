@@ -1,0 +1,1 @@
+One file per release, `<version>.txt`, written by `ops/release/record-upgrade-test.sh` after the upgrade test in `docs/releasing.md` and committed with the release. `ops/release/publish-mac.sh` refuses without a passing record for the exact disk image it is about to publish. Records for 0.1.0 to 0.1.5 predate this and are in the table in `docs/ops/upgrade-safety.md`.

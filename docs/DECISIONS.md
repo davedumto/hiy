@@ -782,6 +782,8 @@
 
 ## D-100: Automatic updates and encrypted chat come after the hackathon
 
+- **Superseded in part:** automatic updates were built on 2026-12-20, see D-102 (below). Encrypted chat stays after the hackathon.
+
 - **Date:** 2026-12-20
 - **Decision:** CTO. Sparkle updates (a new signing key, a new dependency) and end-to-end encrypted chat are post-hackathon. `docs/plans/chat-and-updates.md` keeps the plan. Until then a tester downloads each release by hand. Chat through iCloud (CloudKit, the way Hoy does it) is not possible without the paid Apple Developer Program.
 - **Note:** the repository was made public on 2026-12-20 (it was private when this was written down), so a feed on `raw.githubusercontent.com` would reach testers; that is no longer a reason to wait.
@@ -800,3 +802,7 @@
 - **Decision:** CTO. The app checks `appcast.xml` on `main` (raw.githubusercontent.com/davedumto/hiy) every hour and at launch, downloads a newer version in the background, checks its signature, and installs it when the app quits. A popover banner ("Hiy 0.1.5 is ready", Restart to update) and the menu item "Restart to Update" install it at once; "Check for Updates…" in the menu asks now. An update is accepted only if it is signed with the private half of the key whose public half is `SUPublicEDKey` in the Info.plist; the private half lives only in the login keychain of the Mac that publishes (account `hiy`) and is never committed, printed or put in CI. Build numbers are the UTC time (`CFBundleVersion`), because the updater compares those.
 - **What changed in the code identity:** the entitlements gain `com.apple.security.temporary-exception.mach-lookup.global-name` for Sparkle's two helper services (`app.hiy.mac-spks`, `-spki`), as a sandboxed app needs. The signing identifier is still `app.hiy.mac`, still ad hoc, so the container owner record (D-097) is unchanged. `ops/release/identity-baseline.txt` was changed on purpose; the upgrade test is recorded in `docs/ops/upgrade-safety.md`.
 - **Limits:** 0.1.3 and older have no updater, so 0.1.4 is installed by hand once. The feed is as live as `main`: a release is found only after `appcast.xml` is pushed. Not notarized, so a replaced app is still ad hoc; the signature that matters to the updater is the EdDSA one. Chat stays post-hackathon (D-100).
+- **Confirmed:** 0.1.4 updated itself to 0.1.5 through the live feed on both of the CTO's Macs (reported 2026-12-20). The update key, what happens if it is lost, and how to back it up are in `docs/ops/update-signing.md`.
+- **Gate:** because every release now reaches every tester without anyone choosing it, `ops/release/publish-mac.sh` is the way to publish. It refuses unless a passing upgrade-test record exists for the exact disk image (`ops/release/record-upgrade-test.sh`, `check-record.sh`), the identity check passes, `main` is clean and equal to `origin/main`, and the release and feed entry do not exist yet. A person still has to attest the Touch ID send (`--touch-id-sent`). The gate is tested by `ops/release/test-release-gates.sh`.
+- **Key rotation:** Sparkle documents rotation only for apps signed with an Apple Developer ID. Hiy is ad hoc signed, so a lost or stolen key means a manual download for every tester once. Revisit with D-097 if an Apple Developer Program membership is bought.
+

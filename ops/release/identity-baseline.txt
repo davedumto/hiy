@@ -2,4 +2,4 @@ identifier=app.hiy.mac
 signature=adhoc
 team=not set
 bundle-id=app.hiy.mac
-entitlements=com.apple.security.app-sandbox com.apple.security.device.audio-input com.apple.security.get-task-allow com.apple.security.network.client
+entitlements=com.apple.security.app-sandbox com.apple.security.device.audio-input com.apple.security.get-task-allow com.apple.security.network.client com.apple.security.temporary-exception.mach-lookup.global-name

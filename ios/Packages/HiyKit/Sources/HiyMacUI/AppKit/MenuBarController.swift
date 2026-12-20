@@ -23,9 +23,12 @@ public final class MenuBarController: NSObject, NSWindowDelegate {
     private let pathMonitor = NWPathMonitor()
     /// Set while the window is closed by its own close button, so collapsing does not also pop the popover open.
     private var closingFromWindowButton = false
+    /// Keeps the app up to date; nil in tests.
+    private let updater: (any Updating)?
 
-    public init(model: AppModel, receiveChime: any Chime = SystemChime(), notifier: any ArrivalNotifier = SystemNotifier()) {
+    public init(model: AppModel, receiveChime: any Chime = SystemChime(), notifier: any ArrivalNotifier = SystemNotifier(), updater: (any Updating)? = nil) {
         self.model = model
+        self.updater = updater
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         super.init()
 
@@ -55,6 +58,11 @@ public final class MenuBarController: NSObject, NSWindowDelegate {
         (notifier as? SystemNotifier)?.onOpen = { [weak self] in self?.showPopover() }
         model.onExpandedChanged = { [weak self] expanded in self?.expandedChanged(expanded) }
         model.onPopoverHeightChanged = { [weak self] height in self?.resizePanel(toHeight: height) }
+        if let updater {
+            updater.onUpdateReady = { [weak model] version in model?.updateIsReady(version: version) }
+            model.onInstallUpdate = { [weak updater] in updater?.installReadyUpdate() }
+            model.onCheckForUpdates = { [weak updater] in updater?.checkForUpdates() }
+        }
         startReachability()
     }
 
@@ -289,6 +297,11 @@ public final class MenuBarController: NSObject, NSWindowDelegate {
         menu.addItem(.separator())
         menu.addItem(item(Copy.text("menu.item.open"), #selector(openHiy)))
         menu.addItem(item(Copy.text("menu.item.settings"), #selector(openSettings), key: ","))
+        if let version = model.updateReady {
+            menu.addItem(item(Copy.text("menu.item.updateReady", ["version": version]), #selector(installUpdate)))
+        } else if updater != nil {
+            menu.addItem(item(Copy.text("menu.item.checkUpdates"), #selector(checkForUpdates)))
+        }
         menu.addItem(item(Copy.text("menu.item.quit"), #selector(quit), key: "q"))
         statusItem.menu = menu
         statusItem.button?.performClick(nil)
@@ -312,6 +325,8 @@ public final class MenuBarController: NSObject, NSWindowDelegate {
     @objc private func search() { showPopover(); model.push(.info(Copy.text("home.toolbar.search"))) }
     @objc private func openHiy() { showPopover() }
     @objc private func openSettings() { showPopover(); model.push(.settings) }
+    @objc private func installUpdate() { model.installUpdate() }
+    @objc private func checkForUpdates() { model.onCheckForUpdates?() }
     @objc private func quit() { NSApp.terminate(nil) }
 
     @objc private func openConversation(_ sender: NSMenuItem) {

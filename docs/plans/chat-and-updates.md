@@ -5,7 +5,7 @@ Written 2026-12-20. Nothing here is built yet except where it says so. Decisions
 ## Order
 
 1. Hide the text box in real conversations (small, honest, same day). **Done 2026-12-20 (D-098).**
-2. Automatic updates (about one day, needs two approvals, see below). **Post-hackathon (D-100).**
+2. Automatic updates (about one day, needs two approvals, see below). **Built 2026-12-20 (D-102); the approvals were given.**
 3. Encrypted chat (about two days). **Post-hackathon (D-100).**
 
 ## 1. Hide the text box (done)

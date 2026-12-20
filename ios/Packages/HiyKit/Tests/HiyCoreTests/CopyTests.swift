@@ -82,7 +82,7 @@ final class CopyTests: XCTestCase {
     func testEveryPlaceholderIsOneTheCodeKnows() throws {
         let known: Set<String> = [
             "name", "amount", "title", "count", "tag", "suggestion", "organizer", "biometric", "limit", "n", "settled", "total",
-            "countdown", "reason", "duration", "verb", "time", "max", "paid",
+            "countdown", "reason", "duration", "verb", "time", "max", "paid", "version",
         ]
         for key in try canonical().keys {
             for placeholder in Copy.placeholders(in: key) { XCTAssertTrue(known.contains(placeholder), "\(key) uses {\(placeholder)}") }

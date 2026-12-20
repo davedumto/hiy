@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The update feed the Mac app reads (Info.plist SUFeedURL), served raw off main at
+     raw.githubusercontent.com/davedumto/hiy/main/appcast.xml. Newest item first. Added to by
+     ops/release/add-to-appcast.sh after a release is published; see docs/releasing.md. -->
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+  <channel>
+    <title>Hiy for Mac</title>
+  </channel>
+</rss>

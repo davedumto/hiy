@@ -126,6 +126,8 @@ final class SnapshotTests: XCTestCase {
         XCTAssertEqual(m.hiyConversations.count, 1)
         // The dropdown opens on the list of chats, with Hiy and Ask, not on a chat.
         try render(PopoverRootView(model: m), size: PopoverRootView.size, name: "popover-home-list")
+        m.updateIsReady(version: "0.1.5")
+        try render(PopoverRootView(model: m), size: PopoverRootView.size, name: "popover-home-update-ready")
         m.select(m.hiyConversations[0])
         try render(PopoverRootView(model: m), size: PopoverRootView.size, name: "popover-thread-real-no-note-box")
     }

@@ -58,6 +58,7 @@ struct PopoverHomeList: View {
             .padding(.horizontal, 6).padding(.top, 8).padding(.bottom, 6)
             BalanceHeader(model: model, style: .compact).padding(.top, 2)
             if !model.isOnline { OfflineBanner() }
+            if let version = model.updateReady { UpdateBanner(version: version) { model.installUpdate() } }
             HStack(spacing: 10) {
                 homeButton(Copy.text("home.actions.hiy"), isPrimary: true) { model.choosePayee() }
                 if model.asksEnabled { homeButton(Copy.text("home.actions.ask"), isPrimary: false) { model.choosePayee(asking: true) } }
@@ -401,3 +402,25 @@ private struct MenuGlass: ViewModifier {
 }
 
 
+
+
+/// "Hiy 0.1.5 is ready": an update is downloaded and waits for a restart (D-102).
+struct UpdateBanner: View {
+    let version: String
+    let install: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(Copy.text("update.banner.title", ["version": version])).font(Theme.font(Theme.Size.body + 1, Theme.Weight.button)).foregroundStyle(Theme.Text.primary)
+            Spacer(minLength: 4)
+            Button(action: install) {
+                Text(Copy.text("update.banner.restart")).font(Theme.font(Theme.Size.body, Theme.Weight.button)).foregroundStyle(Theme.Action.primaryButtonText)
+                    .padding(.horizontal, 12).frame(height: 30).background(Theme.Action.primaryButtonBackground, in: Capsule())
+            }.buttonStyle(.plain)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .background(Theme.Surface.fill2, in: RoundedRectangle(cornerRadius: Theme.Radius.groupedList))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.groupedList).stroke(Theme.Surface.frameRim, lineWidth: 1))
+        .padding(.top, 10).padding(.horizontal, 4)
+    }
+}

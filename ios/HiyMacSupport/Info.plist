@@ -21,6 +21,19 @@
 	<string>Hiy</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Hiy listens only while you hold the button to record a voice note.</string>
+	<!-- Updates (D-102). The feed is the appcast.xml on main; an update is accepted only if it is signed with the private half of this key. -->
+	<key>SUFeedURL</key>
+	<string>https://raw.githubusercontent.com/davedumto/hiy/main/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>brYeS+vq6eLlFYZZw8f87v1Tr26ys4isj4mDDiaMqHk=</string>
+	<key>SUEnableInstallerLauncherService</key>
+	<true/>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUAutomaticallyUpdate</key>
+	<true/>
+	<key>SUScheduledCheckInterval</key>
+	<integer>3600</integer>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.finance</string>
 	<!-- A test relay on this Mac runs over plain HTTP. Local networking only; nothing else is exempt from ATS (the hosted relay is https). -->

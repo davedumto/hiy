@@ -317,5 +317,9 @@
   "notify.hiy.title": "{name} hiy'd you {amount}",
   "notify.ask.title": "{name} asked you for {amount}",
   "notify.hiy.bodyNoReason": "Open Hiy to see it.",
-  "friendbot.chat.name": "Friendbot"
+  "friendbot.chat.name": "Friendbot",
+  "update.banner.title": "Hiy {version} is ready",
+  "update.banner.restart": "Restart to update",
+  "menu.item.checkUpdates": "Check for Updates…",
+  "menu.item.updateReady": "Restart to Update to {version}"
 }

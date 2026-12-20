@@ -32,6 +32,8 @@ let package = Package(
         // XDR types (credentials v2, the v2 host preimage, ScVal) and the XDR encoder. Pinned exactly:
         // docs/spikes/D-soneso-v2.md checked this version against the golden vectors.
         .package(url: "https://github.com/Soneso/stellar-ios-mac-sdk", exact: "3.18.0"),
+        // Automatic updates for the Mac app (D-102). The same version the author's other menu bar app ships with.
+        .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.0"),
     ],
     targets: [
         .target(
@@ -52,7 +54,10 @@ let package = Package(
         .target(name: "HiyOnboardingUI", dependencies: ["HiyOnboarding", "HiyCore"], swiftSettings: strict),
         .target(
             name: "HiyMacUI",
-            dependencies: ["HiyCore", "HiyPasskey", "HiyStellar", "HiyOnboarding", "HiyOnboardingUI"],
+            dependencies: [
+                "HiyCore", "HiyPasskey", "HiyStellar", "HiyOnboarding", "HiyOnboardingUI",
+                .product(name: "Sparkle", package: "Sparkle"),
+            ],
             resources: [.copy("Resources/colors.json"), .copy("Resources/Icons")],
             swiftSettings: strict
         ),

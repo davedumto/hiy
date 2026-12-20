@@ -34,7 +34,7 @@ final class MenuBarControllerTests: XCTestCase {
         let (c, _) = try await controller()
         let button = try XCTUnwrap(c.statusItemForTesting.button)
         let image = try XCTUnwrap(button.image)
-        XCTAssertEqual(image.size, NSSize(width: 18, height: 18))
+        XCTAssertEqual(image.size, NSSize(width: MenuBarController.statusImageSide, height: MenuBarController.statusImageSide))
         let panel = c.panelForTesting
         XCTAssertEqual(panel.contentRect(forFrameRect: panel.frame).size, NSSize(width: 424, height: 652))
         XCTAssertTrue(panel.styleMask.contains(.borderless))
@@ -175,9 +175,23 @@ final class MenuBarControllerTests: XCTestCase {
         XCTAssertFalse(c.isPanelShown, "closing the window does not also open the popover")
     }
 
-    func testTheStatusImageFallbackStillDraws() {
+    func testTheStatusImageIsACircleWithTheNameCutOut() throws {
+        let side = Int(MenuBarController.statusImageSide)
         let image = MenuBarController.statusImage()
-        XCTAssertGreaterThan(image.size.width, 0)
+        XCTAssertTrue(image.isTemplate, "macOS tints it like the other menu bar icons")
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: side * 2, pixelsHigh: side * 2, bitsPerSample: 8, samplesPerPixel: 4,
+                                   hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        image.draw(in: NSRect(x: 0, y: 0, width: side * 2, height: side * 2))
+        NSGraphicsContext.restoreGraphicsState()
+        XCTAssertEqual(rep.colorAt(x: 0, y: 0)?.alphaComponent ?? 1, 0, accuracy: 0.01, "corners are clipped away")
+        XCTAssertGreaterThan(rep.colorAt(x: side, y: 4)?.alphaComponent ?? 0, 0.9, "the circle is solid")
+        var cutOut = 0
+        for y in (side / 2)..<(side * 3 / 2) {
+            for x in (side / 2)..<(side * 3 / 2) where (rep.colorAt(x: x, y: y)?.alphaComponent ?? 1) < 0.1 { cutOut += 1 }
+        }
+        XCTAssertGreaterThan(cutOut, 20, "the letters are cut out of the middle")
     }
 
     func testPopoverOpensQuicklyOnceBuilt() async throws {

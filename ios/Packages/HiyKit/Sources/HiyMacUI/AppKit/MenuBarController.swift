@@ -59,21 +59,21 @@ public final class MenuBarController: NSObject, NSWindowDelegate {
         button.setAccessibilityLabel(Copy.text("common.brand"))
     }
 
-    /// The app icon from the design assets at menu bar size. If the SVG ever fails to load, the word "Hiy" is drawn
-    /// instead, so the item never ends up invisible.
+    /// The menu bar icon: a solid circle with "Hiy" cut out of it, as a template image so macOS tints it like the other
+    /// icons (white on a dark bar, black on a light one). Drawn here so it never depends on an image loading.
+    static let statusImageSide: CGFloat = 20
+
     static func statusImage() -> NSImage {
-        if let icon = HiyIcon.appIcon.image {
-            let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { rect in
-                icon.draw(in: rect)
-                return true
-            }
-            image.isTemplate = false
-            return image
-        }
-        let text = NSAttributedString(string: Copy.text("common.brand"), attributes: [.font: NSFont.systemFont(ofSize: 11, weight: .heavy)])
-        let image = NSImage(size: NSSize(width: 22, height: 18), flipped: false) { rect in
+        let side = statusImageSide
+        let text = NSAttributedString(string: Copy.text("common.brand"), attributes: [
+            .font: NSFont.systemFont(ofSize: 10, weight: .heavy), .foregroundColor: NSColor.black])
+        let image = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
+            NSColor.black.setFill()
+            NSBezierPath(ovalIn: rect).fill()
+            NSGraphicsContext.current?.compositingOperation = .clear
             let size = text.size()
             text.draw(at: NSPoint(x: (rect.width - size.width) / 2, y: (rect.height - size.height) / 2))
+            NSGraphicsContext.current?.compositingOperation = .sourceOver
             return true
         }
         image.isTemplate = true

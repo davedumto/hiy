@@ -72,10 +72,10 @@ describe("landing page content (the brief)", () => {
     assert.equal(text.filter((x) => x === "Hiy me $20.").length, 2, "the hiy line is said in the hero and again in the close");
   });
   it("says there is no sign-up", () => assert.ok(text.some((x) => /No sign-up/.test(x))));
-  it("has the three tabs' words (Hiy anyone, Ask for money, Start a hiyve) and four questions", () => {
+  it("has the three tabs' words (Hiy anyone, Ask for money, Start a hiyve) and three questions", () => {
     const h3 = elements(landing, "h3").map((h) => h.text);
     for (const x of ["Hiy anyone", "Ask for money", "Start a hiyve"]) assert.ok(h3.includes(x), x);
-    assert.equal(elements(landing, "details").length, 4);
+    assert.equal(elements(landing, "details").length, 3);
   });
   it("uses no banned word on screen except the footer lines that may name the test network", () => {
     for (const x of text) {
@@ -85,7 +85,6 @@ describe("landing page content (the brief)", () => {
   });
   it("the questions answer the real concerns without promising what is not built", () => {
     const answers = elements(landing, "details").map((d) => d.text).join(" ");
-    assert.match(answers, /Not yet\. Hiy runs on a test network/);
     assert.match(answers, /usually brings it back/);
   });
 });

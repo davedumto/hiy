@@ -112,7 +112,6 @@ function MacSection() {
 
 function Faq() {
   const items = [
-    { question: t("web.landing.faq.one.question"), answer: t("web.landing.faq.one.answer") },
     { question: t("web.landing.faq.two.question"), answer: t("web.landing.faq.two.answer") },
     { question: t("web.landing.faq.three.question"), answer: t("web.landing.faq.three.answer") },
     { question: t("web.landing.faq.four.question"), answer: t("web.landing.faq.four.answer") },

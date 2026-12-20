@@ -7,6 +7,7 @@ export * from "./entry.ts";
 export * from "./guard.ts";
 export * from "./signature.ts";
 export * from "./signedRequest.ts";
+export * from "./tag.ts";
 export * from "./tokens.ts";
 export * from "./usdc.ts";
 export * from "./xdrHelpers.ts";

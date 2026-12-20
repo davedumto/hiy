@@ -9,7 +9,7 @@ import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   ALL_LINTS, bannedWordsIn, copyLint, glossaryLint, identifierWords, keyLint, keyShapeProblem, retiredWordsIn, sprayLint, swiftLiterals,
-  syncCheck, withoutComment, tsLiterals, htmlTexts,
+  syncCheck, withoutComment, tsLiterals, htmlTexts, htmlCopyKeys,
 } from "./lint-lib.mjs";
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -225,13 +225,17 @@ describe("web screens (D-112)", () => {
     assert.deepEqual(htmlTexts(html), ["Hiy", "Your money", "A hiyve", "Hiy me $20."]);
   });
 
+  it("reads copy tokens from a page", () => {
+    assert.deepEqual(htmlCopyKeys("<h1>{{copy:web.a.b}}</h1><p>{{copy:web.c.d}} {{tokens}}</p>"), ["web.a.b", "web.c.d"]);
+  });
+
   const dir = mkdtempSync(join(tmpdir(), "hiy-web-lint-"));
   const write = (file, text) => {
     mkdirSync(dirname(join(dir, file)), { recursive: true });
     writeFileSync(join(dir, file), text);
   };
   after(() => rmSync(dir, { recursive: true, force: true }));
-  write("shared/copy/en.json", JSON.stringify({ "web.home.title": "Your money, in dollars", "web.home.unused": "Not used anywhere", "error.generic": "Oops" }, null, 2));
+  write("shared/copy/en.json", JSON.stringify({ "web.home.title": "Your money, in dollars", "web.home.unused": "Not used anywhere", "web.home.fromPage": "Used by a page", "error.generic": "Oops" }, null, 2));
   write("shared/copy/pending.json", "[]");
   write("ios/Packages/HiyKit/Sources/HiyCore/Resources/copy-en.json", "{}");
   write("web/passkey-domain/src/screens/Home.tsx", [
@@ -244,7 +248,7 @@ describe("web screens (D-112)", () => {
   ].join("\n"));
   write("web/passkey-domain/src/wallet/chain.ts", 'export const FN = "transfer"; // chain code is not screen text\n');
   write("shared/core/src/guard.ts", 'export const TRANSFER_FUNCTION = "transfer";\nconst k = "web.home.unused";\n');
-  write("web/passkey-domain/index.html", '<h1>Move a transaction</h1><p>Hiy me $20.</p><script>var s = "blockchain";</script>');
+  write("web/passkey-domain/index.html", '<h1>Move a transaction</h1><p>Hiy me $20.</p><p>{{copy:web.home.fromPage}}</p><script>var s = "blockchain";</script>');
   execFileSync("git", ["init", "-q"], { cwd: dir });
   execFileSync("git", ["add", "-A"], { cwd: dir });
   const texts = (hits) => hits.map((h) => `${h.file}:${h.line} ${h.text}`).join("\n");
@@ -266,5 +270,6 @@ describe("web screens (D-112)", () => {
     assert.match(out, /"web\.home\.typo" is not in en\.json/);
     assert.doesNotMatch(out, /web\.home\.title is not used/, "used by a web screen");
     assert.doesNotMatch(out, /web\.home\.unused is not used/, "used by shared/core");
+    assert.doesNotMatch(out, /web\.home\.fromPage is not used/, "used by a {{copy:...}} token in a page");
   });
 });

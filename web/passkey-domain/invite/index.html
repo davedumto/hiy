@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{copy:web.invite.hiyve.title}}</title>
+  <meta name="description" content="{{copy:web.invite.hiyve.body}}">
+  <meta name="theme-color" content="#1C1C1E">
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Hiy">
+  <meta property="og:title" content="{{copy:web.landing.meta.title}}">
+  <meta property="og:description" content="{{copy:web.landing.meta.description}}">
+  <meta property="og:image" content="https://hiy-passkey.vercel.app/og.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <style>{{tokens}}</style>
+  <link rel="stylesheet" href="/src/landing/landing.css">
+  <link rel="stylesheet" href="/src/invite/invite.css">
+</head>
+<body>
+  <header class="top"><a class="wordmark" href="/">Hiy</a></header>
+  <main class="invite">
+    <section data-view="person" hidden>
+      <h1 data-tag>{{copy:web.invite.person.title}}</h1>
+      <p class="note" data-tag>{{copy:web.invite.person.body}}</p>
+      <div class="actions">
+        <a class="button primary" data-link="web" href="/app">{{copy:web.invite.continue}}</a>
+        <a class="button secondary" data-link="mac" href="hiy://open">{{copy:web.invite.mac}}</a>
+      </div>
+    </section>
+    <section data-view="hiyve" hidden>
+      <h1>{{copy:web.invite.hiyve.title}}</h1>
+      <p class="note">{{copy:web.invite.hiyve.body}}</p>
+      <div class="actions">
+        <a class="button primary" data-link="web" href="/app">{{copy:web.invite.continue}}</a>
+        <a class="button secondary" data-link="mac" href="hiy://open">{{copy:web.invite.mac}}</a>
+      </div>
+    </section>
+    <section data-view="invalid" hidden>
+      <h1>{{copy:web.invite.invalid.title}}</h1>
+      <p class="note">{{copy:web.invite.invalid.body}}</p>
+      <div class="actions"><a class="button primary" href="/app">{{copy:web.invite.invalid.open}}</a></div>
+    </section>
+    <noscript><section><h1>{{copy:web.invite.hiyve.title}}</h1><p class="note">{{copy:web.invite.hiyve.body}}</p><div class="actions"><a class="button primary" href="/app">{{copy:web.invite.continue}}</a></div></section></noscript>
+  </main>
+  <footer class="foot"><p>{{copy:web.join.footer}}</p></footer>
+  <script type="module" src="/src/invite/main.ts"></script>
+</body>
+</html>

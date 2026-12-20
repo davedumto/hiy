@@ -1,0 +1,20 @@
+{
+  "name": "hiy-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "hiy-passkey.vercel.app: the landing page, the invite pages and (from Part C) the Hiy web app.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --import tsx --test \"test/**/*.test.ts\""
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4"
+  }
+}

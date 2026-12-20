@@ -2,15 +2,17 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { DesignTokens } from "../../../shared/core/src/index.ts";
-import { renderPage } from "../build/htmlCopy.ts";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createElement, type ReactElement } from "react";
+import { Landing } from "../src/components/Landing.tsx";
+import App from "../src/app/app/page.tsx";
+import Invite from "../src/app/invite/page.tsx";
 
 export const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const repoRoot = resolve(webRoot, "../..");
 export const copy = JSON.parse(readFileSync(resolve(repoRoot, "shared/copy/en.json"), "utf8")) as Record<string, string>;
 export const tokens = JSON.parse(readFileSync(resolve(repoRoot, "ios/Packages/HiyKit/Sources/HiyMacUI/Resources/colors.json"), "utf8")) as DesignTokens;
 
-/** A page as the build renders it: copy and tokens filled in. */
-export const page = (file: string): string => renderPage(readFileSync(resolve(webRoot, file), "utf8"), copy, tokens);
 
 /** Visible text of an HTML page: text nodes with tags removed, scripts and styles dropped, entities decoded. */
 export function visibleText(html: string): string[] {
@@ -19,7 +21,7 @@ export function visibleText(html: string): string[] {
 }
 
 export function decode(text: string): string {
-  return text.replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+  return text.replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 }
 
 export interface Tag { name: string; attrs: Record<string, string>; text: string }
@@ -56,3 +58,11 @@ export function contrast(a: Rgba, b: Rgba): number {
   const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
   return (hi! + 0.05) / (lo! + 0.05);
 }
+
+/** The pages as the server renders them (before any script runs). */
+const render = (el: ReactElement): string => renderToStaticMarkup(el);
+export const pages = {
+  landing: (): string => render(createElement(Landing)),
+  app: (): string => render(createElement(App)),
+  invite: (): string => render(createElement(Invite)),
+};

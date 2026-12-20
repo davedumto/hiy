@@ -1,11 +1,11 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # Refuses (exit 1) unless a passing upgrade-test record exists for exactly this disk image (D-102, docs/releasing.md).
 #
 #   ops/release/check-record.sh <version> <Hiy-x.y.z-mac.dmg> [records folder]
 #
 # The record is ops/release/upgrade-tests/<version>.txt, written by record-upgrade-test.sh. It is tied to the image's SHA-256,
 # so rebuilding the image (a new build number, a new hash) makes the old record useless: the test has to be run on what ships.
-set -eu
+set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 version=${1:?usage: check-record.sh <version> <dmg> [records folder]}
 dmg=${2:?usage: check-record.sh <version> <dmg> [records folder]}

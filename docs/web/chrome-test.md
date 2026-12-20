@@ -41,8 +41,8 @@ Open each URL in a fresh tab. **Lighthouse (B.9) needs the founder**: DevTools, 
 
 | # | URL | Do | Expected |
 |---|-----|----|----------|
-| B.1 | `https://hiy-passkey.vercel.app/` | Look at the first screen | Headline "Your money in dollars, moving between your people." Honey line "Hiy me $20." Two buttons: "Open Hiy on the web", "Get Hiy for Mac". A card reading "You hiy'd Tobi $20.00". |
-| B.2 | same | Scroll | "How it works" with three numbered cards, then "Bills are easier together" with a seven-cell honeycomb whose cells fill honey one by one and the line "Sweet. Everyone's in.", then "Honest about where we are", then the footer "Testnet only. Ramps are in test mode." and "Hiy. Living the Hiylife." |
+| B.1 | `https://hiy-passkey.vercel.app/` | Look at the first screen | Headline "Your money in dollars, moving between your people." Honey line "Hiy me $20." Two buttons: "Open Hiy on the web", "Get Hiy for Mac". A phone picture of a chat with Tobi: "You hiy'd Tobi $20.00", "Tobi hiy'd you $5.00", a voice note, and two floating chips. |
+| B.2 | same | Scroll | "Works where you are" pills; "Everything you do with money, in a chat" with six cards; "How it works" with three numbered steps; "Bills are easier together" in a dark panel with a honeycomb (five ticked honey cells filling one by one, two dashed) and "Sweet. Everyone's in."; "Questions" with four rows that open and close, and the "Honest about where we are" note; a closing band "Hiy me $20."; then the footer "Testnet only. Ramps are in test mode." and "Hiy. Living the Hiylife." |
 | B.3 | same | Click "Open Hiy on the web" (header or hero) | Goes to `/app`: "Hiy on the web is on its way" and a "Back to the front page" button (until Part C) |
 | B.4 | same | Click "Get Hiy for Mac" | Opens `https://github.com/davedumto/hiy/releases/latest`, the newest release with the DMG |
 | B.5 | same, narrow window (about 390 wide) | Resize, or open DevTools device mode | One column, no sideways scroll, every button at least 44 high |

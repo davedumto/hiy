@@ -1,4 +1,0 @@
-.invite { padding-block: 4rem; min-height: 50vh; }
-.invite h1 { font-size: clamp(2rem, 5vw, 3rem); }
-.invite .note { margin-top: 1rem; font-size: 1.125rem; }
-.invite [hidden] { display: none; }

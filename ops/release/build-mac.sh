@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # Builds the Mac app as a disk image (.dmg) that can be put on GitHub Releases and opened on another Mac. No Apple Developer Program:
 # the app is ad hoc signed (not notarized), so macOS asks for "Open Anyway" once (see README, "Install Hiy for Mac").
 #
@@ -6,7 +6,7 @@
 #
 # The build number is the UTC time: the updater compares build numbers, not the version name (D-102).
 # Prints the disk image path and its SHA-256. It does not publish anything; see docs/releasing.md.
-set -eu
+set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 out=${1:-"$root/build/release"}

@@ -25,7 +25,7 @@ Written 2026-12-20, Part 0. Nothing here is built. Decisions: D-103 to D-112 in 
 
 ## 2. Stack and layout (no framework beyond the brief)
 
-No web stack exists, so: **Vite + TypeScript + React**, nothing else added without need.
+No web stack existed. **Amended by D-113: Next.js (App Router, static export) + TypeScript + React**, nothing else added without need. (The first version of the landing page used Vite; the paragraphs below that say Vite describe that version.)
 
 - `web/passkey-domain/` becomes the Vite project (the existing Vercel root). Its old `public/` content moves into Vite's `public/` unchanged (`.well-known/...` is copied verbatim to the site root). `vercel.json` keeps the header rule and gains `buildCommand`, `outputDirectory: dist` and rewrites.
 - Three entry pages (Vite multi-page): `index.html` (landing, no React, as little JS as possible for Lighthouse), `app/index.html` (the web app, React), `invite/index.html` (the invite page, tiny).

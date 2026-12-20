@@ -856,3 +856,10 @@
 - **Date:** 2026-12-20
 - **Decision:** CTO. Text comes only from `shared/copy/en.json` (landing and web keys are added there first), the glossary applies, and the copy, glossary, key and spray lints are extended to `web/` and `shared/core/`. Tests run in Node only (the relay's runner); no Playwright and no browser downloads. Real-browser results come from the founder's Chrome through `docs/web/chrome-test.md` and stay UNVERIFIED until reported.
 
+
+## D-113: Next.js, as a static export, replaces Vite for the web (amends D-103 stack, plan section 2)
+
+- **Date:** 2026-12-20
+- **Decision:** CTO. The web is Next.js (App Router, `output: "export"`) with React and TypeScript, not Vite. The site stays fully static: nothing renders on a server, because passkeys, signing and the no-blind-signing guard run in the browser. Routes: `/` (landing), `/app` (the web app), `/invite` (served for `/@{tag}` and `/h/{id}` by `vercel.json` rewrites). The landing page was restyled at the same time (phone mock, feature grid, honeycomb panel, questions).
+- **Consequences:** Next puts small inline scripts in each page, so the deploy lists each by SHA-256 in the content security policy (`ops/web/csp.mjs`); `script-src` never allows `unsafe-inline` or `unsafe-eval`. Web builds are pinned to Node 24 (`.nvmrc`, `engines`), which Vercel also supports; `ops/web/deploy.sh` runs the build under it with `fnm` and uploads the finished site, because Vercel's own build only sees the uploaded folder.
+- **Process (same day):** a git pre-push hook (`.githooks/pre-push`, installed with `ops/dev/install-hooks.sh`) runs `ops/dev/check.sh`: the lints, the relay, `shared/core` and web tests, the type checks, and a test that every shell script runs under bash with `set -euo pipefail`. Test and lint output is never piped through `tail` or `head`, because that hides the exit code.

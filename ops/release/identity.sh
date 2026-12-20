@@ -1,10 +1,10 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # Prints the parts of an app's code identity that decide whether macOS lets a new version open the old version's wallet:
 # the signing identifier, how it is signed, the team, the bundle id and the entitlements that name data (sandbox,
 # keychain and application groups). The build hash is left out on purpose: an ad hoc signed app has a new one every build.
 #
 #   ops/release/identity.sh path/to/Hiy.app
-set -eu
+set -euo pipefail
 app=${1:?usage: identity.sh path/to/Hiy.app}
 info=$(codesign -dv --verbose=4 "$app" 2>&1)
 ident=$(printf '%s\n' "$info" | sed -n 's/^Identifier=//p')

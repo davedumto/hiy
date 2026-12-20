@@ -11,3 +11,5 @@ export * from "./tag.ts";
 export * from "./tokens.ts";
 export * from "./usdc.ts";
 export * from "./xdrHelpers.ts";
+/** The pieces of the Stellar SDK the web app needs, re-exported so the web has one dependency path (D-103). */
+export { Address, xdr } from "@stellar/stellar-sdk/base";

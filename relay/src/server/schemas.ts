@@ -43,6 +43,9 @@ const base64 = z.string().min(4).max(16_384).regex(/^[A-Za-z0-9+/]+={0,2}$/, "mu
 const ledger = z.number().int().min(0).max(0xffff_ffff);
 
 export const credentialParams = z.object({ credentialId }).strict();
+export const addressParams = z.object({ address: contractAddress }).strict();
+/** A balance as the relay read it: base units as text, and when (ms). */
+export const balanceView = z.object({ address: contractAddress, balance: z.string().regex(/^[0-9]{1,30}$/), readAt: z.number().int().min(0) }).strict();
 export const walletDescriptor = z.object({ address: contractAddress, credentialId, publicKey }).strict();
 export const predictRequest = z.object({ credentialId, publicKey }).strict();
 export const predictResponse = z.object({ address: contractAddress }).strict();

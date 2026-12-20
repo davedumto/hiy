@@ -71,6 +71,14 @@ export class FakeChain implements ChainGateway {
     return contractAddress(`account:${Buffer.from(keyData).toString("hex")}`);
   }
 
+  /** Balances the fake reports, in base units. A wallet not in the map has none. */
+  readonly balances = new Map<string, bigint>();
+
+  async balanceOf(address: string): Promise<bigint> {
+    this.calls.push("balanceOf");
+    return this.balances.get(address) ?? 0n;
+  }
+
   async contractExists(address: string): Promise<boolean> {
     this.calls.push("contractExists");
     return this.deployed.has(address);

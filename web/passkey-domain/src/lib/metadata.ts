@@ -6,7 +6,8 @@ export const metadata: Metadata = {
   title: t("web.landing.meta.title"),
   description: t("web.landing.meta.description"),
   alternates: { canonical: "/" },
-  icons: { icon: "/favicon.svg" },
+  manifest: "/manifest.webmanifest",
+  icons: { icon: "/favicon.svg", apple: "/apple-touch-icon.png" },
   openGraph: {
     type: "website",
     siteName: "Hiy",

@@ -870,3 +870,16 @@
 - **Decision:** CTO. The relay allows cross-origin calls from exactly `https://hiy-passkey.vercel.app` (`WEB_ORIGINS`, exact match, no wildcard) and adds `GET /v1/accounts/by-credential/{credentialId}` so a person on a new browser can get back to their Hiy with their passkey. The lookup returns only the public descriptor (address, credential id, public key), is limited per client, and a miss is a plain 404.
 - **Consequences:** Path parameters may now be up to 400 characters, because a credential id can be 64 bytes. The Mac app is unaffected (no Origin header, no CORS headers).
 
+## D-115: How the web app starts, saves and reads (Part C)
+
+- **Date:** 2026-12-20
+- **Decision:** CTO (defaults taken; see QUESTIONS in the report).
+  - **Two buttons, not an automatic check.** A browser cannot ask "is there a Hiy passkey here" without showing a prompt, so the welcome screen offers "Get Hiy" and "I already have a Hiy" and never creates or searches on its own. Recovery shows the browser's passkey list, asks the relay which wallet the chosen passkey belongs to (D-106), then **re-derives the address on the device and verifies the passkey's signature over a fresh challenge** before believing the relay.
+  - **Save before send.** The descriptor is saved to IndexedDB (marked not deployed) before anything is sent to the relay, so a failed, closed or offline page never orphans a passkey; the next visit finishes the deploy with the same idempotency key. What the browser stored is checked against its own key on every start.
+  - **The passkey's domain is the page's own host** (`hiy-passkey.vercel.app` live, `localhost` in development), so a preview URL cannot silently make a passkey for the live domain.
+  - **Balance through the relay.** The page may talk only to the relay (CSP), so the relay gained `GET /v1/accounts/{address}/balance` (public, read only, remembered 5 seconds). The page keeps the last balance it read and shows it as stale with the time when the relay cannot be reached; it never shows `$0.00` for "could not ask".
+  - **The service worker** keeps only this site's own pages and fingerprinted scripts; it never touches a request to another site (the relay), a POST, or the landing and invite pages.
+  - **`/selfcheck`** runs the shared vectors inside the page so the founder's Chrome can show N/N (A.4).
+  - **`/health`** is ready only when the database and the chain answer (503 `starting` otherwise).
+- **Consequences:** the name asked in onboarding is kept only on the device (as on the Mac). A person who taps "Get Hiy" while already owning a Hiy makes a second wallet; the screen cannot know. `docs/web/chrome-test.md` section C is where a real browser confirms all of this; until then it is UNVERIFIED.
+

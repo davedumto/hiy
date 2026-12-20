@@ -1,5 +1,4 @@
 import { MAC_RELEASE_URL, REPO_URL, t } from "../lib/copy.ts";
-import { CheckIcon } from "./icons.tsx";
 import { SkipLink } from "./Chrome.tsx";
 import { LandingScene } from "../landing/LandingScene.tsx";
 import { WaysTabs } from "../landing/WaysTabs.tsx";
@@ -129,13 +128,6 @@ function Faq() {
               <p>{answer}</p>
             </details>
           ))}
-        </div>
-        <div className="honest" role="note">
-          <CheckIcon />
-          <div>
-            <h3>{t("web.landing.honest.title")}</h3>
-            <p>{t("web.landing.honest.body")}</p>
-          </div>
         </div>
       </div>
     </section>

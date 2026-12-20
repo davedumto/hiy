@@ -83,7 +83,6 @@ describe("landing page content (the brief)", () => {
       assert.deepEqual(bannedWordsIn(x), [], x);
     }
   });
-  it("the honest note says it is a test network, not real money", () => assert.ok(text.some((x) => /test network/.test(x) && /Nothing here is real money yet/.test(x))));
   it("the questions answer the real concerns without promising what is not built", () => {
     const answers = elements(landing, "details").map((d) => d.text).join(" ");
     assert.match(answers, /Not yet\. Hiy runs on a test network/);
@@ -227,9 +226,7 @@ describe("accessibility and speed, as far as Node can check them (Lighthouse its
     ["secondary text on a card", p("--soft"), p("--card"), 7],
     ["muted text on a card", p("--mute"), p("--card"), 4.5],
     ["gold on a card", p("--gold"), p("--card"), 4.5],
-    ["secondary text on the honest note", p("--soft"), p("--goldfill"), 4.5],
-    ["gold on the honest note", p("--gold"), p("--goldfill"), 4.5],
-    ["button text on the primary button", parseColor("#000000"), p("--ink"), 7],
+    [    ["button text on the primary button", parseColor("#000000"), p("--ink"), 7],
     ["text on the ghost button", p("--ink"), p("--fill"), 7],
     ["text on a chip or platform pill", p("--soft"), parseColor("#0E0E10"), 7],
     ["text on the chosen chip or step number", parseColor("#000000"), p("--ink"), 7],

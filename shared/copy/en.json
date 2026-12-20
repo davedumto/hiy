@@ -335,8 +335,6 @@
   "web.landing.hero.openWeb": "Open Hiy on the web",
   "web.landing.hero.getMac": "Get Hiy for Mac",
   "web.landing.hero.note": "No sign-up. Just your Face ID or fingerprint. Works on iPhone, Android and any computer.",
-  "web.landing.honest.title": "Honest about where we are",
-  "web.landing.honest.body": "Hiy runs on a test network today. The dollars are test dollars, and adding or cashing out money is in test mode. Nothing here is real money yet.",
   "web.landing.footer.testnet": "Testnet only. Ramps are in test mode.",
   "web.landing.footer.source": "Source on GitHub",
   "web.invite.person.title": "{tag} invited you to Hiy",

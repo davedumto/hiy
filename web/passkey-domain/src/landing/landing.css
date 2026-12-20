@@ -108,10 +108,6 @@ html:has(.lp){scroll-behavior:auto}}
 .lp summary::after{content:"+";font-size:26px;line-height:1;color:var(--gold);transition:transform .25s}
 .lp details[open] summary::after{transform:rotate(45deg)}
 .lp details p{padding:0 22px 20px;color:var(--soft);font-size:16px}
-.lp .honest{margin-top:36px;display:flex;gap:16px;align-items:flex-start;max-width:46rem;padding:22px;border-radius:22px;background:var(--goldfill);border:1px solid #6E5A28}
-.lp .honest .icon{color:var(--gold);flex:none;margin-top:2px}
-.lp .honest h3{font-size:20px;letter-spacing:-.02em}
-.lp .honest p{margin-top:6px;color:var(--soft);font-size:16px}
 .lp footer .wrap.credits{margin-top:10px}
 .lp footer .links{display:flex;gap:18px;flex-wrap:wrap}
 .lp footer a{display:inline-flex;align-items:center;min-height:44px;color:var(--soft);text-underline-offset:3px}

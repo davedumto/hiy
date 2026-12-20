@@ -164,8 +164,30 @@ final class AppModelTests: XCTestCase {
         XCTAssertTrue(r.model.sampleDataOn, "the conversation the card sits in has to be visible")
     }
 
+    func testAFreshWalletShowsNoSampleThreadsOrHistory() async throws {
+        let r = try await rig()
+        XCTAssertFalse(r.model.sampleDataOn)
+        XCTAssertTrue(r.model.threads.values.allSatisfy(\.isEmpty), "no made-up Tobi hiy or messages")
+        XCTAssertTrue(r.model.selectedThread.isEmpty)
+        XCTAssertTrue(r.model.walletHistory.isEmpty, "no made-up Sunday lunch or bank deposit")
+        XCTAssertTrue(r.model.conversations.isEmpty)
+    }
+
+    func testSampleDataComesAndGoesWithTheSwitch() async throws {
+        let r = try await rig()
+        r.model.sampleDataOn = true
+        XCTAssertFalse(r.model.walletHistory.isEmpty)
+        guard case .hiy? = r.model.threads["me"]?.first else { return XCTFail("the sample incoming card is there") }
+        r.model.sampleDataOn = false
+        XCTAssertTrue(r.model.walletHistory.isEmpty)
+        XCTAssertTrue(r.model.threads.values.allSatisfy(\.isEmpty))
+        r.model.sampleDataOn = true
+        XCTAssertEqual(r.model.threads["me"]?.count, SampleData.initialThreads()["me"]?.count, "turning it on again does not double it")
+    }
+
     func testAcceptingTheSampleIncomingCardIsLocalAndOnlyOnce() async throws {
         let r = try await rig()
+        r.model.sampleDataOn = true
         r.model.selectedConversationID = "me"
         let id = SampleData.incomingCard().id
         r.model.acceptIncoming(id: id)

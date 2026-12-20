@@ -19,6 +19,10 @@ struct OnboardingFlowView: View {
         .animation(.easeInOut(duration: 0.2), value: screen)
         .animation(.easeInOut(duration: 0.2), value: model.showingWalletReady)
         .task { await model.machine.start() }
+        // Onboarding does not measure itself and always takes the full height. A height asked for by an earlier screen
+        // would otherwise stay, leaving the sheet short with its title cut off at the top.
+        .onAppear { model.popoverWantsContentHeight(nil) }
+        .onChange(of: screen) { model.popoverWantsContentHeight(nil) }
     }
 
     private func perform(_ action: MacOnboardingScreen.Action, name: String) {

@@ -24,7 +24,7 @@ public final class MenuBarController: NSObject, NSWindowDelegate {
     /// Set while the window is closed by its own close button, so collapsing does not also pop the popover open.
     private var closingFromWindowButton = false
 
-    public init(model: AppModel) {
+    public init(model: AppModel, receiveChime: any Chime = SystemChime()) {
         self.model = model
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         super.init()
@@ -42,6 +42,7 @@ public final class MenuBarController: NSObject, NSWindowDelegate {
         panel.onCancel = { [weak self] in self?.closePanel() }
         NotificationCenter.default.addObserver(self, selector: #selector(panelLostFocus), name: NSWindow.didResignKeyNotification, object: panel)
 
+        model.onHiyArrived = { receiveChime.play() }
         model.onExpandedChanged = { [weak self] expanded in self?.expandedChanged(expanded) }
         model.onPopoverHeightChanged = { [weak self] height in self?.resizePanel(toHeight: height) }
         startReachability()
@@ -65,10 +66,12 @@ public final class MenuBarController: NSObject, NSWindowDelegate {
 
     static func statusImage() -> NSImage {
         let side = statusImageSide
+        // A template image keeps only its shape (alpha): the colour is whatever macOS paints it, so this is not a theme colour.
+        let ink = NSColor(white: 0, alpha: 1)
         let text = NSAttributedString(string: Copy.text("common.brand"), attributes: [
-            .font: NSFont.systemFont(ofSize: 10, weight: .heavy), .foregroundColor: NSColor.black])
+            .font: NSFont.systemFont(ofSize: 10, weight: .heavy), .foregroundColor: ink])
         let image = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
-            NSColor.black.setFill()
+            ink.setFill()
             NSBezierPath(ovalIn: rect).fill()
             NSGraphicsContext.current?.compositingOperation = .clear
             let size = text.size()

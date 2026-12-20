@@ -3,6 +3,7 @@ import CryptoKit
 import HiyCore
 import HiyOnboarding
 import HiyStellar
+import SwiftUI
 import XCTest
 @testable import HiyMacUI
 
@@ -173,6 +174,19 @@ final class MenuBarControllerTests: XCTestCase {
         window.close()
         XCTAssertFalse(model.isExpanded)
         XCTAssertFalse(c.isPanelShown, "closing the window does not also open the popover")
+    }
+
+    func testOnboardingTakesTheFullHeightEvenAfterAShortScreen() async throws {
+        let (_, model) = try await controller()
+        model.popoverWantsContentHeight(280)
+        XCTAssertLessThan(model.popoverHeight, PopoverMetrics.maxHeight, "an earlier screen asked for less")
+        let host = NSHostingView(rootView: OnboardingFlowView(model: model))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 424, height: 652), styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = host
+        window.orderFrontRegardless()
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(model.popoverHeight, PopoverMetrics.maxHeight, "onboarding is as tall as the panel, so nothing is cut off")
+        window.orderOut(nil)
     }
 
     func testTheStatusImageIsACircleWithTheNameCutOut() throws {

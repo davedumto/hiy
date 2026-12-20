@@ -145,10 +145,14 @@ public final class AppModel {
     }
 
     // Data
-    public var sampleDataOn = false
-    public internal(set) var threads = SampleData.initialThreads()
-    /// Entries of the local sample history and of direct transfers, newest first.
-    private var localWalletHistory = SampleData.initialWalletHistory()
+    /// Sample conversations and history are loaded into `threads` and the wallet history only while this is on (debug builds),
+    /// and taken out again when it goes off, so a real wallet never shows a made-up "Tobi hiy'd you".
+    public var sampleDataOn = false { didSet { if sampleDataOn != oldValue { sampleDataOn ? seedSampleData() : clearSampleData() } } }
+    public internal(set) var threads: [String: [ThreadItem]] = [:]
+    /// Entries of this Mac's own sends not yet in the relay's list, and the sample history while sample data is on, newest first.
+    private var localWalletHistory: [WalletEntry] = []
+    private var sampleThreadItemIDs: Set<String> = []
+    private var sampleWalletEntryIDs: Set<String> = []
     /// Entries for the escrowed hiys, rebuilt from the relay's list each time it changes.
     private var hiyWalletHistory: [WalletEntry] = []
     private var directWalletHistory: [WalletEntry] = []
@@ -220,6 +224,10 @@ public final class AppModel {
     private var notes: [String: RecipientNote]
     /// The state each hiy was last seen in, to notice when the balance must be read again.
     private var seenStates: [ClaimID: ClaimState] = [:]
+    private var hiysLoaded = false
+    /// Told when a hiy from someone else shows up after the first read: money that landed, or a hiy waiting to be accepted.
+    /// The app glue plays the chime. Never fires for what was already there when the app opened.
+    public var onHiyArrived: (@MainActor () -> Void)?
 
     /// The user's own avatar: their Mac account picture when there is one, else the initial.
     public let accountPicture: NSImage?
@@ -243,11 +251,32 @@ public final class AppModel {
     public var avatarInitial: String { machine.displayName?.first.map { String($0).uppercased() } ?? "M" }
 
     /// The sample conversations while "Sample data" is on, then the conversations real hiys created.
-    public var conversations: [Conversation] { (sampleDataOn ? SampleData.conversations : []) + hiyConversations }
+    public var conversations: [Conversation] { sampleConversations + hiyConversations }
+    /// The sample people and conversations count only while sample data is on. A real address or name never turns into one.
+    var samplePeople: [Person] { sampleDataOn ? SampleData.people : [] }
+    var sampleConversations: [Conversation] { sampleDataOn ? SampleData.conversations : [] }
+
+    private func seedSampleData() {
+        for (id, items) in SampleData.initialThreads() {
+            sampleThreadItemIDs.formUnion(items.map(\.id))
+            threads[id] = items + (threads[id] ?? [])
+        }
+        let history = SampleData.initialWalletHistory()
+        sampleWalletEntryIDs.formUnion(history.map(\.id))
+        localWalletHistory = history + localWalletHistory
+    }
+
+    private func clearSampleData() {
+        let suffix = Copy.text("common.sample.suffix")
+        threads = threads.mapValues { items in items.filter { !sampleThreadItemIDs.contains($0.id) } }
+        localWalletHistory.removeAll { sampleWalletEntryIDs.contains($0.id) || $0.detail.hasSuffix(suffix) }
+        sampleThreadItemIDs = []
+        sampleWalletEntryIDs = []
+    }
     /// True when the sidebar and the conversation view have something to show.
     public var showsConversations: Bool { sampleDataOn || !hiyConversations.isEmpty }
     public var selectedConversation: Conversation {
-        let all = SampleData.conversations + hiyConversations
+        let all = sampleConversations + hiyConversations
         return all.first { $0.id == selectedConversationID } ?? hiyConversations.first ?? SampleData.me
     }
     public var walletHistory: [WalletEntry] {
@@ -553,7 +582,9 @@ public final class AppModel {
     /// user is acting on (accepting, declining) are left alone until that finishes.
     public func applyHiys(_ hiys: [Hiy], now: Date) {
         var balanceChanged = false
+        var arrived = false
         for hiy in hiys.reversed() {
+            if hiysLoaded, hiy.direction == .received, seenStates[hiy.claimID] == nil { arrived = true }
             let person = person(for: hiy)
             let conversationID = conversationID(for: person)
             ensureConversation(conversationID, for: person)
@@ -576,6 +607,8 @@ public final class AppModel {
             seenStates[hiy.claimID] = hiy.state
         }
         hiyWalletHistory = hiys.flatMap { walletEntries(for: $0, now: now) }
+        hiysLoaded = true
+        if arrived { onHiyArrived?() }
         if balanceChanged { refreshBalance() }
     }
 
@@ -600,7 +633,8 @@ public final class AppModel {
                 threads[conversationID] = items
             }
             if hiy.direction == .received, hiy.settled, directLoaded, !seenDirect.contains(hiy.id) { arrived = true }
-            seenDirect.insert(hiy.id)
+            // Only a settled hiy counts as seen, so one first listed as pending still arrives when it settles.
+            if hiy.settled { seenDirect.insert(hiy.id) }
             if hiy.settled {
                 let amount = hiy.amount.dollarsDisplay
                 let day = DayLabel.text(for: hiy.createdAt, now: now)
@@ -611,7 +645,10 @@ public final class AppModel {
         }
         directLoaded = true
         directWalletHistory = entries.reversed()
-        if arrived { refreshBalance() }
+        if arrived {
+            onHiyArrived?()
+            refreshBalance()
+        }
     }
 
     private func walletEntries(for hiy: Hiy, now: Date) -> [WalletEntry] {
@@ -640,11 +677,11 @@ public final class AppModel {
 
     // MARK: People and conversations behind hiys
 
-    func conversationID(for person: Person) -> String { SampleData.conversation(for: person)?.id ?? person.id }
+    func conversationID(for person: Person) -> String { sampleConversations.first { $0.person == person }?.id ?? person.id }
 
     /// Adds the conversation of a person who is not in the sample set, once.
     func ensureConversation(_ conversationID: String, for person: Person) {
-        guard !SampleData.conversations.contains(where: { $0.id == conversationID }), !hiyConversations.contains(where: { $0.id == conversationID }) else { return }
+        guard !sampleConversations.contains(where: { $0.id == conversationID }), !hiyConversations.contains(where: { $0.id == conversationID }) else { return }
         hiyConversations.append(Conversation(id: conversationID, title: person.name, subtitle: Copy.text("home.thread.subtitle.person"), kind: .face, tintKey: person.tintKey, person: person))
     }
 
@@ -657,18 +694,18 @@ public final class AppModel {
     /// or just the address.
     /// The person behind a direct hiy: a sample person with that address, the name remembered when it was sent, or the address.
     func person(forAddress counterpart: StellarAddress, key: String) -> Person {
-        if let sample = SampleData.people.first(where: { $0.address == counterpart }) { return sample }
+        if let sample = samplePeople.first(where: { $0.address == counterpart }) { return sample }
         if let note = notes[key] {
-            if let sample = SampleData.people.first(where: { $0.id == note.personID }) { return sample }
+            if let sample = samplePeople.first(where: { $0.id == note.personID }) { return sample }
             return Person(id: note.personID, name: note.name, tintKey: note.tintKey, address: counterpart, phone: note.phone, isOnHiy: true)
         }
         return .known(address: counterpart)
     }
 
     private func person(for hiy: Hiy) -> Person {
-        if let counterpart = hiy.counterpart, let sample = SampleData.people.first(where: { $0.address == counterpart }) { return sample }
+        if let counterpart = hiy.counterpart, let sample = samplePeople.first(where: { $0.address == counterpart }) { return sample }
         if let note = notes[hiy.claimID.hex] {
-            if let sample = SampleData.people.first(where: { $0.id == note.personID }) { return sample }
+            if let sample = samplePeople.first(where: { $0.id == note.personID }) { return sample }
             return Person(id: note.personID, name: note.name, tintKey: note.tintKey, address: hiy.counterpart, phone: note.phone, isOnHiy: hiy.counterpart != nil)
         }
         if let counterpart = hiy.counterpart { return .known(address: counterpart) }

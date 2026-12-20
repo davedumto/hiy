@@ -253,6 +253,7 @@ final class AppModelHiysTests: XCTestCase {
 
     func testTheRelaysListNamesTheRecipientFromTheNoteAndDoesNotDuplicateTheCard() async throws {
         let r = try await rig(sends: [.success(SendReceipt(txHash: String(repeating: "e", count: 64), confirmed: true, expiresAt: t0.addingTimeInterval(86_400)))])
+        r.model.sampleDataOn = true
         await pay(r.model, to: SampleData.tobi)
         let sent = await r.sender.hiys
         // The relay lists a phone claim with no recipient address.
@@ -406,6 +407,26 @@ final class AppModelHiysTests: XCTestCase {
     ) -> DirectHiy {
         DirectHiy(id: DirectHiy.cardID(forKey: key), direction: direction, counterpart: other ?? stranger, amount: try! USDCAmount(parsing: amount),
                   reason: reason, createdAt: t0, settled: settled, txHash: settled ? String(repeating: "e", count: 64) : nil)
+    }
+
+    func testAMoneyArrivalAfterTheFirstReadSoundsOnceAndOnlyForReceivedMoney() async throws {
+        let r = try await rig()
+        var arrivals = 0
+        r.model.onHiyArrived = { arrivals += 1 }
+        r.hiys.setDirect([direct(.received, key: "old")])
+        r.model.refreshHiys(); await r.model.waitForHiys()
+        XCTAssertEqual(arrivals, 0, "what was there when the app opened is not an arrival")
+        r.hiys.setDirect([direct(.received, key: "old"), direct(.sent, key: "mine")])
+        r.model.refreshHiys(); await r.model.waitForHiys()
+        XCTAssertEqual(arrivals, 0, "money this wallet sent is not an arrival")
+        r.hiys.setDirect([direct(.received, key: "old"), direct(.sent, key: "mine"), direct(.received, key: "new", settled: false)])
+        r.model.refreshHiys(); await r.model.waitForHiys()
+        XCTAssertEqual(arrivals, 0, "not settled yet: nothing has landed")
+        r.hiys.setDirect([direct(.received, key: "old"), direct(.sent, key: "mine"), direct(.received, key: "new")])
+        r.model.refreshHiys(); await r.model.waitForHiys()
+        XCTAssertEqual(arrivals, 1, "it landed")
+        r.model.refreshHiys(); await r.model.waitForHiys()
+        XCTAssertEqual(arrivals, 1, "reading it again does not sound again")
     }
 
     func testAHiyThatCameStraightInIsAReceivedCardWithNothingToAccept() async throws {

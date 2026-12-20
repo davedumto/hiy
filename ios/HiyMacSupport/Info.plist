@@ -3,6 +3,18 @@
 <plist version="1.0">
 <dict>
 	<!-- A menu bar app: no Dock icon and no window at launch. -->
+	<!-- hiy:// links (D-070): hiy://open, hiy://send?to=@tag&amount=5, hiy://ask?from=@tag&amount=5. They only open a screen. -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>app.hiy.mac</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>hiy</string>
+			</array>
+		</dict>
+	</array>
 	<key>LSUIElement</key>
 	<true/>
 	<key>CFBundleDisplayName</key>
@@ -11,7 +23,7 @@
 	<string>Hiy listens only while you hold the button to record a voice note.</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.finance</string>
-	<!-- The test relay runs on this Mac over plain HTTP. Local networking only; nothing else is exempt from ATS. -->
+	<!-- A test relay on this Mac runs over plain HTTP. Local networking only; nothing else is exempt from ATS (the hosted relay is https). -->
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

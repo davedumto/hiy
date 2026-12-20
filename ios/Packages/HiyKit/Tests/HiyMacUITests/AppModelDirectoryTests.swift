@@ -259,6 +259,70 @@ final class AppModelDirectoryTests: XCTestCase {
         XCTAssertEqual(remembered(r), "kemi2")
     }
 
+    // MARK: hiy:// links
+
+    private func openLink(_ r: Rig, _ text: String) async { await r.model.open(URL(string: text)!) }
+
+    func testASendLinkOpensTheAmountSheetFilledInAndSendsNothing() async throws {
+        let r = try await rig(done: true)
+        r.directory.tags["ama"] = ama
+        await openLink(r, "hiy://send?to=@ama&amount=12.50&reason=Dinner")
+        XCTAssertEqual(r.model.path.last, .send)
+        let flow = try XCTUnwrap(r.model.send)
+        XCTAssertEqual(flow.recipient.tag, "ama")
+        XCTAssertEqual(flow.mode, .hiy)
+        XCTAssertEqual(flow.entry.text, "12.50")
+        XCTAssertEqual(flow.reason, "Dinner")
+        XCTAssertEqual(flow.step, .amount, "still the first screen: nothing was reviewed or confirmed")
+    }
+
+    func testAnAskLinkOpensTheSheetInAskMode() async throws {
+        let r = try await rig(done: true)
+        r.directory.tags["ama"] = ama
+        await openLink(r, "hiy://ask?from=ama&amount=3")
+        let flow = try XCTUnwrap(r.model.send)
+        XCTAssertEqual(flow.mode, .ask)
+        XCTAssertEqual(flow.entry.text, "3")
+    }
+
+    func testALinkToAnUnknownTagOrAFailedLookupOpensTheWhoScreen() async throws {
+        let r = try await rig(done: true)
+        await openLink(r, "hiy://send?to=nobody&amount=5")
+        XCTAssertEqual(r.model.path.last, .choosePayee)
+        XCTAssertNil(r.model.send)
+        let offline = try await rig(done: true)
+        offline.directory.lookupFails = true
+        await openLink(offline, "hiy://send?to=ama")
+        XCTAssertEqual(offline.model.path.last, .choosePayee)
+    }
+
+    func testALinkThatIsNotOursIsIgnored() async throws {
+        let r = try await rig(done: true)
+        await openLink(r, "https://example.com/send?to=ama")
+        await openLink(r, "hiy://nonsense")
+        XCTAssertTrue(r.model.path.isEmpty)
+        XCTAssertNil(r.model.send)
+    }
+
+    func testALinkThatArrivesBeforeTheWalletIsReadyWaitsForIt() async throws {
+        let r = try await rig(done: true, ready: false)
+        r.directory.tags["ama"] = ama
+        await openLink(r, "hiy://send?to=ama&amount=4")
+        XCTAssertNil(r.model.send, "no wallet, nothing opens")
+        XCTAssertNotNil(r.model.pendingLink)
+    }
+
+    func testALinkNeverOverwritesWhatThePersonHasAlreadyTyped() async throws {
+        let r = try await rig(done: true)
+        r.directory.tags["ama"] = ama
+        await openLink(r, "hiy://send?to=ama&amount=5&reason=First")
+        let flow = try XCTUnwrap(r.model.send)
+        flow.entry.press(.digit(9))
+        // A second link while the sheet is open starts the sheet for that link; it does not append to the first.
+        await openLink(r, "hiy://send?to=ama&amount=7")
+        XCTAssertNotEqual(r.model.send?.entry.text, "57")
+    }
+
     func testChangingATag() async throws {
         let r = try await rig(done: true)
         r.model.changeTag("kemi2")

@@ -8,7 +8,7 @@ Hiy makes money feel like something you do together: hiy a friend, ask for money
 
 | Platform | How you get Hiy | Wallet key | Status |
 |---|---|---|---|
-| **Mac** | Download the app from GitHub Releases, then approve it with "Open Anyway" (below) | Touch ID key (Secure Enclave), stays on that Mac | Built for testnet. Not yet published on GitHub Releases. |
+| **Mac** | Download the app from GitHub Releases, then approve it with "Open Anyway" (below) | Touch ID key (Secure Enclave), stays on that Mac | Built for testnet. The release zip builds with `ops/release/build-mac.sh` (docs/releasing.md); not yet published on GitHub Releases. |
 | **iPhone** | Open the Hiy web app in Safari and add it to your Home Screen | Passkey (iCloud Keychain) | Planned. Not built. |
 | **Android** | Open the Hiy web app in Chrome and install it | Passkey (Google Password Manager) | Planned. Not built. |
 | **Other computers** | Open the Hiy web app in a browser | Passkey | Planned. Not built. |
@@ -25,7 +25,7 @@ The Mac app is not notarized, because that needs the paid Apple Developer Progra
 4. Find the message that Hiy was blocked and click **Open Anyway**.
 5. Confirm with Touch ID or your Mac password, then open Hiy again and click **Open**.
 
-You only do this once per download. Your wallet key is made on first launch ("No sign-up. Just your Touch ID.") and never leaves this Mac. If you lose the Mac you lose the key, so only use testnet money.
+You only do this once per download. Links like `hiy://send?to=@tag&amount=5` open the amount sheet filled in; nothing is sent until you confirm. Trying it on a second Mac: [docs/second-mac-test.md](docs/second-mac-test.md). Your wallet key is made on first launch ("No sign-up. Just your Touch ID.") and never leaves this Mac. If you lose the Mac you lose the key, so only use testnet money.
 
 ### Use Hiy on the web
 

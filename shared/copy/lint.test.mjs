@@ -9,7 +9,7 @@ import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   ALL_LINTS, bannedWordsIn, copyLint, glossaryLint, identifierWords, keyLint, keyShapeProblem, retiredWordsIn, sprayLint, swiftLiterals,
-  syncCheck, withoutComment,
+  syncCheck, withoutComment, tsLiterals, htmlTexts,
 } from "./lint-lib.mjs";
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -210,5 +210,61 @@ describe("glossary lint: payment (W3)", () => {
     assert.deepEqual(retiredWordsIn("struct PaymentCard {}").map((h) => h.word), ["payment"]);
     assert.deepEqual(retiredWordsIn("let refreshPayments = 1").map((h) => h.word), ["payments"]);
     assert.deepEqual(retiredWordsIn("let hiyCard = 1"), []);
+  });
+});
+
+describe("web screens (D-112)", () => {
+  it("reads TypeScript literals, drops interpolations and comments, and leaves URLs alone", () => {
+    assert.deepEqual(tsLiterals("t(\"home.list.title\", { name })"), ["home.list.title"]);
+    assert.deepEqual(tsLiterals("const a = 'x', b = `y ${z} w`;"), ["x", "y   w"]);
+    assert.deepEqual(tsLiterals('const u = "https://hiy-passkey.vercel.app"; // "ignored"'), ["https://hiy-passkey.vercel.app"]);
+    assert.deepEqual(tsLiterals("// only a comment"), []);
+  });
+  it("reads the visible text of an HTML page, not scripts, styles or comments", () => {
+    const html = '<!-- a transfer --><title>Hiy</title><style>.a{}</style><script>var x = "transaction";</script><h1>Your money</h1><img alt="A hiyve" src="x.png"><meta name="description" content="Hiy me $20.">';
+    assert.deepEqual(htmlTexts(html), ["Hiy", "Your money", "A hiyve", "Hiy me $20."]);
+  });
+
+  const dir = mkdtempSync(join(tmpdir(), "hiy-web-lint-"));
+  const write = (file, text) => {
+    mkdirSync(dirname(join(dir, file)), { recursive: true });
+    writeFileSync(join(dir, file), text);
+  };
+  after(() => rmSync(dir, { recursive: true, force: true }));
+  write("shared/copy/en.json", JSON.stringify({ "web.home.title": "Your money, in dollars", "web.home.unused": "Not used anywhere", "error.generic": "Oops" }, null, 2));
+  write("shared/copy/pending.json", "[]");
+  write("ios/Packages/HiyKit/Sources/HiyCore/Resources/copy-en.json", "{}");
+  write("web/passkey-domain/src/screens/Home.tsx", [
+    'const a = t("web.home.title");',
+    'const b = "Send a transfer to a recipient";',
+    'const c = "transfer-button"; // a class name is fine',
+    "return <p>Pay with USDC</p>;",
+    '// const d = "a transaction in a comment";',
+    'const e = t("web.home.typo");',
+  ].join("\n"));
+  write("web/passkey-domain/src/wallet/chain.ts", 'export const FN = "transfer"; // chain code is not screen text\n');
+  write("shared/core/src/guard.ts", 'export const TRANSFER_FUNCTION = "transfer";\nconst k = "web.home.unused";\n');
+  write("web/passkey-domain/index.html", '<h1>Move a transaction</h1><p>Hiy me $20.</p><script>var s = "blockchain";</script>');
+  execFileSync("git", ["init", "-q"], { cwd: dir });
+  execFileSync("git", ["add", "-A"], { cwd: dir });
+  const texts = (hits) => hits.map((h) => `${h.file}:${h.line} ${h.text}`).join("\n");
+
+  it("copy lint reads web screens and web pages, but not chain code or identifiers", () => {
+    const out = texts(copyLint(dir));
+    assert.match(out, /Home\.tsx:2 .*transfer/);
+    assert.match(out, /Home\.tsx:2 .*recipient/);
+    assert.match(out, /Home\.tsx:4 .*USDC/, "JSX text is checked");
+    assert.doesNotMatch(out, /Home\.tsx:3 /, "a lowercase class name is not a sentence");
+    assert.doesNotMatch(out, /Home\.tsx:5 /, "a comment is not screen text");
+    assert.match(out, /index\.html:0 .*transaction/);
+    assert.doesNotMatch(out, /blockchain/, "script text is not screen text");
+    assert.doesNotMatch(out, /chain\.ts/);
+    assert.doesNotMatch(out, /shared\/core/);
+  });
+  it("key lint counts keys used by web code and the shared core, and refuses an unknown one", () => {
+    const out = texts(keyLint(dir));
+    assert.match(out, /"web\.home\.typo" is not in en\.json/);
+    assert.doesNotMatch(out, /web\.home\.title is not used/, "used by a web screen");
+    assert.doesNotMatch(out, /web\.home\.unused is not used/, "used by shared/core");
   });
 });

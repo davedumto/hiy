@@ -1,6 +1,6 @@
 // The word checks behind D-049 to D-054 and D-058. Plain Node, no packages.
 //
-//   copy lint      banned words in primary UI copy (D-053) and "hiyed"
+//   copy lint      banned words in primary UI copy (D-053) and "hiyed", on the Mac screens and the web screens (D-112)
 //   glossary lint  retired product words in identifiers, paths, events, database names and screen text (D-050)
 //   key lint       copy keys are feature.screen.element, every key is used or pending, no unknown key is used (D-052)
 //   sync check     the copy bundled in the Swift package equals shared/copy/en.json byte for byte (D-051)
@@ -77,6 +77,34 @@ const SCREEN_SWIFT = [
   /^ios\/Packages\/HiyKit\/Sources\/HiyOnboardingUI\//,
 ];
 
+/** Web screens: component and screen folders of the web app, and its HTML entry pages. Chain code in shared/core is not screen text. */
+const SCREEN_WEB_CODE = /^web\/passkey-domain\/src\/(screens|components|landing)\/.*\.(ts|tsx)$/;
+const SCREEN_WEB_HTML = /^web\/passkey-domain\/(index|app\/index|invite\/index)\.html$/;
+/** Code that reads copy keys: the Swift app, the web app and the shared web core. */
+const COPY_KEY_USERS = [/^ios\/Packages\/HiyKit\/Sources\/.*\.swift$/, /^web\/passkey-domain\/src\/.*\.(ts|tsx)$/, /^shared\/core\/src\/.*\.ts$/];
+const isKeyUser = (file) => COPY_KEY_USERS.some((re) => re.test(file));
+
+/** The string literals on one line of TypeScript: "...", '...' and `...` (interpolations removed), comments skipped. */
+export function tsLiterals(line) {
+  const out = [];
+  for (const m of withoutComment(line).matchAll(/"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|`((?:[^`\\]|\\.)*)`/g)) {
+    out.push((m[1] ?? m[2] ?? m[3] ?? "").replace(/\$\{[^}]*\}/g, " "));
+  }
+  return out;
+}
+
+/** A lowercase token with no spaces is a class name, id, path or key, not a sentence. */
+const looksLikeIdentifier = (text) => /^[a-z][\w./:#@-]*$/.test(text);
+
+/** The visible text of an HTML page: text between tags, and alt, title, aria-label, placeholder and content attributes. */
+export function htmlTexts(html) {
+  const body = html.replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, " ").replace(/<!--[\s\S]*?-->/g, " ");
+  const out = [];
+  for (const m of body.matchAll(/>([^<>]+)</g)) if (m[1].trim()) out.push(m[1].trim());
+  for (const m of body.matchAll(/\b(?:alt|title|aria-label|placeholder|content)="([^"]*)"/gi)) if (m[1].trim()) out.push(m[1].trim());
+  return out;
+}
+
 /** The text of the string literals on one Swift line, with interpolations removed and comments skipped. */
 export function swiftLiterals(line) {
   const code = line.replace(/\/\/.*$/, "");
@@ -96,14 +124,27 @@ export function copyLint(root) {
     }
   }
   const keys = new Set(Object.keys(copy));
+  const check = (file, line, text) => {
+    if (keys.has(text) || looksLikeIdentifier(text)) return;
+    for (const word of bannedWordsIn(text)) hits.push({ rule: "copy", file, line, text: `"${text}" uses "${word}"` });
+  };
   for (const file of trackedFiles(root)) {
-    if (!SCREEN_SWIFT.some((re) => re.test(file))) continue;
-    (readText(root, file) ?? "").split("\n").forEach((line, i) => {
-      for (const text of swiftLiterals(line)) {
-        if (keys.has(text)) continue;
-        for (const word of bannedWordsIn(text)) hits.push({ rule: "copy", file, line: i + 1, text: `"${text}" uses "${word}"` });
-      }
-    });
+    if (SCREEN_SWIFT.some((re) => re.test(file))) {
+      (readText(root, file) ?? "").split("\n").forEach((line, i) => {
+        for (const text of swiftLiterals(line)) {
+          if (keys.has(text)) continue;
+          for (const word of bannedWordsIn(text)) hits.push({ rule: "copy", file, line: i + 1, text: `"${text}" uses "${word}"` });
+        }
+      });
+    } else if (SCREEN_WEB_CODE.test(file)) {
+      (readText(root, file) ?? "").split("\n").forEach((line, i) => {
+        for (const text of tsLiterals(line)) check(file, i + 1, text);
+        // JSX text between tags on one line: <p>Send a transfer</p>
+        if (/\.tsx$/.test(file)) for (const m of withoutComment(line).matchAll(/>([^<>{}]+)</g)) if (m[1].trim()) check(file, i + 1, m[1].trim());
+      });
+    } else if (SCREEN_WEB_HTML.test(file)) {
+      for (const text of htmlTexts(readText(root, file) ?? "")) check(file, 0, text);
+    }
   }
   return hits;
 }
@@ -250,10 +291,11 @@ export function keyLint(root) {
   // Every key-shaped literal in app code must be a real key; every key must be used, or be pending and unused.
   const used = new Map();
   for (const file of trackedFiles(root)) {
-    if (!/^ios\/Packages\/HiyKit\/Sources\/.*\.swift$/.test(file)) continue;
+    if (!isKeyUser(file)) continue;
+    const literals = file.endsWith(".swift") ? swiftLiterals : tsLiterals;
     (readText(root, file) ?? "").split("\n").forEach((line, i) => {
       if (/^\s*\/\//.test(line)) return;
-      for (const text of swiftLiterals(line)) {
+      for (const text of literals(line)) {
         if (!/^[a-z][A-Za-z0-9]*(\.[A-Za-z0-9]+)+$/.test(text) || !features.has(text.split(".")[0])) continue;
         if (!(text in copy)) hits.push({ rule: "key", file, line: i + 1, text: `"${text}" is not in en.json` });
         else used.set(text, `${file}:${i + 1}`);

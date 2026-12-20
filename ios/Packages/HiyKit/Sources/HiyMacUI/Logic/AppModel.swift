@@ -683,6 +683,15 @@ public final class AppModel {
     func ensureConversation(_ conversationID: String, for person: Person) {
         guard !sampleConversations.contains(where: { $0.id == conversationID }), !hiyConversations.contains(where: { $0.id == conversationID }) else { return }
         hiyConversations.append(Conversation(id: conversationID, title: person.name, subtitle: Copy.text("home.thread.subtitle.person"), kind: .face, tintKey: person.tintKey, person: person))
+        keepSelectionValid()
+    }
+
+    /// The selection starts as the sample "Me" thread, which does not exist while sample data is off. When the first real
+    /// conversation appears (a hiy received on a new wallet) it becomes the selection, so the thread on screen is the one
+    /// the header names. A selection that is real is left alone.
+    func keepSelectionValid() {
+        guard !conversations.contains(where: { $0.id == selectedConversationID }), let first = conversations.first else { return }
+        selectedConversationID = first.id
     }
 
     private func remember(_ person: Person, key: String) {

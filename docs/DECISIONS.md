@@ -93,7 +93,7 @@
 | D-082 | P10: sample data is off in every normal build; a labelled Debug switch turns it on in debug builds only | Accepted | D-034 |
 | D-083 | P11: every new UI component is listed in `docs/design/components.md` with its purpose, states and tokens | Accepted | none |
 | D-084 | P12: the carried-over items W1 to W20 are recorded where they were done (D-060 to D-064) | Accepted | D-060 to D-064 |
-| D-085 | After the payment-first session the iOS target is tagged `archive/ios-app` and removed from main, with the iOS-only files; HiyKit code the Mac uses stays | Accepted, not done | D-065 |
+| D-085 | After the payment-first session the iOS target is tagged `archive/ios-app` and removed from main, with the iOS-only files; HiyKit code the Mac uses stays | Accepted, done 2026-12-20 | D-065 |
 | D-086 | The web app's relying party for the hackathon is `hiy-passkey.vercel.app`; a permanent domain is chosen before mainnet | Accepted | D-046, D-066 |
 | D-087 | The relay is hosted on an always-on host (Railway or Fly.io, the founder chooses) with a persistent volume for SQLite, on the platform's https subdomain, secrets only in the host's secret store; the App Attest gate is replaced by the SPEC section 8 controls in the hosting session | Accepted, not built | D-071 |
 | D-088 | iPhone web push works only for Home Screen web apps (iOS 16.4 or later): UNVERIFIED until tested on a real iPhone; live updates while the app is open are enough for the hackathon | Accepted | D-065 |
@@ -705,7 +705,7 @@
 ## D-085 to D-089: answers to the platform report
 
 - **Date:** 2026-12-19
-- **D-085.** After the payment-first session, tag the then-current commit `archive/ios-app`, then remove the iOS target and the iOS-only files from main. Keep every part of `HiyKit` the Mac uses. Not done yet.
+- **D-085.** After the payment-first session, tag the then-current commit `archive/ios-app`, then remove the iOS target and the iOS-only files from main. Keep every part of `HiyKit` the Mac uses. **Done 2026-12-20:** the tag is on the merge of `fix/production-hardening` (all suites green there), `ios/HiyApp/` and the `HiyApp` target are gone from `ios/HiyApp.xcodeproj` (the project file keeps its name; it builds only `HiyMac`), and the project defaults now say macOS 14. `HiyKit` is untouched: `HiyOnboardingUI` is still used by the Mac, and the package still lists iOS as a platform, which costs nothing. `docs/spikes/B-passkey-ios.md` describes the retired target; see the tag.
 - **D-086.** For the hackathon the web app is served from `hiy-passkey.vercel.app` (D-046). A permanent domain is chosen before mainnet, because passkeys are bound to their domain.
 - **D-087.** Hosting: Railway or Fly.io (the founder chooses), always on, with a persistent volume for the SQLite file, on the platform's own https subdomain. Secrets live only in the host's secret store. The App Attest gate is replaced by the SPEC section 8 controls in the hosting session, not before.
 - **D-088.** Web push to an iPhone needs the web app added to the Home Screen (iOS 16.4 or later). UNVERIFIED until tried on a real iPhone. Live updates while the app is open are enough for the hackathon.

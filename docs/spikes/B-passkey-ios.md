@@ -1,3 +1,5 @@
+> The iOS target this spike used was removed from main on 2026-12-20 (D-085). Check out the tag `archive/ios-app` to run it.
+
 # Spike B: passkey registration and assertion on iOS
 
 Updated 19 Dec 2026: history. There is no native iOS app and no paid Apple Developer Program (D-065), so this spike will not run on a device and `RP_ID` and `TEAM_ID` are no longer blockers for it. The signing code it produced is the base of the Mac signer (D-047) and the pure logic still applies to the web passkey (D-066). See PLATFORMS.md.

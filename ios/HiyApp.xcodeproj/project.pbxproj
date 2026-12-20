@@ -7,11 +7,6 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		1A0000000000000000000010 /* HiyCore in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0000000000000000000013 /* HiyCore */; };
-		1A0000000000000000000011 /* HiyPasskey in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0000000000000000000014 /* HiyPasskey */; };
-		1A0000000000000000000012 /* HiyStellar in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0000000000000000000015 /* HiyStellar */; };
-		1A0000000000000000000017 /* HiyOnboarding in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0000000000000000000018 /* HiyOnboarding */; };
-		1A0000000000000000000019 /* HiyOnboardingUI in Frameworks */ = {isa = PBXBuildFile; productRef = 1A000000000000000000001A /* HiyOnboardingUI */; };
 		1A0000000000000000000020 /* HiyCore in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0000000000000000000026 /* HiyCore */; };
 		1A0000000000000000000021 /* HiyPasskey in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0000000000000000000027 /* HiyPasskey */; };
 		1A0000000000000000000022 /* HiyStellar in Frameworks */ = {isa = PBXBuildFile; productRef = 1A0000000000000000000028 /* HiyStellar */; };
@@ -21,16 +16,10 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		1A0000000000000000000005 /* HiyApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = HiyApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		1A000000000000000000002C /* Hiy.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Hiy.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		1A0000000000000000000003 /* HiyApp */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			path = HiyApp;
-			sourceTree = "<group>";
-		};
 		1A000000000000000000002F /* HiyMac */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = HiyMac;
@@ -39,18 +28,6 @@
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
-		1A0000000000000000000008 /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				1A0000000000000000000010 /* HiyCore in Frameworks */,
-				1A0000000000000000000011 /* HiyPasskey in Frameworks */,
-				1A0000000000000000000012 /* HiyStellar in Frameworks */,
-				1A0000000000000000000017 /* HiyOnboarding in Frameworks */,
-				1A0000000000000000000019 /* HiyOnboardingUI in Frameworks */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		1A0000000000000000000033 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -70,7 +47,6 @@
 		1A0000000000000000000002 = {
 			isa = PBXGroup;
 			children = (
-				1A0000000000000000000003 /* HiyApp */,
 				1A000000000000000000002F /* HiyMac */,
 				1A0000000000000000000004 /* Products */,
 			);
@@ -79,7 +55,6 @@
 		1A0000000000000000000004 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				1A0000000000000000000005 /* HiyApp.app */,
 				1A000000000000000000002C /* Hiy.app */,
 			);
 			name = Products;
@@ -88,33 +63,6 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		1A0000000000000000000006 /* HiyApp */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = 1A000000000000000000000B /* Build configuration list for PBXNativeTarget "HiyApp" */;
-			buildPhases = (
-				1A0000000000000000000007 /* Sources */,
-				1A0000000000000000000008 /* Frameworks */,
-				1A0000000000000000000009 /* Resources */,
-			);
-			buildRules = (
-			);
-			dependencies = (
-			);
-			fileSystemSynchronizedGroups = (
-				1A0000000000000000000003 /* HiyApp */,
-			);
-			name = HiyApp;
-			packageProductDependencies = (
-				1A0000000000000000000013 /* HiyCore */,
-				1A0000000000000000000014 /* HiyPasskey */,
-				1A0000000000000000000015 /* HiyStellar */,
-				1A0000000000000000000018 /* HiyOnboarding */,
-				1A000000000000000000001A /* HiyOnboardingUI */,
-			);
-			productName = HiyApp;
-			productReference = 1A0000000000000000000005 /* HiyApp.app */;
-			productType = "com.apple.product-type.application";
-		};
 		1A0000000000000000000031 /* HiyMac */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 1A0000000000000000000035 /* Build configuration list for PBXNativeTarget "HiyMac" */;
@@ -153,7 +101,7 @@
 				LastSwiftUpdateCheck = 2700;
 				LastUpgradeCheck = 2700;
 				TargetAttributes = {
-					1A0000000000000000000006 = {
+					1A0000000000000000000031 = {
 						CreatedOnToolsVersion = 27.0;
 					};
 				};
@@ -175,20 +123,12 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				1A0000000000000000000006 /* HiyApp */,
 				1A0000000000000000000031 /* HiyMac */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
-		1A0000000000000000000009 /* Resources */ = {
-			isa = PBXResourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		1A0000000000000000000034 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -199,13 +139,6 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
-		1A0000000000000000000007 /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		1A0000000000000000000032 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -231,10 +164,10 @@
 					"DEBUG=1",
 					"$(inherited)",
 				);
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				ONLY_ACTIVE_ARCH = YES;
-				SDKROOT = iphoneos;
+				SDKROOT = macosx;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 			};
@@ -250,57 +183,11 @@
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
-				SDKROOT = iphoneos;
+				SDKROOT = macosx;
 				SWIFT_COMPILATION_MODE = wholemodule;
 				VALIDATE_PRODUCT = YES;
-			};
-			name = Release;
-		};
-		1A000000000000000000000E /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = Y4W9MM8549;
-				ENABLE_PREVIEWS = YES;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
-				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-				);
-				MARKETING_VERSION = 0.1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = app.hiy.ios;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SWIFT_VERSION = 6.0;
-				TARGETED_DEVICE_FAMILY = 1;
-			};
-			name = Debug;
-		};
-		1A000000000000000000000F /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = Y4W9MM8549;
-				ENABLE_PREVIEWS = YES;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
-				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-				);
-				MARKETING_VERSION = 0.1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = app.hiy.ios;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SWIFT_VERSION = 6.0;
-				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Release;
 		};
@@ -368,15 +255,6 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		1A000000000000000000000B /* Build configuration list for PBXNativeTarget "HiyApp" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				1A000000000000000000000E /* Debug */,
-				1A000000000000000000000F /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
 		1A0000000000000000000035 /* Build configuration list for PBXNativeTarget "HiyMac" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
@@ -396,26 +274,6 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		1A0000000000000000000013 /* HiyCore */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = HiyCore;
-		};
-		1A0000000000000000000014 /* HiyPasskey */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = HiyPasskey;
-		};
-		1A0000000000000000000015 /* HiyStellar */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = HiyStellar;
-		};
-		1A0000000000000000000018 /* HiyOnboarding */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = HiyOnboarding;
-		};
-		1A000000000000000000001A /* HiyOnboardingUI */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = HiyOnboardingUI;
-		};
 		1A0000000000000000000026 /* HiyCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = HiyCore;

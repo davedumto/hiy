@@ -2,14 +2,14 @@
 
 Goal: the downloaded app, not a build from this repository, runs on a Mac that has never seen Hiy, and two Macs can hiy each other through the hosted relay. Testnet only; use test money.
 
-**You need:** a second Mac with Touch ID (Apple silicon, or an Intel Mac with a T2 chip), macOS 14 or later, the zip and its `.sha256` from `docs/releasing.md`, and this Mac (the first one) with its wallet. Time: about 20 minutes.
+**You need:** a second Mac with Touch ID (Apple silicon, or an Intel Mac with a T2 chip), macOS 14 or later, the disk image (`.dmg`) and its `.sha256` from `docs/releasing.md`, and this Mac (the first one) with its wallet. Time: about 20 minutes.
 
 Write down for each step: pass or fail, and what the screen said if it failed. Steps marked (UNVERIFIED) have never been run by anyone.
 
 ## A. Get the app on the second Mac
 
-1. Download the zip the way a tester would (from the GitHub release, or AirDrop it). In Terminal: `cd ~/Downloads && shasum -a 256 Hiy-0.1.0-mac.zip` and compare with the `.sha256` file. They must match. (UNVERIFIED on a real download.)
-2. Unzip, move `Hiy.app` to Applications, open it. macOS says it cannot verify Hiy. Expected. Close the message.
+1. Download the disk image the way a tester would (from the GitHub release, or AirDrop it). In Terminal: `cd ~/Downloads && shasum -a 256 Hiy-0.1.1-mac.dmg` and compare with the `.sha256` file. They must match. (UNVERIFIED on a real download.)
+2. Open the disk image, drag `Hiy` onto the Applications shortcut, open Hiy from Applications. macOS says it cannot verify Hiy. Expected. Close the message.
 3. System Settings, Privacy & Security, scroll to Security, **Open Anyway**, confirm with Touch ID or the password, open Hiy again, click **Open**. (UNVERIFIED on this Mac's macOS version: the wording differs a little between 14 and 15.)
 4. A Hiy icon appears in the menu bar (there is no Dock icon). Click it.
 

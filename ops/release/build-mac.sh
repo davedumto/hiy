@@ -1,10 +1,10 @@
 #!/bin/sh
-# Builds the Mac app as a zip that can be put on GitHub Releases and opened on another Mac. No Apple Developer Program:
+# Builds the Mac app as a disk image (.dmg) that can be put on GitHub Releases and opened on another Mac. No Apple Developer Program:
 # the app is ad hoc signed (not notarized), so macOS asks for "Open Anyway" once (see README, "Install Hiy for Mac").
 #
 #   ops/release/build-mac.sh [output folder]      default: build/release
 #
-# Prints the zip path and its SHA-256. It does not publish anything; see docs/releasing.md.
+# Prints the disk image path and its SHA-256. It does not publish anything; see docs/releasing.md.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
@@ -26,14 +26,26 @@ sig=$(codesign -dv "$app" 2>&1 | sed -n 's/^Signature=//p')
 # Nothing in the bundle may point back at this machine or this account.
 if grep -rIl "$HOME" "$app" >/dev/null 2>&1; then echo "the bundle mentions $HOME" >&2; exit 1; fi
 
-zip="$out/Hiy-$version-mac.zip"
-rm -f "$zip" "$zip.sha256"
-ditto -c -k --sequesterRsrc --keepParent "$app" "$zip"
-( cd "$out" && shasum -a 256 "$(basename "$zip")" >"$(basename "$zip").sha256" )
+dmg="$out/Hiy-$version-mac.dmg"
+rm -f "$dmg" "$dmg.sha256"
+# The window shows Hiy next to a shortcut to Applications, so installing is one drag.
+stage="$work/dmg"
+mkdir -p "$stage"
+ditto "$app" "$stage/Hiy.app"
+ln -s /Applications "$stage/Applications"
+hdiutil create -quiet -volname "Hiy $version" -srcfolder "$stage" -format UDZO -fs HFS+ -ov "$dmg"
+hdiutil verify -quiet "$dmg"
+# What is inside the image must still pass the signature check.
+mount="$work/mount"
+mkdir -p "$mount"
+hdiutil attach -quiet -nobrowse -readonly -mountpoint "$mount" "$dmg"
+codesign --verify --deep --strict "$mount/Hiy.app" || { hdiutil detach -quiet "$mount"; echo "the app inside the image fails its signature check" >&2; exit 1; }
+hdiutil detach -quiet "$mount"
+( cd "$out" && shasum -a 256 "$(basename "$dmg")" >"$(basename "$dmg").sha256" )
 
 echo "archs:        $(lipo -archs "$app/Contents/MacOS/Hiy")"
 echo "signature:    $sig"
 echo "entitlements: $(codesign -d --entitlements - --xml "$app" 2>/dev/null | plutil -extract 'com\.apple\.security\.app-sandbox' raw - 2>/dev/null | sed 's/^/app-sandbox=/')"
 echo "url scheme:   $(/usr/libexec/PlistBuddy -c 'Print :CFBundleURLTypes:0:CFBundleURLSchemes:0' "$app/Contents/Info.plist")"
-echo "zip:          $zip ($(du -h "$zip" | cut -f1))"
-cat "$zip.sha256"
+echo "image:        $dmg ($(du -h "$dmg" | cut -f1))"
+cat "$dmg.sha256"

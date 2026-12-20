@@ -48,9 +48,9 @@ describe("the manifest", () => {
 describe("the site's policy matches the app", () => {
   const cfg = JSON.parse(read("vercel.json")) as { rewrites: Array<{ source: string; destination: string }>; headers: Array<{ source: string; headers: Array<{ key: string; value: string }> }> };
   const csp = cfg.headers.find((h) => h.source === "/(.*)")!.headers.find((h) => h.key === "Content-Security-Policy")!.value;
-  it("lets the page talk to the relay it is built to use, and to no other site", () => {
+  it("lets the page talk to the relay it is built to use, and to no other site (blob: is the page's own in-memory files: the 3D models' textures)", () => {
     const connect = /connect-src ([^;]*)/.exec(csp)![1]!.split(" ");
-    assert.deepEqual(connect.sort(), ["'self'", RELAY_URL].sort());
+    assert.deepEqual(connect.sort(), ["'self'", "blob:", RELAY_URL].sort());
   });
   it("allows no worker from anywhere but the site itself", () => {
     assert.equal(/worker-src/.test(csp) || /default-src 'self'/.test(csp), true);

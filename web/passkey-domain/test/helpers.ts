@@ -36,6 +36,15 @@ export function elements(html: string, name: string): Tag[] {
   return out;
 }
 
+/** The attributes of every opening `<name ...>` tag, including ones nested inside other tags of the same name (which `elements` skips). */
+export function openTags(html: string, name: string): Array<Record<string, string>> {
+  return [...html.matchAll(new RegExp(`<${name}\\b([^>]*)>`, "gi"))].map((m) => {
+    const attrs: Record<string, string> = {};
+    for (const a of m[1]!.matchAll(/([\w:-]+)(?:="([^"]*)")?/g)) attrs[a[1]!] = decode(a[2] ?? "");
+    return attrs;
+  });
+}
+
 // ---- colour contrast (WCAG 2.x) -------------------------------------------------------------------------------------------------
 export type Rgba = [number, number, number, number];
 export function parseColor(text: string): Rgba {

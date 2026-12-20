@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Blocks a push unless every lint and fast test suite passes (ops/dev/check.sh). Install once: ops/dev/install-hooks.sh
+set -euo pipefail
+root="$(git rev-parse --show-toplevel)"
+if ! "$root/ops/dev/check.sh"; then
+  echo "" >&2
+  echo "pre-push: checks failed, push blocked. Fix them, or (knowingly) push with --no-verify." >&2
+  exit 1
+fi

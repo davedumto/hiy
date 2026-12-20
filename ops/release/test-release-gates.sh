@@ -1,6 +1,6 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # Tests for the release gates: ops/release/test-release-gates.sh   (no network, nothing published)
-set -eu
+set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 t=$(mktemp -d "${TMPDIR:-/tmp}/hiy-gates.XXXXXX"); trap 'rm -rf "$t"' EXIT
 printf 'pretend disk image' > "$t/Hiy-9.9.9-mac.dmg"

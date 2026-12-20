@@ -3,23 +3,23 @@
   "trailingSlash": false,
   "framework": null,
   "buildCommand": "npm run build",
-  "outputDirectory": "dist",
+  "outputDirectory": "out",
   "rewrites": [
     {
       "source": "/app",
-      "destination": "/app/index.html"
+      "destination": "/app.html"
     },
     {
       "source": "/app/:path*",
-      "destination": "/app/index.html"
+      "destination": "/app.html"
     },
     {
       "source": "/h/:id",
-      "destination": "/invite/index.html"
+      "destination": "/invite.html"
     },
     {
       "source": "/@:tag",
-      "destination": "/invite/index.html"
+      "destination": "/invite.html"
     }
   ],
   "headers": [

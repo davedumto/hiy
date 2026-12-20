@@ -5,16 +5,24 @@
   "type": "module",
   "description": "hiy-passkey.vercel.app: the landing page, the invite pages and (from Part C) the Hiy web app.",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview",
+    "dev": "next dev",
+    "build": "next build",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --import tsx --test \"test/**/*.test.ts\""
   },
   "devDependencies": {
-    "@types/node": "^26.6.12",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
     "tsx": "^4.23.16",
-    "typescript": "^7.1.2",
-    "vite": "^8.4.4"
+    "typescript": "^7.1.2"
+  },
+  "dependencies": {
+    "next": "^16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "engines": {
+    "node": ">=24 <25"
   }
 }

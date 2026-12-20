@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # Runs the checks of the upgrade test that a script can run and writes ops/release/upgrade-tests/<version>.txt (docs/releasing.md).
 # Run it AFTER the steps a person does: the previous release was opened with the real wallet and backed up, then the new build was
 # opened from the disk image, and one hiy was sent with Touch ID.
@@ -10,7 +10,7 @@
 # in this Mac's container are byte-identical to the backup, that the container's owner record still names app.hiy.mac, and that the
 # relay still shows the wallet's tag. --touch-id-sent is the person saying a hiy was signed with Touch ID in the new build: a script
 # cannot do that for them. Nothing here proves the new build was the one opened; the person says so by running this.
-set -eu
+set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 dmg=""; backup=""; address=""; tag=""; relay="https://relay-production-46f25af5.up.railway.app"; touch=fail

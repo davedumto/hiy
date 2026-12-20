@@ -1,7 +1,7 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # Builds a clean folder to deploy from: the relay's source and the deployed contract list, nothing else.
 # No .env, no node_modules, no database, no keys. Prints the folder's path.
-set -eu
+set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 out=${1:-$(mktemp -d "${TMPDIR:-/tmp}/hiy-relay-stage.XXXXXX")}

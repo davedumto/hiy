@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # Signs a disk image for the updater and puts it at the top of appcast.xml (the feed the app reads; D-102).
 #
 #   ops/release/add-to-appcast.sh build/release/Hiy-0.1.4-mac.dmg
@@ -6,7 +6,7 @@
 # The signature uses the private key in this Mac's login keychain (account "hiy"; made once with Sparkle's generate_keys). The key is
 # never printed and never leaves the keychain. This edits appcast.xml only: it does not commit, push or publish. Publish the release
 # first, THEN commit and push appcast.xml, because the app finds the update through the feed and then downloads the file.
-set -eu
+set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 dmg=${1:?usage: add-to-appcast.sh <Hiy-x.y.z-mac.dmg>}

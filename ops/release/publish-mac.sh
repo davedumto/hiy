@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # Publishes a Mac release: the GitHub release, then the update feed. Every installed app finds a release through the feed within
 # the hour, so this refuses unless the checks pass (D-102). Nothing here is skipped by a flag except the typing confirmation.
 #
@@ -9,7 +9,7 @@
 # the release and the feed entry do not exist yet. Then, in this order so a failure leaves nothing live: sign the image
 # (a keychain dialog may ask once; click Always Allow), create the GitHub release, check the file downloads, commit and push
 # the feed. If it stops after signing, appcast.xml has an uncommitted entry: restore it with  git show HEAD:appcast.xml > appcast.xml
-set -eu
+set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 version=${1:?usage: publish-mac.sh <version> --notes-file <file> [--yes]}; shift

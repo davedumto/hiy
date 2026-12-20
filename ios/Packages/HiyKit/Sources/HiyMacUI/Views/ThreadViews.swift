@@ -72,6 +72,18 @@ struct ThreadActionButton: View {
     }
 }
 
+/// Fades the top and bottom edge of a scrolling area, for a mask. Any opaque colour does: only its opacity is used.
+struct ScrollEdgeFade: View {
+    static let height: CGFloat = 16
+    var body: some View {
+        VStack(spacing: 0) {
+            LinearGradient(colors: [.clear, Theme.Text.primary], startPoint: .top, endPoint: .bottom).frame(height: Self.height)
+            Theme.Text.primary
+            LinearGradient(colors: [Theme.Text.primary, .clear], startPoint: .top, endPoint: .bottom).frame(height: Self.height)
+        }
+    }
+}
+
 /// One conversation: header, the thread, the composer (frames D7, E1, D7b, J6).
 struct ConversationView: View {
     let model: AppModel
@@ -103,6 +115,9 @@ struct ConversationView: View {
                     if let last = model.selectedThread.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } }
                 }
             }
+            // Messages scroll under a soft edge, with a little room below the balance card, so they never meet it in a hard line.
+            .mask(ScrollEdgeFade())
+            .padding(.top, 8)
             if model.failedHiyCount(in: conversation.id) > 0 {
                 HStack(spacing: 8) {
                     Text(Copy.text("hiy.send.failedCount", ["count": "\(model.failedHiyCount(in: conversation.id))"])).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)

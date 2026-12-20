@@ -100,6 +100,10 @@ struct ReceiveScreen: View {
             NavBar(title: Copy.text("receive.outside.title")) { model.pop() }
             VStack(spacing: 16) {
                 Spacer()
+                // The warning comes first, above the address, so nobody copies it before reading it.
+                Text(Copy.text("receive.outside.warning")).font(Theme.font(Theme.Size.body, Theme.Weight.button)).foregroundStyle(Theme.Accent.honey)
+                    .multilineTextAlignment(.center).padding(12)
+                    .background(Theme.Surface.fill3, in: RoundedRectangle(cornerRadius: Theme.Radius.groupedList))
                 Text(Copy.text("receive.outside.address")).font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.tertiary)
                 Text(model.address?.string ?? "")
                     .font(.system(size: Theme.Size.body + 1, design: .monospaced)).foregroundStyle(Theme.Text.primary)

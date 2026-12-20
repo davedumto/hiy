@@ -50,7 +50,7 @@ export function sampleState(over: Partial<HomeState> = {}): HomeState {
   return {
     me: { address: ME, tag: "kemi" }, balance: { kind: "fresh", balance: 112_0000000n, readAt: SAMPLE_NOW }, hiys: SAMPLE_HIYS, asks: SAMPLE_ASKS,
     tags: { [ME]: "kemi", [TOBI]: "tobi", [KEMI]: "kemi", [AMA]: "ama", [FLAT]: "flat4b" }, extra: [], hiyves: SAMPLE_HIYVES, bills: { [hex("1")]: SAMPLE_BILLS },
-    newHiyve: null, billSheet: null, picker: null, notMember: false, sessionOpen: true, online: true, loaded: true, selected: null, sheet: null, success: null, listError: null, finder: { busy: false, error: null }, working: [], ...over,
+    newHiyve: null, billSheet: null, picker: null, notMember: false, panel: null, faucet: { kind: "idle" }, sessionOpen: true, online: true, loaded: true, selected: null, sheet: null, success: null, listError: null, finder: { busy: false, error: null }, working: [], ...over,
   };
 }
 
@@ -59,7 +59,7 @@ export function sampleSheet(over: Partial<SheetState> = {}): SheetState {
 }
 
 /** The screens the design page can show, named like the Mac's design screens. */
-export const DESIGN_SCREENS = ["list", "thread", "thread-asks", "thread-voice", "sheet", "sheet-ask", "sheet-voice", "sheet-over", "success", "offline", "balance-stale", "unlock", "hiyve", "hiyve-new", "bill-sheet", "picker"] as const;
+export const DESIGN_SCREENS = ["list", "thread", "thread-asks", "thread-voice", "sheet", "sheet-ask", "sheet-voice", "sheet-over", "success", "offline", "balance-stale", "unlock", "hiyve", "hiyve-new", "bill-sheet", "picker", "receive", "receive-got", "cash-out"] as const;
 export type DesignScreen = (typeof DESIGN_SCREENS)[number];
 
 export function designState(screen: DesignScreen): HomeState {
@@ -80,6 +80,9 @@ export function designState(screen: DesignScreen): HomeState {
     case "hiyve": return sampleState({ selected: { kind: "hiyve", id: hex("1") } });
     case "hiyve-new": return sampleState({ newHiyve: { name: "Sunday lunch", members: [{ address: TOBI, tag: "tobi" }, { address: AMA, tag: "ama" }], error: null, busy: false, idempotencyKey: "sample" } });
     case "bill-sheet": return sampleState({ selected: { kind: "hiyve", id: hex("1") }, billSheet: { hiyveId: hex("1"), title: "Internet", total: "60", owing: [TOBI, KEMI], includeMe: true, error: null, busy: false, idempotencyKey: "sample" } });
+    case "receive": return sampleState({ panel: "receive" });
+    case "receive-got": return sampleState({ panel: "receive", faucet: { kind: "received", amount: 100_0000000n } });
+    case "cash-out": return sampleState({ panel: "cashOut" });
     case "picker": return sampleState({ selected: { kind: "hiyve", id: hex("1") }, picker: { hiyveId: hex("1"), mode: "hiy" } });
   }
 }

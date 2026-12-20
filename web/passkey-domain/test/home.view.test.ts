@@ -24,7 +24,7 @@ const ask = (over: Partial<Ask>): Ask => ({ id: "a".repeat(16), asker: TOBI, pay
 
 const base = (over: Partial<HomeState> = {}): HomeState => ({
   me: { address: ME, tag: "dumto" }, balance: { kind: "fresh", balance: 112_0000000n, readAt: NOW }, hiys: [], asks: [], tags: { [ME]: "dumto", [TOBI]: "tobi", [AMA]: "ama" }, extra: [],
-  hiyves: [], bills: {}, newHiyve: null, billSheet: null, picker: null, notMember: false, sessionOpen: true, online: true, loaded: true, selected: null, sheet: null, success: null, listError: null, finder: { busy: false, error: null }, working: [], ...over,
+  hiyves: [], bills: {}, newHiyve: null, billSheet: null, picker: null, notMember: false, panel: null, faucet: { kind: "idle" }, sessionOpen: true, online: true, loaded: true, selected: null, sheet: null, success: null, listError: null, finder: { busy: false, error: null }, working: [], ...over,
 });
 
 const sheet = (over: Partial<SheetState> = {}): SheetState => ({ to: TOBI, mode: "hiy", text: "", reason: "", voice: null, askId: null, billId: null, lockedAmount: null, busy: "idle", error: null, idempotencyKey: "k", ...over });

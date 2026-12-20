@@ -74,6 +74,12 @@ export interface BillSheetState {
 
 export const MAX_HIYVE_OTHERS = 11;
 
+/** The money screens: where outside money comes in (Add money and Receive are one screen, as on the Mac) and Cash out. */
+export type Panel = "receive" | "cashOut";
+
+/** Test money from the faucet, as the Mac shows it. */
+export type FaucetState = { kind: "idle" } | { kind: "asking" } | { kind: "received"; amount: bigint } | { kind: "unavailable" };
+
 export type Selected = { kind: "face"; address: string } | { kind: "hiyve"; id: string } | null;
 
 export interface HomeState {
@@ -93,6 +99,8 @@ export interface HomeState {
   picker: { hiyveId: string; mode: SheetMode } | null;
   /** An invite to a hiyve the person is not in. */
   notMember: boolean;
+  panel: Panel | null;
+  faucet: FaucetState;
   sessionOpen: boolean;
   online: boolean;
   loaded: boolean;
@@ -114,7 +122,7 @@ export type HomeEvent =
 
 export interface HomeDeps {
   actions: WalletActions;
-  relay: Pick<RelayClient, "balance" | "tagOf">;
+  relay: Pick<RelayClient, "balance" | "tagOf" | "faucet">;
   social: Pick<SocialClient, "tagAddress">;
   texts: TextStore;
   me: { address: string; tag: string | null };
@@ -152,7 +160,7 @@ export class HomeController {
 
   constructor(private readonly d: HomeDeps) {
     this.s = {
-      me: d.me, balance: { kind: "loading" }, hiys: [], asks: [], tags: { [d.me.address]: d.me.tag }, extra: [], hiyves: [], bills: {}, newHiyve: null, billSheet: null, picker: null, notMember: false,
+      me: d.me, balance: { kind: "loading" }, hiys: [], asks: [], tags: { [d.me.address]: d.me.tag }, extra: [], hiyves: [], bills: {}, newHiyve: null, billSheet: null, picker: null, notMember: false, panel: null, faucet: { kind: "idle" },
       sessionOpen: false, online: d.online(), loaded: false, selected: null, sheet: null, success: null, listError: null,
       finder: { busy: false, error: null }, working: [],
     };
@@ -196,6 +204,29 @@ export class HomeController {
   /** The best name for an address: its tag, or null while unknown. */
   nameOf(address: string): string | null {
     return this.s.tags[address] ?? null;
+  }
+
+  // --- the money screens -------------------------------------------------------------------------------------------
+
+  openPanel(panel: Panel): void {
+    this.set({ panel });
+  }
+
+  closePanel(): void {
+    this.set({ panel: null });
+  }
+
+  /** Asks the relay for test money, once at a time. A refusal (already got it, faucet off or empty, offline) shows one sentence. */
+  async getTestMoney(): Promise<void> {
+    if (this.s.faucet.kind === "asking" || this.s.faucet.kind === "received") return;
+    this.set({ faucet: { kind: "asking" } });
+    try {
+      const { amount } = await this.d.relay.faucet(this.s.me.address);
+      this.set({ faucet: { kind: "received", amount } });
+      await this.refresh();
+    } catch {
+      this.set({ faucet: { kind: "unavailable" } });
+    }
   }
 
   // --- reading -----------------------------------------------------------------------------------------------------

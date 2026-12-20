@@ -1,4 +1,4 @@
-import type { SheetMode, VoiceClip } from "../../home/controller.ts";
+import type { Panel, SheetMode, VoiceClip } from "../../home/controller.ts";
 import type { Key } from "../../home/amount.ts";
 import type { Ask, Bill } from "../../wallet/social.ts";
 
@@ -19,6 +19,10 @@ export interface HomeActions {
   dismissSuccess(): void;
   toggleSound(): void;
   shareTag(): void;
+  openPanel(panel: Panel): void;
+  closePanel(): void;
+  getTestMoney(): void;
+  copyAddress(): void;
   /** Press to record, release to keep. */
   voiceStart(): void;
   voiceEnd(): void;

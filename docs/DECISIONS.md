@@ -902,3 +902,13 @@
   - **Live updates by polling** every 8 s while the page shows, and at once on return or reconnect. Money amounts show two decimals as on the Mac.
 - **Consequences:** web push is a bonus in Part G.
 
+
+## D-118: Money screens on the web, in test mode (Part F)
+
+- **Date:** 2026-12-20
+- **Decision:** CTO (defaults taken).
+  - **No ramp layer exists in the relay** (no `/v1/ramps` routes), and the Mac's Cash out is a labelled mock. The web does the same: Cash out is a screen that says "Test mode" and "No bank is connected and no real money moves." Add money opens Receive, exactly as the Mac's Add money button does (it gives test money from the faucet and shows the address). When a ramp sandbox is merged, both apps change together.
+  - **Receive** shows, in this order: the warning "Test network only. Don't send real money here. It can't be recovered." (`receive.outside.warning`), the address, a QR code of the address, Copy, and "Get test money" (the relay's `POST /v1/faucet`, once per wallet, a refusal reads "Test money isn't available right now.").
+  - **The QR code is made on the page** (`src/wallet/qr.ts`, byte mode, level M, versions 1 to 6; about 250 lines, no library, no network). It was read back by macOS's own QR reader for text of every size it supports, and its tests keep a digest of those codes.
+  - **The "Test mode" badge** is on the balance card of the web home and now on the Mac's main balance card (full and compact) too; the Mac's Receive screen now shows the same warning above the address. Same copy keys on both.
+- **Consequences:** the Mac needs a rebuild and a release to carry the warning and badge; nothing else about releases changes.

@@ -131,3 +131,22 @@ Design page: `/design?screen=hiyve|hiyve-new|bill-sheet|picker` (sample data).
 | Date | Chrome | Steps | Result |
 |------|--------|-------|--------|
 | not run | | E.1 to E.7 (passkey, second person) | UNVERIFIED |
+
+## Part F: money screens (test mode)
+
+Design page: `/design?screen=receive|receive-got|cash-out` (sample data).
+
+| # | URL | Do | Expected |
+|---|-----|----|----------|
+| F.1 | `/app` | Look at the balance card | A small "Test mode" badge on the card, and two buttons: "Add money" and "Cash out". |
+| F.2 | same | Tap "Add money" | A sheet "Receive". First the gold warning "Test network only. Don't send real money here. It can't be recovered." Then "Your wallet address", the address, a QR code, "Copy address", "Get test money". |
+| F.3 | same | Tap "Copy address", paste it somewhere | Button says "Copied"; the pasted text is your `C…` address (56 characters). |
+| F.4 | same, phone camera or another phone's QR reader | Point it at the QR code | It reads the same address. **[FOUNDER: needs a phone]** |
+| F.5 | same | Tap "Get test money" (once per wallet, needs the relay's faucet on) | "Getting test money…", then "$100.00 added to your Hiy." (the amount the relay sends); the balance rises within one refresh. A second wallet or an already-funded one: "Test money isn't available right now." and the button stays. |
+| F.6 | same | Close, tap "Cash out" | Sheet "Cash out" with a "Test mode" pill and "Cash out runs in test mode here. No bank is connected and no real money moves." |
+| F.7 | same | Gear menu → "Receive" | The same Receive sheet. |
+| F.8 | the Mac app (after a rebuild) | Open Add money; look at the main balance card | The warning above the address, same words; "Test mode" badge on the balance card. **[FOUNDER: rebuild and run]** |
+
+| Date | Chrome | Steps | Result |
+|------|--------|-------|--------|
+| not run | | F.1 to F.8 | UNVERIFIED (Node tests cover the state, the markup and the QR encoder; the QR was read back by macOS's reader) |

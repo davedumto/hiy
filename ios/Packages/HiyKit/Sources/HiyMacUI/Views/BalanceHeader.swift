@@ -14,8 +14,8 @@ struct BalanceHeader: View {
     var body: some View {
         Group {
             switch style {
-            case .full: full
-            case .compact: compact
+            case .full: full.overlay(alignment: .topTrailing) { testModeBadge }
+            case .compact: compact.overlay(alignment: .topTrailing) { testModeBadge }
             case .chip: chip
             }
         }
@@ -24,6 +24,16 @@ struct BalanceHeader: View {
             flash = movement
             Task { try? await Task.sleep(for: .seconds(1.2)); flash = nil }
         }
+    }
+
+    /// Everything here runs on the test network, so the main screen says so (the web app's balance card has the same badge).
+    private var testModeBadge: some View {
+        Text(Copy.text("balance.header.testMode"))
+            .font(Theme.font(Theme.Size.small, Theme.Weight.button))
+            .foregroundStyle(Theme.Accent.honey)
+            .padding(.horizontal, 8).padding(.vertical, 2)
+            .background(Theme.Surface.fill3, in: Capsule())
+            .padding(8)
     }
 
     // MARK: Full

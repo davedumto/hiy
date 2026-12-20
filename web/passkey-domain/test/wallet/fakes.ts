@@ -127,6 +127,19 @@ export class FakeRelay implements RelayClient {
     this.gate("balance");
     return { address, balance: this.balances.get(address) ?? 0n, readAt: this.clock };
   }
+
+  /** Test money: once per wallet, like the relay. A refusal here is a RelayError the test sets. */
+  faucetError: RelayError | null = null;
+  readonly faucetGrants = new Set<string>();
+
+  async faucet(account: string): Promise<{ amount: bigint; txHash: string }> {
+    this.gate("faucet");
+    if (this.faucetError !== null) throw this.faucetError;
+    if (this.faucetGrants.has(account)) throw new RelayError(409, "conflict", "this wallet already got its test money");
+    this.faucetGrants.add(account);
+    this.balances.set(account, (this.balances.get(account) ?? 0n) + 100_0000000n);
+    return { amount: 100_0000000n, txHash: "cd".repeat(32) };
+  }
 }
 
 export { createPublicKey };

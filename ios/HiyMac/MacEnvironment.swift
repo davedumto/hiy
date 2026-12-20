@@ -114,7 +114,7 @@ enum MacEnvironment {
             makeHiyves: { descriptor in RelayHiyves(relay: relay, sessions: sessionKeeper(descriptor)) },
             makeVoice: { descriptor in RelayVoice(relay: relay, sessions: sessionKeeper(descriptor)) },
             makeDirectory: { descriptor in
-                RelayDirectory(relay: relay, address: descriptor.cAddress, makeSigner: {
+                RelayDirectory(relay: relay, address: descriptor.cAddress, identity: (descriptor.credentialID, descriptor.publicKey65), makeSigner: {
                     RequestSigner(
                         address: descriptor.cAddress, credentialID: descriptor.credentialID, publicKey65: descriptor.publicKey65,
                         passkey: LoggingPasskeySigner(wrapped: try await passkey(descriptor)))

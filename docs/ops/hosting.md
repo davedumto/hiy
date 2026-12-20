@@ -56,6 +56,10 @@ To restart the same build: `railway redeploy --service relay -y`. Logs: `railway
 
 Live checks against the hosted relay (they spend testnet funds only): `HIY_RELAY_URL=<url> npm run e2e:hiyve`, `e2e:asks`, `e2e:voice`, `e2e:persist` from `relay/`.
 
+## A wallet the relay does not know
+
+The hosted database starts empty, so a wallet made against another relay (or after a wipe) is unknown to it. The Mac app does not ask for a new wallet. On launch, for a wallet that exists on the Mac and on chain, it (1) tells the relay the wallet exists (the same idempotent call a send makes; no Touch ID, no transaction), (2) asks for the wallet's tag, and (3) if the relay has none but this Mac remembers one, asks for Touch ID once and reserves it again. A tag someone else took meanwhile is dropped and the tag step is offered again; the wallet stays the same. Offline or a cancelled Touch ID changes nothing and the next launch tries again. `npm run wallet:status -- C... <relay url>` prints the chain balance and the relay's tag for a wallet.
+
 ## Rotate a secret
 
 1. Make the new testnet value (never paste it into chat or a file in the repo).

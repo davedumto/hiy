@@ -127,6 +127,19 @@ final class SnapshotTests: XCTestCase {
         try render(PopoverRootView(model: m), size: PopoverRootView.size, name: "popover-thread-real-no-note-box")
     }
 
+    /// A thread longer than the screen: the messages fade out under the balance card instead of meeting it in a hard line.
+    func testLongThreadFadesUnderTheBalanceCard() async throws {
+        let m = try await ModelFixture.model(balance: ScriptedBalance([.value("24.5")]))
+        let friend = try StellarAddress(kind: .contract, payload: Data(repeating: 7, count: 32))
+        let when = Date(timeIntervalSince1970: 1_766_000_000)
+        let list = try (0..<7).map { i in
+            DirectHiy(id: "long-\(i)", direction: i % 2 == 0 ? .sent : .received, counterpart: friend, amount: try USDCAmount(parsing: "\(i + 3)"), reason: "item \(i)",
+                      createdAt: when.addingTimeInterval(Double(i) * 3_600), settled: true, txHash: String(repeating: "b", count: 64))
+        }
+        m.applyDirectHiys(list, now: when.addingTimeInterval(30_000))
+        try render(PopoverRootView(model: m), size: PopoverRootView.size, name: "popover-thread-long-fade")
+    }
+
     func testVoiceScreens() async throws {
         let clip = VoiceClip(data: Data([1, 2, 3]), durationMs: 14_000, peaks: (0..<WaveformPeaks.count).map { 0.15 + 0.8 * abs(Float(sin(Double($0) * 0.45))) * Float(($0 % 5 + 3)) / 7 })
         let m = try await ModelFixture.model(balance: ScriptedBalance([.value("1234.5678")]), voiceRecorder: { StillRecorder(clip: clip) })

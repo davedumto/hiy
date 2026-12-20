@@ -1,0 +1,39 @@
+{
+  "note": "Hiy's brand tokens, taken from the landing page design (D-116). Where they differ from the Mac app's colors.json the landing wins on brand; the Mac's components stay the reference for layout and behaviour. The Mac does not read this file yet.",
+  "color": {
+    "bg": "#000000",
+    "ink": "#F2F2F7",
+    "mute": "#8E8E93",
+    "soft": "#AEAEB2",
+    "line": "#1F1F22",
+    "card": "#111113",
+    "fill": "#1C1C1E",
+    "fillHover": "#26262A",
+    "gold": "#C9A54A",
+    "goldFill": "#2E2714",
+    "honey": "#F5B833",
+    "honeySoft": "rgba(245,184,51,0.16)",
+    "error": "#E5484D",
+    "errorText": "#FF8A85"
+  },
+  "radius": {
+    "card": 24,
+    "sheet": 28,
+    "field": 16,
+    "pill": 999
+  },
+  "type": {
+    "sans": "-apple-system, BlinkMacSystemFont, \"SF Pro Display\", \"SF Pro Text\", \"Segoe UI\", Roboto, system-ui, sans-serif",
+    "mono": "ui-monospace, \"SF Mono\", Menlo, monospace"
+  },
+  "motion": {
+    "ease": "cubic-bezier(0.22, 1, 0.36, 1)",
+    "fastMs": 160,
+    "baseMs": 240
+  },
+  "layout": {
+    "popoverWidth": 420,
+    "sidebarWidth": 340,
+    "desktopBreakpoint": 900
+  }
+}

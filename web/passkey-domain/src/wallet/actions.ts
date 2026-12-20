@@ -122,8 +122,13 @@ export class WalletActions {
     return this.opening;
   }
 
+  /** Whether a session is open right now, without asking for one. */
+  hasSession(): boolean {
+    return this.session !== null && this.session.expiresAt - RENEW_MARGIN_SECONDS > Math.floor(this.d.now() / 1000);
+  }
+
   /** Forget the token (the relay said 401, or the person signed out). The next call opens a fresh session. */
-  dropSession(): void {
+  forgetSession(): void {
     this.session = null;
   }
 
@@ -151,7 +156,7 @@ export class WalletActions {
       return await run(await this.sessionToken());
     } catch (e) {
       if (e instanceof RelayError && e.status === 401) {
-        this.dropSession();
+        this.forgetSession();
         try {
           return await run(await this.sessionToken());
         } catch (again) {

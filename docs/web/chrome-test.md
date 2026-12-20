@@ -87,3 +87,29 @@ Automated, in Node (run first, no browser): `ops/dev/check.sh` (web tests includ
 | 2026-12-20 | Claude in Chrome (founder's Chrome), live site | C.1, C.2 (welcome, invite line, address cleaned), C.9 (26/26), C.11 (service worker activated, manifest "Hiy"), C.14 (no console errors), and a call to the relay from the page (CORS allowed, 404 for an unknown passkey id) | seen: pass |
 | not run | | C.3 to C.8, C.10, C.12, C.13, C.15 (need a passkey prompt, a phone or a second browser) | UNVERIFIED |
 
+
+## Part D: hiys, asks and voice notes
+
+Design page (no passkey needed): `/design?screen=list|thread|thread-asks|thread-voice|sheet|sheet-ask|sheet-voice|sheet-over|success|offline|balance-stale|unlock`, sample data only. Resize the window under 900 px for the phone shape (one column, like the menu bar popover) and over it for the desktop shape (two panes, like the expanded window).
+
+Other person for every step: the dev friend `@hiy_friend` (the founder's Mac, or a second profile).
+
+| # | URL | Do | Expected |
+|---|-----|----|----------|
+| D.1 | `/design?screen=thread-asks` at 1400 px, then 420 px | Look | 1400: faces left, thread right. 420: one column; the balance and faces, no thread until a face is tapped. |
+| D.2 | `/app` after C.6 | Look | Balance header (honey outline, "Test mode" badge), a "Turn on asks and voice notes" card, a find box, "Hiys" list. Nothing asked of the passkey yet. |
+| D.3 | `/app` | Type `hiy_friend`, Find | Their thread opens with "Hiy" and "Ask". Unknown tag: "No one has @...". |
+| D.4 | same | Tap Hiy, type 0.10 (keypad on a phone, keyboard on a desktop), add a note, tap "Hiy with Face ID or fingerprint". **[FOUNDER: Face ID / fingerprint]** | Prompt, then a wave and chime, "You hiy'd hiy_friend $0.10", and a card in the thread; the friend's Mac shows it. Note the transaction in Details. |
+| D.5 | same | Type more than your balance | "Not enough in your Hiy", button off. |
+| D.6 | same | Tap Ask, type 1, "Ask hiy_friend". **[FOUNDER: one prompt the first time, to turn on the day's session]** | "Asked hiy_friend for $1.00"; an ask card "Waiting for hiy_friend"; no chime. Cancel ask works. |
+| D.7 | friend's Mac | Ask you for $2 | Within 8 s an ask card appears; "Hiy $2.00" pays it, "Decline" says "You said no". |
+| D.8 | Safari (iPhone or Mac) | Hiy sheet, hold "Hold to add a voice note", let go | Chip "Voice note · 0:0N" with ×. Send; the friend plays it on the Mac. **[FOUNDER: microphone permission]** |
+| D.9 | Chrome (desktop) | Same | "This browser can't record a voice note yet. Safari on iPhone and Mac can." (Chrome records webm; the relay takes only m4a.) |
+| D.10 | friend's Mac | Send you a hiy with a voice note | A card with a play button; tap, it plays. |
+| D.11 | DevTools Network offline | Send a hiy | "You're offline. Hiys send when you're back." Nothing sent. |
+| D.12 | system "Reduce motion" on | Send a hiy | No ring animation movement; the chime still plays unless "Sounds off" in the gear menu. |
+
+| Date | Chrome | Steps | Result |
+|------|--------|-------|--------|
+| 2026-12-20 | Claude in Chrome, local static export | D.1 (desktop shape only; the window would not go narrower than 500 px), sheet rendering | looks right |
+| not run | | D.2 to D.12 (passkey, microphone, second person) | UNVERIFIED |

@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
-  concat, equalBytes, fromBase64, fromBase64Url, fromHex, makeCopy, placeholdersOf, toBase64, toBase64Url, toHex, cssRoot, cssVariables, kebab, type DesignTokens,
+  concat, equalBytes, fromBase64, fromBase64Url, fromHex, makeCopy, placeholdersOf, toBase64, toBase64Url, toHex, cssRoot, cssVariables, kebab, brandCssRoot, brandVariables, type BrandTokens, type DesignTokens,
 } from "../src/index.ts";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
@@ -121,5 +121,30 @@ describe("tags and hiyve ids", () => {
     }
     assert.match("0123456789abcdef", HIYVE_ID_PATTERN);
     for (const bad of ["0123456789ABCDEF", "0123456789abcde", "0123456789abcdefa", "xyz"]) assert.doesNotMatch(bad, HIYVE_ID_PATTERN);
+  });
+});
+
+describe("brand tokens (D-116)", () => {
+  const brand = JSON.parse(readFileSync(root + "shared/tokens/brand.json", "utf8")) as BrandTokens;
+  const vars = new Map(brandVariables(brand));
+  const landing = readFileSync(root + "web/passkey-domain/src/landing/landing.css", "utf8");
+  it("names are kebab-case under --brand-", () => {
+    assert.equal(vars.get("--brand-bg"), "#000000");
+    assert.equal(vars.get("--brand-gold-fill"), "#2E2714");
+    assert.equal(vars.get("--brand-radius-card"), "24px");
+    assert.equal(vars.get("--brand-popover-width"), "420px");
+    assert.match(vars.get("--brand-font-sans")!, /SF Pro/);
+  });
+  it("the landing page's own palette is the same palette, so the two cannot drift", () => {
+    const own = (name: string): string => new RegExp(`--${name}:(#[0-9A-Fa-f]{3,6})`).exec(landing)![1]!.toUpperCase();
+    const norm = (hex: string): string => (hex.length === 4 ? "#" + [...hex.slice(1)].map((c) => c + c).join("") : hex).toUpperCase();
+    for (const [landingName, brandName] of [["bg", "bg"], ["ink", "ink"], ["mute", "mute"], ["soft", "soft"], ["line", "line"], ["card", "card"], ["fill", "fill"], ["gold", "gold"], ["goldfill", "goldFill"]] as const) {
+      assert.equal(norm(own(landingName)), norm(brand.color[brandName]!), landingName);
+    }
+  });
+  it("emits one :root block", () => {
+    const css = brandCssRoot(brand);
+    assert.ok(css.startsWith(":root {\n  --brand-bg: #000000;"));
+    assert.equal(css.match(/:root/g)!.length, 1);
   });
 });

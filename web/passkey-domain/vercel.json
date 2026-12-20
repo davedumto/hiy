@@ -14,6 +14,10 @@
       "destination": "/app.html"
     },
     {
+      "source": "/design",
+      "destination": "/design.html"
+    },
+    {
       "source": "/selfcheck",
       "destination": "/selfcheck.html"
     },

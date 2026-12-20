@@ -883,3 +883,22 @@
   - **`/health`** is ready only when the database and the chain answer (503 `starting` otherwise).
 - **Consequences:** the name asked in onboarding is kept only on the device (as on the Mac). A person who taps "Get Hiy" while already owning a Hiy makes a second wallet; the screen cannot know. `docs/web/chrome-test.md` section C is where a real browser confirms all of this; until then it is UNVERIFIED.
 
+## D-116: The web follows the landing page's look; the Mac keeps its own tokens for now (Parts C to G)
+
+- **Date:** 2026-12-20
+- **Decision:** CTO. The web app uses the landing page's design system (black, `#111113` cards, `#1C1C1E` fills, gold `#C9A54A` on `#2E2714`, honey `#F5B833`, system font, pill buttons, no gradients). Those values live in `shared/tokens/brand.json`, emitted as `--brand-*` CSS variables next to the Mac's `colors.json` variables. Where they differ the landing wins on brand; the Mac's components stay the reference for layout and behaviour: on a phone the web is the menu bar popover (one column), on a wide screen the expanded window (faces left, thread right). Component names follow `docs/design/components.md`.
+- **Why a new file, not `colors.json`:** the Mac's `colors.json` must stay byte-equal to the design canvas (`ThemeTests`). The Mac does not read `brand.json` yet; moving the Mac's gold and honey into tokens is a separate Swift change (QUESTION).
+- **Consequences:** `shared/core` gained `brandCssRoot`; a test fails if the landing's palette and `brand.json` drift apart. `/design?screen=...` shows the home with sample data for Mac-versus-web comparison (`docs/design/screens/web/compare/`).
+
+## D-117: How the web signs in for asks, voice notes and hiyves, and what it cannot do yet (Part D)
+
+- **Date:** 2026-12-20
+- **Decision:** CTO (defaults taken).
+  - **One passkey signature opens a day** (`session.open`, D-077). The token is kept in memory only; a reload or a killed home-screen app asks once more. Reading hiys and the balance needs no session, so the app opens without a prompt. A "Turn on asks and voice notes" card asks for it from a tap (Safari refuses a passkey prompt without one).
+  - **Money keeps the Mac's order:** the relay prepares, the guard (`shared/core`) checks the entry is exactly the hiy approved, only then the passkey is asked, the signature is checked locally, then it is submitted. Retrying the same sheet reuses its idempotency key.
+  - **The relay now allows the `Authorization` header and `DELETE`** in CORS for the web origin (still exact-origin, no credentials, no wildcard).
+  - **Voice notes: only where the browser records `audio/mp4`** (Safari on iPhone and Mac). Chrome and Firefox record webm; the relay takes only m4a, and no converter was added (no ffmpeg on the relay). Those browsers can play notes, not record them, and say so. A voice note that cannot be sent stops the hiy; it is never sent without the note the person attached.
+  - **No free-standing text notes.** The relay has no chat route (encrypted chat is after the hackathon, D-100); a "text note" is the note on a hiy or ask.
+  - **Live updates by polling** every 8 s while the page shows, and at once on return or reconnect. Money amounts show two decimals as on the Mac.
+- **Consequences:** web push is a bonus in Part G.
+

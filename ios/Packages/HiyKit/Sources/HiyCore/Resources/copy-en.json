@@ -353,7 +353,7 @@
   "web.landing.platforms.android": "Android",
   "web.landing.platforms.mac": "Mac",
   "web.landing.platforms.computer": "Any computer",
-  "web.landing.features.title": "Everything you do with money, in a chat",
+  "web.landing.features.title": "Wanna start living the Hiy Life?",
   "web.landing.features.hiy.title": "Hiy anyone",
   "web.landing.features.hiy.body": "Send dollars to a @tag. They have them in seconds.",
   "web.landing.features.ask.title": "Ask for money",
@@ -398,6 +398,5 @@
   "web.landing.ways.hiyve.step1": "{title}, {total}",
   "web.landing.ways.hiyve.step2": "Everyone pays their share",
   "web.landing.ways.hiyve.step3": "Settled",
-  "web.landing.demo.waiting": "Waiting",
-  "web.landing.footer.credits": "3D models: iPhone 16 by Wes and MacBook Pro 14-inch M5 by Apple User, on Sketchfab."
+  "web.landing.demo.waiting": "Waiting"
 }

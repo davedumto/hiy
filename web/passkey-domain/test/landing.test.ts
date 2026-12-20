@@ -77,9 +77,9 @@ describe("landing page content (the brief)", () => {
     for (const x of ["Hiy anyone", "Ask for money", "Start a hiyve"]) assert.ok(h3.includes(x), x);
     assert.equal(elements(landing, "details").length, 3);
   });
-  it("uses no banned word on screen except the footer lines that may name the test network", () => {
+  it("uses no banned word on screen except the footer line that may name the test network", () => {
     for (const x of text) {
-      if (x === copy["web.landing.footer.testnet"] || x === copy["web.landing.footer.credits"]) continue;
+      if (x === copy["web.landing.footer.testnet"]) continue;
       assert.deepEqual(bannedWordsIn(x), [], x);
     }
   });
@@ -266,11 +266,6 @@ describe("the 3D layer's contract with the page", () => {
     assert.ok(mac.nodes.some((n) => /RcexTyyhpuJYATQ/.test(n)), "the laptop's lid");
     assert.match(islandSource, /\/models\/phone\.glb/);
     assert.match(islandSource, /\/models\/mac\.glb/);
-  });
-  it("credits the two models' authors where the licence asks", () => {
-    assert.ok(visibleText(landing).includes(copy["web.landing.footer.credits"]!));
-    assert.match(copy["web.landing.footer.credits"]!, /Wes/);
-    assert.match(copy["web.landing.footer.credits"]!, /Apple User/);
   });
 });
 

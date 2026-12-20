@@ -159,7 +159,6 @@ function LandingFooter() {
           <a href={REPO_URL} rel="noopener">{t("web.landing.footer.source")}</a>
         </span>
       </div>
-      <div className="wrap credits"><span>{t("web.landing.footer.credits")}</span></div>
     </footer>
   );
 }

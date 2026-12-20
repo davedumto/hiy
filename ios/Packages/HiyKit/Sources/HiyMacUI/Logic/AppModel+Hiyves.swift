@@ -68,6 +68,7 @@ extension AppModel {
             let subtitle = Copy.text("hiyve.sample.members", ["count": "\(hiyve.members.count)"])
             let conversation = Conversation(id: conversationID, title: hiyve.name, subtitle: subtitle, kind: .hiyve, tintKey: hiyve.tintKey, person: nil)
             if let index = hiyConversations.firstIndex(where: { $0.id == conversationID }) { hiyConversations[index] = conversation } else { hiyConversations.append(conversation) }
+            keepSelectionValid()
 
             var items = threads[conversationID] ?? []
             let header = ThreadItem.hiyve(HiyveCard(hiyveID: hiyve.id, name: hiyve.name, members: members))

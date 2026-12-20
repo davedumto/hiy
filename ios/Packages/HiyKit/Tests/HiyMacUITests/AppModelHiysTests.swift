@@ -409,6 +409,22 @@ final class AppModelHiysTests: XCTestCase {
                   reason: reason, createdAt: t0, settled: settled, txHash: settled ? String(repeating: "e", count: 64) : nil)
     }
 
+    func testAHiyReceivedByAFreshWalletIsInTheConversationThatOpens() async throws {
+        let r = try await rig()
+        r.hiys.setDirect([direct(.received, key: "from-david", amount: "10", reason: "vibes")])
+        r.model.refreshHiys(); await r.model.waitForHiys()
+        XCTAssertEqual(r.model.hiyConversations.count, 1)
+        XCTAssertTrue(r.model.showsConversations)
+        // The Mac has not selected anything yet (the default is the sample "Me" thread): what opens must be the real one.
+        let opened = r.model.selectedConversation
+        XCTAssertEqual(opened.id, r.model.hiyConversations[0].id)
+        let shown = r.model.threads[opened.id] ?? []
+        XCTAssertEqual(cards(r.model, in: opened.id).first?.direction, .received)
+        XCTAssertEqual(cards(r.model, in: opened.id).first?.reason, "vibes")
+        XCTAssertFalse(shown.isEmpty)
+        XCTAssertEqual(r.model.selectedThread.count, shown.count, "the thread on screen is that conversation's thread")
+    }
+
     func testAMoneyArrivalAfterTheFirstReadSoundsOnceAndOnlyForReceivedMoney() async throws {
         let r = try await rig()
         var arrivals = 0

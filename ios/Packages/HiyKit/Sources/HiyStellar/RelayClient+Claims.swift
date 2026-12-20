@@ -370,7 +370,7 @@ public struct DirectHiyRecord: Sendable, Equatable, Decodable {
     public let reason: String
     public let state: State
     public let txHash: String?
-    /// Unix seconds.
+    /// Unix milliseconds (the relay stamps a direct hiy with its clock in milliseconds, unlike a claim's seconds).
     public let createdAt: UInt64
     public let voice: VoiceInfo?
 

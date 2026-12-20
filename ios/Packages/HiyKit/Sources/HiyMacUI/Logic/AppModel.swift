@@ -128,6 +128,10 @@ public final class AppModel {
     // Navigation
     public var path: [Route] = []
     public var selectedConversationID = SampleData.me.id
+    /// The dropdown opens on the list of chats; a thread is on screen only after one was chosen (and until its back button).
+    public private(set) var threadOpen = false
+    /// What the person chooser is for: the Hiy button of the home screen opens it for a hiy, the Ask button for an ask.
+    public private(set) var payeeMode: SendFlow.Mode = .hiy
     public private(set) var isExpanded = false
     /// Told when the user asks to expand or collapse; the app glue moves the popover and the window.
     public var onExpandedChanged: (@MainActor (Bool) -> Void)?
@@ -156,7 +160,10 @@ public final class AppModel {
     /// Entries for the escrowed hiys, rebuilt from the relay's list each time it changes.
     private var hiyWalletHistory: [WalletEntry] = []
     private var directWalletHistory: [WalletEntry] = []
+    var friendbotWalletHistory: [WalletEntry] = []
     private var seenDirect: Set<String> = []
+    /// Wallets whose tag was asked for, so a wallet without one is not asked about on every read.
+    private var tagChecked: Set<StellarAddress> = []
     private var directLoaded = false
     /// Conversations that exist because of real hiys (a phone number, an account address) and are not in the sample set.
     public internal(set) var hiyConversations: [Conversation] = []
@@ -286,7 +293,7 @@ public final class AppModel {
     public var walletHistory: [WalletEntry] {
         // A direct hiy this Mac sent is in the local list at first and in the relay's list later; it is shown once.
         let direct = Set(directWalletHistory.map(\.id))
-        return hiyWalletHistory + directWalletHistory + localWalletHistory.filter { !direct.contains($0.id) }
+        return hiyWalletHistory + directWalletHistory + friendbotWalletHistory + localWalletHistory.filter { !direct.contains($0.id) }
     }
     public var selectedThread: [ThreadItem] { threads[selectedConversationID] ?? [] }
 
@@ -363,12 +370,25 @@ public final class AppModel {
 
     public func select(_ conversation: Conversation) {
         selectedConversationID = conversation.id
+        threadOpen = true
         path.removeAll()
+    }
+
+    /// Back from a thread to the list of chats (the dropdown's home).
+    public func closeThread() { threadOpen = false }
+
+    /// Opens the person chooser for a hiy, or for an ask.
+    public func choosePayee(asking: Bool = false) {
+        payeeMode = asking ? .ask : .hiy
+        push(.choosePayee)
     }
 
     public func push(_ route: Route) { path.append(route) }
 
-    public func pop() { if !path.isEmpty { path.removeLast() } }
+    public func pop() {
+        if path.last == .choosePayee { payeeMode = .hiy }
+        if !path.isEmpty { path.removeLast() }
+    }
 
     public func popToRoot() { path.removeAll() }
 
@@ -402,6 +422,7 @@ public final class AppModel {
             return false
         }
         sendUnavailableReason = nil
+        payeeMode = .hiy
         let conversationID = conversationID(for: person)
         let flow = SendFlow(
             recipient: person, from: from, service: LazySendService(services: services, descriptor: descriptor), knownBalance: displayedBalance,
@@ -458,10 +479,12 @@ public final class AppModel {
         path.removeAll()
         if threads[conversationID] != nil, SampleData.conversations.contains(where: { $0.id == conversationID }) {
             selectedConversationID = conversationID
+            threadOpen = true
             sampleDataOn = sampleDataOn || conversationID != SampleData.me.id
         }
         else if hiyConversations.contains(where: { $0.id == conversationID }) {
             selectedConversationID = conversationID
+            threadOpen = true
         }
         send = nil
     }
@@ -564,7 +587,10 @@ public final class AppModel {
             let direct = try? await repository.directHiys(for: account)
             hiysTask = nil
             if let hiys { applyHiys(hiys, now: services.now()) }
-            if let direct { applyDirectHiys(direct, now: services.now()) }
+            if let direct {
+                await nameStrangers(in: direct)
+                applyDirectHiys(direct, now: services.now())
+            }
             refreshAsks()
             refreshHiyves()
         }
@@ -630,8 +656,12 @@ public final class AppModel {
     public func applyDirectHiys(_ list: [DirectHiy], now: Date) {
         var arrivals: [Arrival] = []
         var entries: [WalletEntry] = []
+        // The name this Mac remembered when it sent to a wallet is the name of every hiy with that wallet, sent or received,
+        // whichever the relay lists first. Without this a hiy received from someone this Mac paid opens a second chat.
+        var named: [StellarAddress: Person] = [:]
+        for hiy in list where notes[hiy.id] != nil { named[hiy.counterpart] = person(forAddress: hiy.counterpart, key: hiy.id) }
         for hiy in list.reversed() {
-            let person = person(forAddress: hiy.counterpart, key: hiy.id)
+            let person = named[hiy.counterpart] ?? person(forAddress: hiy.counterpart, key: hiy.id)
             let conversationID = conversationID(for: person)
             ensureConversation(conversationID, for: person)
             var items = threads[conversationID] ?? []
@@ -659,9 +689,27 @@ public final class AppModel {
         }
         directLoaded = true
         directWalletHistory = entries.reversed()
+        applyFriendbot(now: now)
         if !arrivals.isEmpty {
             for arrival in arrivals { onArrival?(arrival) }
             refreshBalance()
+        }
+    }
+
+    /// Names the wallets in `list` that this Mac has no name for by the tag the relay holds for them ("@zoobz", not "CDY73…4LMN"),
+    /// and remembers each as a face, so it is also found in the person chooser. A wallet with no tag, or a lookup that fails
+    /// (offline), keeps the short address and is asked again on a later read.
+    func nameStrangers(in list: [DirectHiy]) async {
+        guard let directory = directory() else { return }
+        for hiy in list where hiy.counterpart.kind == .contract && !tagChecked.contains(hiy.counterpart) {
+            let wallet = hiy.counterpart
+            guard notes[hiy.id] == nil, samplePeople.first(where: { $0.address == wallet }) == nil, knownPerson(at: wallet) == nil else { continue }
+            do {
+                if let tag = try await directory.tag(of: wallet) {
+                    saveFace(Person(id: wallet.string, name: "@\(tag)", tintKey: "Cash", address: wallet, isOnHiy: true, tag: tag))
+                }
+                tagChecked.insert(wallet)
+            } catch { continue }
         }
     }
 
@@ -722,7 +770,15 @@ public final class AppModel {
             if let sample = samplePeople.first(where: { $0.id == note.personID }) { return sample }
             return Person(id: note.personID, name: note.name, tintKey: note.tintKey, address: counterpart, phone: note.phone, isOnHiy: true)
         }
-        return .known(address: counterpart)
+        return knownPerson(at: counterpart) ?? .known(address: counterpart)
+    }
+
+    /// Someone this Mac already has a name for at this wallet: a conversation that exists, or a remembered face. A hiy
+    /// received from a wallet this Mac sent to lands in that person's chat, not in a second chat named by the wallet.
+    func knownPerson(at counterpart: StellarAddress) -> Person? {
+        if let existing = hiyConversations.lazy.compactMap(\.person).first(where: { $0.address == counterpart && $0.name != Person.known(address: counterpart).name }) { return existing }
+        if let face = faces.first(where: { $0.address == counterpart.string }) { return face.person() }
+        return nil
     }
 
     private func person(for hiy: Hiy) -> Person {

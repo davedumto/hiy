@@ -51,6 +51,8 @@ public protocol DirectoryService: Sendable {
     func lookup(tag: String) async throws -> TagMatch?
     /// This wallet's own tag, or `nil`.
     func ownTag() async throws -> String?
+    /// The tag of any wallet, or `nil` when it has none. Used to name the sender of a hiy this Mac has no name for.
+    func tag(of account: StellarAddress) async throws -> String?
     /// Tells the relay this wallet exists (it is already on chain; nothing is sent and nothing asks for Touch ID).
     /// Safe to repeat. A relay that never saw the wallet, a new host for example, cannot find or pay it until then.
     func register() async throws
@@ -60,6 +62,10 @@ public protocol DirectoryService: Sendable {
     func change(tag: String) async throws(DirectoryFailure) -> String
     /// Test money for a new wallet (testnet only). Returns the amount sent.
     func requestTestMoney() async throws -> USDCAmount
+}
+
+extension DirectoryService {
+    public func tag(of account: StellarAddress) async throws -> String? { nil }
 }
 
 /// What the app uses when there is no network service behind the directory (tests, previews).
@@ -101,6 +107,8 @@ public struct RelayDirectory: DirectoryService {
     }
 
     public func ownTag() async throws -> String? { try await relay.tag(of: address) }
+
+    public func tag(of account: StellarAddress) async throws -> String? { try await relay.tag(of: account) }
 
     public func reserve(tag: String) async throws(DirectoryFailure) -> String {
         guard let name = TagRules.normalized(tag) else { throw .invalid }

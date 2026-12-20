@@ -13,7 +13,7 @@ struct ChoosePayeeView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            NavBar(title: Copy.text("home.actions.hiy"), leading: Copy.text("common.cancel"), showsChevron: false) { model.pop() }
+            NavBar(title: Copy.text(model.payeeMode == .ask ? "home.actions.ask" : "home.actions.hiy"), leading: Copy.text("common.cancel"), showsChevron: false) { model.pop() }
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     Field(placeholder: Copy.text("hiy.send.search"), text: $query)

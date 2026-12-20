@@ -129,7 +129,7 @@ public struct DirectHiy: Identifiable, Equatable, Sendable {
         if record.from == account { direction = .sent; counterpart = record.to } else if record.to == account { direction = .received; counterpart = record.from } else { return nil }
         self.init(
             id: Self.cardID(forKey: record.idempotencyKey), direction: direction, counterpart: counterpart, amount: record.amount, reason: record.reason,
-            createdAt: Date(timeIntervalSince1970: TimeInterval(record.createdAt)), settled: record.state == .success, txHash: record.txHash,
+            createdAt: Date(timeIntervalSince1970: TimeInterval(record.createdAt) / 1000), settled: record.state == .success, txHash: record.txHash,
             voice: record.voice.map { VoiceNote(id: $0.id, durationMs: $0.durationMs) })
     }
 

@@ -124,6 +124,9 @@ final class SnapshotTests: XCTestCase {
         let when = Date(timeIntervalSince1970: 1_766_000_000)
         m.applyDirectHiys([DirectHiy(id: "real-1", direction: .received, counterpart: friend, amount: try USDCAmount(parsing: "10"), reason: "vibes", createdAt: when, settled: true, txHash: String(repeating: "a", count: 64))], now: when)
         XCTAssertEqual(m.hiyConversations.count, 1)
+        // The dropdown opens on the list of chats, with Hiy and Ask, not on a chat.
+        try render(PopoverRootView(model: m), size: PopoverRootView.size, name: "popover-home-list")
+        m.select(m.hiyConversations[0])
         try render(PopoverRootView(model: m), size: PopoverRootView.size, name: "popover-thread-real-no-note-box")
     }
 

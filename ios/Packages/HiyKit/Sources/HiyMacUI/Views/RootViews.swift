@@ -27,9 +27,57 @@ struct RouteScreen: View {
 struct HomeContent: View {
     let model: AppModel
     var showsExpandControl = true
+    /// The dropdown opens on the list of chats; the expanded window has the list in its sidebar and opens the thread.
+    var listFirst = false
 
     var body: some View {
-        if model.showsConversations { ConversationView(model: model, showsExpandControl: showsExpandControl) } else { HomeReadyView(model: model) }
+        if !model.showsConversations { HomeReadyView(model: model) }
+        else if listFirst && !model.threadOpen { PopoverHomeList(model: model) }
+        else { ConversationView(model: model, showsExpandControl: showsExpandControl) }
+    }
+}
+
+/// What the dropdown opens on (not anybody's chat): the balance, Hiy and Ask, and every chat with someone this wallet has
+/// exchanged hiys with. Choosing one opens its thread; the thread's back button comes here.
+struct PopoverHomeList: View {
+    let model: AppModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                AvatarView(initial: model.avatarInitial, tintKey: "Me / Kemi", size: 34, image: model.accountPicture)
+                Text(model.displayName).font(Theme.font(Theme.Size.screenTitle, Theme.Weight.headline)).foregroundStyle(Theme.Text.primary).lineLimit(1)
+                Spacer(minLength: 4)
+                Button { model.setExpanded(true) } label: {
+                    IconView(.expand, size: 20).foregroundStyle(Theme.Text.secondary).frame(width: 30, height: Theme.minimumTapTarget)
+                }.buttonStyle(.plain).accessibilityLabel(Copy.text("home.window.expand"))
+                Button { model.push(.settings) } label: {
+                    IconView(.settings, size: 20).foregroundStyle(Theme.Text.secondary).frame(width: 30, height: Theme.minimumTapTarget)
+                }.buttonStyle(.plain).accessibilityLabel(Copy.text("common.settings"))
+            }
+            .padding(.horizontal, 6).padding(.top, 8).padding(.bottom, 6)
+            BalanceHeader(model: model, style: .compact).padding(.top, 2)
+            if !model.isOnline { OfflineBanner() }
+            HStack(spacing: 10) {
+                homeButton(Copy.text("home.actions.hiy"), isPrimary: true) { model.choosePayee() }
+                if model.asksEnabled { homeButton(Copy.text("home.actions.ask"), isPrimary: false) { model.choosePayee(asking: true) } }
+            }.padding(.top, 12).padding(.horizontal, 4)
+            Text(Copy.text("home.list.title")).font(Theme.font(Theme.Size.body + 1, Theme.Weight.button)).foregroundStyle(Theme.Text.tertiary)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 10).padding(.top, 14).padding(.bottom, 4)
+            ScrollView {
+                VStack(spacing: 2) { ForEach(model.conversations) { conversation in ConversationRow(conversation: conversation, model: model) } }
+                    .padding(.bottom, 8)
+            }
+        }
+    }
+
+    private func homeButton(_ title: String, isPrimary: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(Theme.font(Theme.Size.body + 2, Theme.Weight.button))
+                .foregroundStyle(isPrimary ? Theme.Action.primaryButtonText : Theme.Text.primary)
+                .frame(maxWidth: .infinity).frame(height: 40)
+                .background(isPrimary ? Theme.Action.primaryButtonBackground : Theme.Surface.fill3, in: Capsule())
+        }.buttonStyle(.plain)
     }
 }
 
@@ -54,7 +102,7 @@ public struct PopoverRootView: View {
                 VStack(spacing: 8) {
                     // The balance is on screen in every view of the dropdown (P8): under the conversation's header and under the
                     // back bar of every pushed screen (`ConversationView`, `NavBar`). A new wallet's home shows it large instead.
-                    if let route = model.path.last { RouteScreen(route: route, model: model).id(route) } else { HomeContent(model: model) }
+                    if let route = model.path.last { RouteScreen(route: route, model: model).id(route) } else { HomeContent(model: model, listFirst: true) }
                 }
                 .environment(\.balanceCardModel, model)
             }
@@ -128,7 +176,7 @@ struct ConversationsSidebar: View {
             HStack(spacing: 12) {
                 Spacer()
                 toolbarButton(.search, label: Copy.text("home.toolbar.search")) { model.push(.info(Copy.text("home.toolbar.search"))) }
-                toolbarButton(.plus, label: Copy.text("home.actions.hiy")) { model.push(.choosePayee) }
+                toolbarButton(.plus, label: Copy.text("home.actions.hiy")) { model.choosePayee() }
                 toolbarButton(.settings, label: Copy.text("common.settings")) { model.push(.settings) }
                 AvatarView(initial: model.avatarInitial, tintKey: "Me / Kemi", size: 26, image: model.accountPicture)
             }
@@ -276,7 +324,7 @@ struct ConversationListScreen: View {
 
     private var items: [SettingsMenuCard.Item] {
         [
-            .init(title: Copy.text("home.actions.hiy"), glyph: .wave) { model.push(.choosePayee) },
+            .init(title: Copy.text("home.actions.hiy"), glyph: .wave) { model.choosePayee() },
             .init(title: Copy.text("home.menu.hiyve"), glyph: .hex) { model.push(.newHiyve) },
             .init(title: Copy.text("home.menu.wallet"), glyph: .card) { model.push(.wallet) },
             .init(title: Copy.text("common.settings"), glyph: .icon(.settings)) { model.push(.settings) },

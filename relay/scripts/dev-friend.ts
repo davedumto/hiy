@@ -1,15 +1,15 @@
 /**
  * A second person for hand-testing the Mac app against a hosted relay: one extra wallet with a software passkey, kept in
- * `relay/data/dev-peer.json` (git-ignored, 0600, testnet only). It does what a friend's app would do.
+ * `relay/data/dev-friend.json` (git-ignored, 0600, testnet only). It does what a friend's app would do.
  *
- *   HIY_RELAY_URL=https://... npm run dev:peer -- setup [tag]          make the wallet, give it test money, reserve its tag
- *   HIY_RELAY_URL=... npm run dev:peer -- status                       address, tag, balance
- *   HIY_RELAY_URL=... npm run dev:peer -- send <@tag|C...> <amount> [reason]
- *   HIY_RELAY_URL=... npm run dev:peer -- ask <@tag|C...> <amount> [reason]
- *   HIY_RELAY_URL=... npm run dev:peer -- pay-asks                     pay every open ask made to the peer
- *   HIY_RELAY_URL=... npm run dev:peer -- hiyve <name> <@tag|C...>...  start a hiyve with the peer as a member
- *   HIY_RELAY_URL=... npm run dev:peer -- bill <hiyveId> <total> <title>   share a bill the peer paid
- *   HIY_RELAY_URL=... npm run dev:peer -- pay-shares                   pay every open share of a bill the peer owes
+ *   HIY_RELAY_URL=https://... npm run dev:friend -- setup [tag]          make the wallet, give it test money, reserve its tag
+ *   HIY_RELAY_URL=... npm run dev:friend -- status                       address, tag, balance
+ *   HIY_RELAY_URL=... npm run dev:friend -- send <@tag|C...> <amount> [reason]
+ *   HIY_RELAY_URL=... npm run dev:friend -- ask <@tag|C...> <amount> [reason]
+ *   HIY_RELAY_URL=... npm run dev:friend -- pay-asks                     pay every open ask made to the friend
+ *   HIY_RELAY_URL=... npm run dev:friend -- hiyve <name> <@tag|C...>...  start a hiyve with the friend as a member
+ *   HIY_RELAY_URL=... npm run dev:friend -- bill <hiyveId> <total> <title>   share a bill the friend paid
+ *   HIY_RELAY_URL=... npm run dev:friend -- pay-shares                   pay every open share of a bill the friend owes
  *
  * Needs relay/.env (to fund the wallet from the relay account, and to read balances). Never prints a key.
  */
@@ -26,7 +26,7 @@ import { circleTestnetUsdc, connect, describeError, invokeSoroban, loadEnv, rela
 import { signedMessage, type SignedAction } from "../src/server/signedRequest.js";
 import { ONE_USDC } from "../src/usdc.js";
 
-const FILE = process.env["DEV_PEER_FILE"] ?? "data/dev-peer.json";
+const FILE = process.env["DEV_FRIEND_FILE"] ?? "data/dev-friend.json";
 const RP_ID = process.env["RP_ID"] ?? "rp.hiy.invalid";
 const ASSERTION = { rpId: RP_ID, origin: `https://${RP_ID}`, flags: FLAG_UP | FLAG_UV };
 
@@ -56,7 +56,7 @@ const deployments = readDeployments();
 const sac = circleTestnetUsdc().contractId(net.passphrase);
 
 function load(): { saved: Saved; passkey: SoftwarePasskey; credentialId: Buffer } {
-  if (!existsSync(FILE)) throw new Error("no dev peer yet: run setup first");
+  if (!existsSync(FILE)) throw new Error("no dev friend yet: run setup first");
   const saved = JSON.parse(readFileSync(FILE, "utf8")) as Saved;
   const privateKey = createPrivateKey({ key: Buffer.from(saved.privateKeyPkcs8, "hex"), format: "der", type: "pkcs8" });
   const publicKey = createPublicKey(privateKey);
@@ -97,7 +97,7 @@ const units = (amount: string): bigint => {
   return BigInt(m[1]!) * ONE_USDC + BigInt((m[2] ?? "").padEnd(7, "0"));
 };
 const show = (base: bigint): string => `${base / ONE_USDC}.${(base % ONE_USDC).toString().padStart(7, "0")}`;
-const key = (what: string): string => `peer-${what}-${randomBytes(6).toString("hex")}`;
+const key = (what: string): string => `friend-${what}-${randomBytes(6).toString("hex")}`;
 
 async function pay(w: ReturnType<typeof load>, to: string, amount: bigint, extra: Record<string, unknown>): Promise<string> {
   const prepared = ok(await call("POST", "/v1/hiys/prepare", { from: w.saved.address, to, amount: amount.toString(), idempotencyKey: key("hiy"), ...extra }), "prepare").body;
@@ -112,7 +112,7 @@ async function pay(w: ReturnType<typeof load>, to: string, amount: bigint, extra
 }
 
 async function setup(wantedTag: string): Promise<void> {
-  if (existsSync(FILE)) throw new Error(`${FILE} already holds a dev peer; run status, or delete the file to start over`);
+  if (existsSync(FILE)) throw new Error(`${FILE} already holds a dev friend; run status, or delete the file to start over`);
   const passkey = generateSoftwarePasskey();
   const credentialId = randomBytes(16);
   const deployed = ok(await call("POST", "/v1/accounts/deploy", { credentialId: credentialId.toString("hex"), publicKey: passkey.publicKey65.toString("hex"), idempotencyKey: key("deploy") }), "deploy").body;
@@ -125,17 +125,25 @@ async function setup(wantedTag: string): Promise<void> {
   const w = load();
   const tag = ok(await call("POST", "/v1/tags/reserve", { tag: wantedTag, ...signedFields("tag.reserve", wantedTag, w) }), "reserve tag").body.tag as string;
   save({ ...w.saved, tag });
-  console.log(`dev peer ready: @${tag}, ${address}, 50 test USDC`);
+  console.log(`dev friend ready: @${tag}, ${address}, 50 test USDC`);
 }
 
 async function main(): Promise<void> {
   const [command = "", ...args] = process.argv.slice(2);
-  if (command === "setup") return setup((args[0] ?? "hiy_peer").replace(/^@/, "").toLowerCase());
+  if (command === "setup") return setup((args[0] ?? "hiy_friend").replace(/^@/, "").toLowerCase());
   const w = load();
   switch (command) {
     case "status": {
       const tag = ok(await call("GET", `/v1/tags?address=${w.saved.address}`), "tag").body.tag;
       console.log(`address  ${w.saved.address}\ntag      ${tag ?? "none"}\nbalance  ${show(await sacBalance(net, sac, Address.fromString(w.saved.address), relayKey))} USDC`);
+      return;
+    }
+    case "retag": {
+      const wanted = (args[0] ?? "").replace(/^@/, "").toLowerCase();
+      if (!wanted) throw new Error("usage: retag <tag>");
+      const tag = ok(await call("POST", "/v1/tags/change", { tag: wanted, ...signedFields("tag.change", wanted, w) }), "change tag").body.tag as string;
+      save({ ...w.saved, tag });
+      console.log(`tag is now @${tag}`);
       return;
     }
     case "send": {
@@ -156,7 +164,7 @@ async function main(): Promise<void> {
       const asks = ok(await call("GET", "/v1/asks?since=0", undefined, await session(w)), "list asks").body.asks as Array<{ id: string; asker: string; payer: string; amount: string; state: string }>;
       const open = asks.filter((a) => a.state === "open" && a.payer === w.saved.address);
       for (const a of open) console.log(`paid ask ${a.id} (${show(BigInt(a.amount))} USDC): ${await pay(w, a.asker, BigInt(a.amount), { askId: a.id })}`);
-      if (open.length === 0) console.log("no open asks to the peer");
+      if (open.length === 0) console.log("no open asks to the friend");
       return;
     }
     case "hiyve": {
@@ -186,11 +194,11 @@ async function main(): Promise<void> {
           paid += 1;
         }
       }
-      if (paid === 0) console.log("no open shares for the peer");
+      if (paid === 0) console.log("no open shares for the friend");
       return;
     }
     default:
-      throw new Error("commands: setup [tag] | status | send | ask | pay-asks | hiyve | bill | pay-shares");
+      throw new Error("commands: setup [tag] | retag | status | send | ask | pay-asks | hiyve | bill | pay-shares");
   }
 }
 

@@ -209,6 +209,7 @@ public final class AppModel {
     var knownAsks: [Ask] = []
     /// What each open ask was last seen as, to notice an ask paid by the other side (the balance moves).
     var seenAskStates: [String: AskState] = [:]
+    var asksLoaded = false
     var tagTask: Task<Void, Never>?
     var testMoneyTask: Task<Void, Never>?
     /// This wallet's own `@tag`, once the directory has told us or it was just reserved.
@@ -225,9 +226,12 @@ public final class AppModel {
     /// The state each hiy was last seen in, to notice when the balance must be read again.
     private var seenStates: [ClaimID: ClaimState] = [:]
     private var hiysLoaded = false
-    /// Told when a hiy from someone else shows up after the first read: money that landed, or a hiy waiting to be accepted.
-    /// The app glue plays the chime. Never fires for what was already there when the app opened.
-    public var onHiyArrived: (@MainActor () -> Void)?
+    /// Told when a hiy or an ask from someone else shows up after the first read: money that landed, a hiy waiting to be
+    /// accepted, or someone asking for money. The app glue plays the chime and posts the notification. Never fires for what
+    /// was already there when the app opened.
+    public var onArrival: (@MainActor (Arrival) -> Void)?
+    /// Told after a hiy of this wallet's own was sent, so the app glue can ask for notification permission at that moment.
+    public var onHiySent: (@MainActor () -> Void)?
 
     /// The user's own avatar: their Mac account picture when there is one, else the initial.
     public let accountPicture: NSImage?
@@ -432,7 +436,9 @@ public final class AppModel {
             // The money is locked in the escrow: the balance dropped now, and the list from the relay adds the history line.
             refreshBalance()
             refreshHiys()
+            onHiySent?()
         case .sent:
+            onHiySent?()
             if flow.payingAsk != nil { refreshAsks() }
             if flow.payingBill != nil { refreshHiyves() }
             localWalletHistory.insert(
@@ -586,10 +592,12 @@ public final class AppModel {
     /// user is acting on (accepting, declining) are left alone until that finishes.
     public func applyHiys(_ hiys: [Hiy], now: Date) {
         var balanceChanged = false
-        var arrived = false
+        var arrivals: [Arrival] = []
         for hiy in hiys.reversed() {
-            if hiysLoaded, hiy.direction == .received, seenStates[hiy.claimID] == nil { arrived = true }
             let person = person(for: hiy)
+            if hiysLoaded, hiy.direction == .received, seenStates[hiy.claimID] == nil {
+                arrivals.append(Arrival(kind: .hiy, name: person.name, amount: hiy.amount.dollarsDisplay, reason: hiy.reason))
+            }
             let conversationID = conversationID(for: person)
             ensureConversation(conversationID, for: person)
             let cardID = HiyCard.id(for: hiy.claimID)
@@ -612,7 +620,7 @@ public final class AppModel {
         }
         hiyWalletHistory = hiys.flatMap { walletEntries(for: $0, now: now) }
         hiysLoaded = true
-        if arrived { onHiyArrived?() }
+        for arrival in arrivals { onArrival?(arrival) }
         if balanceChanged { refreshBalance() }
     }
 
@@ -620,7 +628,7 @@ public final class AppModel {
     /// the rest are added in the conversation of the person on the other side. A hiy that arrives after the first
     /// read changes the balance, so the balance is read again.
     public func applyDirectHiys(_ list: [DirectHiy], now: Date) {
-        var arrived = false
+        var arrivals: [Arrival] = []
         var entries: [WalletEntry] = []
         for hiy in list.reversed() {
             let person = person(forAddress: hiy.counterpart, key: hiy.id)
@@ -636,7 +644,9 @@ public final class AppModel {
                 items.append(.hiy(card))
                 threads[conversationID] = items
             }
-            if hiy.direction == .received, hiy.settled, directLoaded, !seenDirect.contains(hiy.id) { arrived = true }
+            if hiy.direction == .received, hiy.settled, directLoaded, !seenDirect.contains(hiy.id) {
+                arrivals.append(Arrival(kind: .hiy, name: person.name, amount: hiy.amount.dollarsDisplay, reason: hiy.reason))
+            }
             // Only a settled hiy counts as seen, so one first listed as pending still arrives when it settles.
             if hiy.settled { seenDirect.insert(hiy.id) }
             if hiy.settled {
@@ -649,8 +659,8 @@ public final class AppModel {
         }
         directLoaded = true
         directWalletHistory = entries.reversed()
-        if arrived {
-            onHiyArrived?()
+        if !arrivals.isEmpty {
+            for arrival in arrivals { onArrival?(arrival) }
             refreshBalance()
         }
     }

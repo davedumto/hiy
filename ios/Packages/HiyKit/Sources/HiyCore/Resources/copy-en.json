@@ -310,8 +310,11 @@
   "error.hiyve.tooMany": "You have too many hiyves or open bills. Settle some first.",
   "error.hiyve.failed": "That didn't go through. Try again.",
   "hiyve.member.title": "Who in {name}?",
-  "settings.placeholder.notifications": "Notifications: coming after the hackathon. For now Hiy checks for new hiys while it is open.",
+  "settings.placeholder.notifications": "Notifications: Hiy plays a sound and shows a banner when a hiy or an ask arrives while it is running. Change this in System Settings > Notifications.",
   "settings.placeholder.permissions": "Permissions: coming after the hackathon. Hiy asks for the microphone only when you add a voice note, and you can change that in System Settings.",
   "settings.placeholder.recovery": "Recovery: coming after the hackathon. This Hiy's key stays on this Mac, so for now it can't be restored anywhere else.",
-  "settings.placeholder.search": "Search: coming after the hackathon. For now, find someone with their @tag when you start a hiy."
+  "settings.placeholder.search": "Search: coming after the hackathon. For now, find someone with their @tag when you start a hiy.",
+  "notify.hiy.title": "{name} hiy'd you {amount}",
+  "notify.ask.title": "{name} asked you for {amount}",
+  "notify.hiy.bodyNoReason": "Open Hiy to see it."
 }

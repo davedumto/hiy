@@ -425,24 +425,38 @@ final class AppModelHiysTests: XCTestCase {
         XCTAssertEqual(r.model.selectedThread.count, shown.count, "the thread on screen is that conversation's thread")
     }
 
-    func testAMoneyArrivalAfterTheFirstReadSoundsOnceAndOnlyForReceivedMoney() async throws {
+    func testAMoneyArrivalAfterTheFirstReadAnnouncesOnceAndOnlyForReceivedMoney() async throws {
         let r = try await rig()
-        var arrivals = 0
-        r.model.onHiyArrived = { arrivals += 1 }
+        var arrivals: [Arrival] = []
+        r.model.onArrival = { arrivals.append($0) }
         r.hiys.setDirect([direct(.received, key: "old")])
         r.model.refreshHiys(); await r.model.waitForHiys()
-        XCTAssertEqual(arrivals, 0, "what was there when the app opened is not an arrival")
+        XCTAssertTrue(arrivals.isEmpty, "what was there when the app opened is not an arrival")
         r.hiys.setDirect([direct(.received, key: "old"), direct(.sent, key: "mine")])
         r.model.refreshHiys(); await r.model.waitForHiys()
-        XCTAssertEqual(arrivals, 0, "money this wallet sent is not an arrival")
-        r.hiys.setDirect([direct(.received, key: "old"), direct(.sent, key: "mine"), direct(.received, key: "new", settled: false)])
+        XCTAssertTrue(arrivals.isEmpty, "money this wallet sent is not an arrival")
+        r.hiys.setDirect([direct(.received, key: "old"), direct(.sent, key: "mine"), direct(.received, key: "new", amount: "12", reason: "vibes", settled: false)])
         r.model.refreshHiys(); await r.model.waitForHiys()
-        XCTAssertEqual(arrivals, 0, "not settled yet: nothing has landed")
-        r.hiys.setDirect([direct(.received, key: "old"), direct(.sent, key: "mine"), direct(.received, key: "new")])
+        XCTAssertTrue(arrivals.isEmpty, "not settled yet: nothing has landed")
+        r.hiys.setDirect([direct(.received, key: "old"), direct(.sent, key: "mine"), direct(.received, key: "new", amount: "12", reason: "vibes")])
         r.model.refreshHiys(); await r.model.waitForHiys()
-        XCTAssertEqual(arrivals, 1, "it landed")
+        XCTAssertEqual(arrivals.count, 1, "it landed")
+        XCTAssertEqual(arrivals.first?.kind, .hiy)
+        XCTAssertEqual(arrivals.first?.amount, "$12.00")
+        XCTAssertEqual(arrivals.first?.reason, "vibes")
         r.model.refreshHiys(); await r.model.waitForHiys()
-        XCTAssertEqual(arrivals, 1, "reading it again does not sound again")
+        XCTAssertEqual(arrivals.count, 1, "reading it again does not announce again")
+    }
+
+    func testAHiyWaitingToBeAcceptedAnnouncesWhenItAppearsAfterTheFirstRead() async throws {
+        let r = try await rig()
+        var arrivals: [Arrival] = []
+        r.model.onArrival = { arrivals.append($0) }
+        r.hiys.set([])
+        r.model.refreshHiys(); await r.model.waitForHiys()
+        r.hiys.set([hiy(.received, state: .open, amount: "5")])
+        r.model.refreshHiys(); await r.model.waitForHiys()
+        XCTAssertEqual(arrivals.map(\.amount), ["$5.00"])
     }
 
     func testAHiyThatCameStraightInIsAReceivedCardWithNothingToAccept() async throws {

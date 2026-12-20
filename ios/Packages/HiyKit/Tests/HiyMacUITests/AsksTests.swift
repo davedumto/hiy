@@ -303,6 +303,24 @@ final class AsksModelTests: XCTestCase {
 
     // MARK: Showing asks
 
+    func testSomeoneAskingThisWalletAnnouncesOnceAfterTheFirstRead() async throws {
+        let r = try await rig()
+        var arrivals: [Arrival] = []
+        r.model.onArrival = { arrivals.append($0) }
+        r.model.applyAsks([ask("11" + String(repeating: "a", count: 30))], now: t0)
+        XCTAssertTrue(arrivals.isEmpty, "asks that were there when the app opened are not arrivals")
+        let fresh = ask("22" + String(repeating: "b", count: 30), amount: "8", reason: "taxi")
+        r.model.applyAsks([fresh, ask("11" + String(repeating: "a", count: 30))], now: t0)
+        XCTAssertEqual(arrivals.count, 1)
+        XCTAssertEqual(arrivals.first?.kind, .ask)
+        XCTAssertEqual(arrivals.first?.amount, "$8.00")
+        r.model.applyAsks([fresh, ask("11" + String(repeating: "a", count: 30))], now: t0)
+        XCTAssertEqual(arrivals.count, 1, "the same ask is not announced twice")
+        let mine = ask("33" + String(repeating: "c", count: 30), role: .asker)
+        r.model.applyAsks([mine, fresh], now: t0)
+        XCTAssertEqual(arrivals.count, 1, "an ask this wallet made is not an arrival")
+    }
+
     func testAnAskAppearsInTheConversationOfThePersonOnTheOtherSideOnce() async throws {
         let r = try await rig()
         r.model.applyAsks([ask()], now: t0)

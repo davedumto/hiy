@@ -24,7 +24,7 @@ public final class MenuBarController: NSObject, NSWindowDelegate {
     /// Set while the window is closed by its own close button, so collapsing does not also pop the popover open.
     private var closingFromWindowButton = false
 
-    public init(model: AppModel, receiveChime: any Chime = SystemChime()) {
+    public init(model: AppModel, receiveChime: any Chime = SystemChime(), notifier: any ArrivalNotifier = SystemNotifier()) {
         self.model = model
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         super.init()
@@ -42,7 +42,17 @@ public final class MenuBarController: NSObject, NSWindowDelegate {
         panel.onCancel = { [weak self] in self?.closePanel() }
         NotificationCenter.default.addObserver(self, selector: #selector(panelLostFocus), name: NSWindow.didResignKeyNotification, object: panel)
 
-        model.onHiyArrived = { receiveChime.play() }
+        // An arrival sounds the chime (the system's own sound setting applies) and, when the app is not the one in front, posts a
+        // notification. Permission is asked for right after the first hiy, never at launch. Focus and Do Not Disturb are the system's.
+        model.onArrival = { arrival in
+            receiveChime.play()
+            Task { @MainActor in
+                await notifier.requestPermissionIfNeeded()
+                if !NSApp.isActive { await notifier.notify(arrival) }
+            }
+        }
+        model.onHiySent = { Task { @MainActor in await notifier.requestPermissionIfNeeded() } }
+        (notifier as? SystemNotifier)?.onOpen = { [weak self] in self?.showPopover() }
         model.onExpandedChanged = { [weak self] expanded in self?.expandedChanged(expanded) }
         model.onPopoverHeightChanged = { [weak self] height in self?.resizePanel(toHeight: height) }
         startReachability()

@@ -17,8 +17,23 @@ private struct NullSend: SendService {
     }
 }
 
+private final class CountingChime: Chime, @unchecked Sendable {
+    private(set) var plays = 0
+    @MainActor func play() { plays += 1 }
+}
+
+private final class RecordingNotifier: ArrivalNotifier, @unchecked Sendable {
+    private(set) var asked = 0
+    private(set) var posted: [(title: String, body: String)] = []
+    @MainActor func requestPermissionIfNeeded() async { asked += 1 }
+    @MainActor func notify(_ arrival: Arrival) async { posted.append((arrival.title, arrival.body)) }
+}
+
 @MainActor
 final class MenuBarControllerTests: XCTestCase {
+    /// Keeps the controllers made by a test alive until it ends.
+    private var keep: [MenuBarController] = []
+
     private func controller() async throws -> (MenuBarController, AppModel) {
         _ = NSApplication.shared
         let address = try StellarAddress(kind: .contract, payload: Data(SHA256.hash(data: Data("mb".utf8))))
@@ -174,6 +189,44 @@ final class MenuBarControllerTests: XCTestCase {
         window.close()
         XCTAssertFalse(model.isExpanded)
         XCTAssertFalse(c.isPanelShown, "closing the window does not also open the popover")
+    }
+
+    func testAnArrivalSoundsTheChimeAndPostsTheNotificationAfterAskingPermission() async throws {
+        _ = NSApplication.shared
+        let (model, chime, notifier) = try await arrivalRig()
+        model.onArrival?(Arrival(kind: .hiy, name: "Kemi", amount: "$12.00", reason: "lunch"))
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(chime.plays, 1)
+        XCTAssertEqual(notifier.asked, 1)
+        XCTAssertEqual(notifier.posted.map(\.title), ["Kemi hiy'd you $12.00"])
+        XCTAssertEqual(notifier.posted.map(\.body), ["lunch"])
+        model.onArrival?(Arrival(kind: .ask, name: "Kemi", amount: "$8.00", reason: ""))
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(notifier.posted.map(\.title).last, "Kemi asked you for $8.00")
+        XCTAssertEqual(notifier.posted.map(\.body).last, "Open Hiy to see it.", "no reason: a short line")
+        XCTAssertEqual(chime.plays, 2)
+    }
+
+    func testPermissionIsAskedForAfterTheFirstHiyIsSentNotAtLaunch() async throws {
+        _ = NSApplication.shared
+        let (model, _, notifier) = try await arrivalRig()
+        XCTAssertEqual(notifier.asked, 0, "not at launch")
+        model.onHiySent?()
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(notifier.asked, 1)
+    }
+
+    private func arrivalRig() async throws -> (AppModel, CountingChime, RecordingNotifier) {
+        let address = try StellarAddress(kind: .contract, payload: Data(SHA256.hash(data: Data("mb".utf8))))
+        let machine = OnboardingMachine(
+            probe: FakeCredentialProbe([], then: .none), registrar: FakePasskeyRegistrar([]), store: FakeDescriptorStore(),
+            deriver: FakeAddressDeriver(derived: address), profile: InMemoryProfileStore(),
+            configuration: OnboardingConfiguration(networkName: "testnet"))
+        let model = AppModel(machine: machine, services: MacServices(
+            balance: NullBalance(), makeSendService: { _ in NullSend() }, copyToPasteboard: { _ in }, openSystemSettings: {}))
+        let chime = CountingChime(), notifier = RecordingNotifier()
+        keep.append(MenuBarController(model: model, receiveChime: chime, notifier: notifier))
+        return (model, chime, notifier)
     }
 
     func testOnboardingTakesTheFullHeightEvenAfterAShortScreen() async throws {

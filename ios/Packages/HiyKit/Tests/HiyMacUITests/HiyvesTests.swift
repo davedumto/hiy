@@ -649,8 +649,10 @@ final class HonestPlaceholderTests: XCTestCase {
             XCTAssertNotEqual(line, generic, key)
             XCTAssertFalse(line.isEmpty)
         }
-        for key in ["settings.list.notifications", "settings.list.permissions", "settings.list.recovery"] {
+        for key in ["settings.list.permissions", "settings.list.recovery"] {
             XCTAssertTrue(InfoScreen.message(for: Copy.text(key)).contains("coming after the hackathon"), key)
         }
+        // Notifications exist now: the line says what happens and where to change it.
+        XCTAssertTrue(InfoScreen.message(for: Copy.text("settings.list.notifications")).contains("System Settings"))
     }
 }

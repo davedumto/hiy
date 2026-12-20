@@ -492,6 +492,11 @@ interface SessionRow { token_hash: string; address: string; created_at: number; 
 export class Store {
   private readonly db: Database.Database;
 
+  /** True when the database answers a read. Used by the readiness check. */
+  ping(): boolean {
+    return this.db.prepare("SELECT 1 AS ok").get() !== undefined;
+  }
+
   /** `path` is a file path, or ":memory:" for tests. A file's directory is created if missing. */
   constructor(path: string) {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });

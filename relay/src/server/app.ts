@@ -46,6 +46,18 @@ export interface AppDeps {
   logger?: FastifyServerOptions["logger"];
 }
 
+const HEALTH_CHAIN_TIMEOUT_MS = 3_000;
+
+/** Rejects if `promise` has not settled in `ms`. */
+async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([promise, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("timed out")), ms); })]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 /** Validates `data`; the error names the field and says what is wrong. */
 export function parseWith<S extends z.ZodType>(schema: S, data: unknown): z.infer<S> {
   const result = schema.safeParse(data ?? {});
@@ -129,8 +141,27 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     enforceLimit(ipLimiter, request.ip, "client");
   });
 
-  /** For the host's health check: no database read, no attestation, nothing about the wallets. */
-  app.get("/health", async () => ({ status: "ok" }));
+  /**
+   * For the host's health check. 200 only when the database answers and the chain RPC answers; otherwise 503, so the host keeps
+   * the old deployment and does not route traffic to one that is not ready. Says nothing about the wallets. A good answer is
+   * remembered for 5 seconds and a bad one for 1, so polling cannot turn into load on the RPC.
+   */
+  let readiness: { ok: boolean; until: number } = { ok: false, until: 0 };
+  const ready = async (): Promise<boolean> => {
+    if (now() < readiness.until) return readiness.ok;
+    let ok = false;
+    try {
+      ok = store.ping() && (await withTimeout(chain.latestLedger(), HEALTH_CHAIN_TIMEOUT_MS)) > 0;
+    } catch {
+      ok = false;
+    }
+    readiness = { ok, until: now() + (ok ? 5_000 : 1_000) };
+    return ok;
+  };
+  app.get("/health", async (_request, reply) => {
+    if (await ready()) return { status: "ok" };
+    return reply.code(503).send({ status: "starting" });
+  });
 
   /** A POST route: validate the body, run the handler, validate the answer before sending it. */
   const post = <B extends z.ZodType, R extends z.ZodType>(

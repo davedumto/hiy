@@ -11,7 +11,7 @@ Written 2026-12-20. Decision: D-094. Everything here is **testnet only**. No val
 | Service | `relay`, one replica, no add-ons, no databases |
 | Volume | `relay-volume`, mounted at `/data` (holds `relay.sqlite` and `backups/`) |
 | Address | `https://relay-production-46f25af5.up.railway.app` (Railway's own domain, no custom domain) |
-| Health check | `GET /health` returns `200 {"status":"ok"}` |
+| Health check | `GET /health` returns `200 {"status":"ok"}` only when the database answers and the chain RPC answers (3 second limit); otherwise `503 {"status":"starting"}`. Railway does not switch traffic to a new deployment until it answers 200 (timeout 60 seconds) |
 
 Other Railway projects were not touched. Billing, plan, team and account settings were not touched.
 

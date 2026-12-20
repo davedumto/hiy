@@ -4,15 +4,15 @@ Written 2026-12-20. Nothing here is built yet except where it says so. Decisions
 
 ## Order
 
-1. Hide the text box in real conversations (small, honest, same day).
-2. Automatic updates (about one day, needs two approvals, see below).
-3. Encrypted chat (about two days).
+1. Hide the text box in real conversations (small, honest, same day). **Done 2026-12-20 (D-098).**
+2. Automatic updates (about one day, needs two approvals, see below). **Post-hackathon (D-100).**
+3. Encrypted chat (about two days). **Post-hackathon (D-100).**
 
-## 1. Hide the text box
+## 1. Hide the text box (done)
 
 The box in a conversation only adds the text to the sender's own screen (`AppModel.sendNote`); nothing is sent. Until chat exists, it shows only while sample data is on. Test: a real conversation has no text box; the sample one still does.
 
-## 2. Automatic updates (the way Hush does it)
+## 2. Automatic updates (the way Hush does it) (post-hackathon)
 
 Hush (`~/Desktop/JBLCompanion`) uses Sparkle 2.10.0. The pieces, and what Hiy needs:
 
@@ -42,7 +42,7 @@ Risks, all unverified until tested here:
 
 Test plan: build 0.1.2 and 0.1.3 locally, serve a local feed, install 0.1.2, see the notice, let it update to 0.1.3, confirm the wallet and the Touch ID key still work and the balance is the same.
 
-## 3. Encrypted chat
+## 3. Encrypted chat (post-hackathon)
 
 Messages go through the relay as sealed envelopes. The relay never has the text.
 

@@ -41,7 +41,9 @@ Web app link: `<to be added when the web app is hosted>`. The web app is planned
 | Hiys to a phone number that is not on Hiy | **Off on the hosted relay.** The escrow contract is real, but there is no SMS provider, so the phone code cannot be delivered and claims by phone number are unavailable until there is one. |
 | Cash in and cash out (Linq, Koywe) | **Mocked**, shown as test mode. |
 | Sign-in check of the device (App Attest) | **Not used.** Requests are protected by signatures, rate limits and daily caps, and the relay holds testnet funds only. |
-| Recovery, notifications, permissions, search settings | **Not built.** Each screen says "coming after the hackathon". |
+| Notifications | **Built for arrivals.** While the app runs, a hiy or an ask that arrives plays a soft chime and shows a macOS notification (permission is asked for after the first hiy; no push service, so nothing arrives while the app is closed). |
+| Recovery, permissions, search settings | **Not built.** Each screen says "coming after the hackathon". |
+| Notes and voice notes on a hiy or an ask | **Real, but not private:** the relay stores them unencrypted on testnet. Plain chat messages are not built: a conversation has no text box until encrypted chat exists. |
 | Mac app | Built, not notarized (see below). iPhone and Android: not built. |
 
 ## Running it from source

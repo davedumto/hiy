@@ -760,3 +760,28 @@
 - **Links:** the Mac app registers the `hiy` scheme. `hiy://open` opens the popover. `hiy://send?to=@tag&amount=12.50&reason=Dinner` and `hiy://ask?from=@tag&amount=12.50&reason=Dinner` open the amount sheet for that person, filled in. A link only opens a screen: it never sends, asks or signs, and the person still reviews and confirms with Touch ID. A tag that cannot be a tag, an unknown action or another scheme is ignored; an amount that the sheet cannot take (zero, more than two decimals, more than seven whole digits) or an empty reason is dropped and the sheet still opens; a reason is cut to 140 characters and loses control characters. A tag the relay does not know, or a failed lookup, opens the "who" screen. A link that arrives before the wallet is ready waits for it. A link never overwrites an amount already typed. Parser and model tests: `DeepLinkTests`, `AppModelDirectoryTests`.
 - **Build:** `ops/release/build-mac.sh` makes an ad hoc signed, universal, sandboxed disk image (.dmg, with an Applications shortcut) and a checksum. No notarization (no paid program), so the first launch needs "Open Anyway". Publishing to GitHub Releases is done by the founder (`docs/releasing.md`); the repository has no remote.
 - **Unverified:** the disk image on a second Mac (`docs/second-mac-test.md`), and `open hiy://...` resolving to the app system-wide from an installed copy.
+
+## D-097: Releases stay ad hoc signed, and a release must keep the code identity of the last one
+
+- **Date:** 2026-12-20
+- **Why:** a new version that cannot open the wallet key loses the money in it for good (D-019). The evidence is in `docs/ops/upgrade-safety.md`: the key blob loads in any process; the container is guarded by an owner record that, for an ad hoc app, is the signing identifier alone; the published v0.1.0 and v0.1.1 (different build hashes) opened the same wallet, tag and history on this Mac.
+- **Decision:** CTO. Keep ad hoc signing with the identifier `app.hiy.mac`. No self-signed or Developer ID certificate until an upgrade test from the last ad hoc release has been run, because that moves the app to a new owner category. `ops/release/check-identity.sh` stops a build whose identifier, signing kind, team, bundle id or entitlement names differ from `ops/release/identity-baseline.txt`. The upgrade test in `docs/releasing.md` is required for every release.
+- **Open:** a wallet first made by an ad hoc build on a Mac that never ran a development build was not tried (second Mac). Releases carry `get-task-allow`; removing it waits for its own upgrade test.
+
+## D-098: No plain note box in real conversations
+
+- **Date:** 2026-12-20
+- **Why:** a plain note is saved on the sender's Mac only; nobody receives it, and the box looked as if they would.
+- **Decision:** CTO. Real conversations have no box. Notes and voice notes on a hiy or an ask stay. The box returns with encrypted chat. The sample conversations (debug builds, sample data on) keep it.
+
+## D-099: A hiy or an ask arriving plays a chime and shows a notification
+
+- **Date:** 2026-12-20
+- **Decision:** CTO. From the existing polling: a received hiy (settled, or waiting to be accepted) or an ask for this wallet, first seen after the first read, plays the soft chime (the system's sound setting applies) and posts a local notification ("{name} hiy'd you {amount}", "{name} asked you for {amount}"), unless the app is the one in front. No push service. Permission is asked for after the first hiy sent or received, never at launch; Focus and Do Not Disturb are the system's. Clicking a notification opens the popover.
+- **Limit:** nothing arrives while the app is closed. Real push needs the paid Apple Developer Program.
+
+## D-100: Automatic updates and encrypted chat come after the hackathon
+
+- **Date:** 2026-12-20
+- **Decision:** CTO. Sparkle updates (a new signing key, a new dependency) and end-to-end encrypted chat are post-hackathon. `docs/plans/chat-and-updates.md` keeps the plan. Until then a tester downloads each release by hand. Chat through iCloud (CloudKit, the way Hoy does it) is not possible without the paid Apple Developer Program.
+- **Note:** the repository was made public on 2026-12-20 (it was private when this was written down), so a feed on `raw.githubusercontent.com` would reach testers; that is no longer a reason to wait.

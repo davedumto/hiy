@@ -20,7 +20,8 @@
   "dependencies": {
     "next": "^16.5.3",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "three": "0.160.0"
   },
   "engines": {
     "node": ">=24 <25"

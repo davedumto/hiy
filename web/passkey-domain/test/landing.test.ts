@@ -4,13 +4,13 @@ import { resolve } from "node:path";
 import { describe, it } from "node:test";
 import { bannedWordsIn } from "../../../shared/copy/lint-lib.mjs";
 import { cssVariables } from "../../../shared/core/src/tokens.ts";
-import { HONEYCOMB_CELLS, HONEYCOMB_FILLED, hexPoints } from "../src/components/Landing.tsx";
 import { MAC_RELEASE_URL, REPO_URL, SITE_URL, t, tokensCss } from "../src/lib/copy.ts";
 import { metadata } from "../src/lib/metadata.ts";
-import { contrast, copy, elements, over, pages, parseColor, repoRoot, tokens, visibleText, webRoot } from "./helpers.ts";
+import { contrast, copy, elements, openTags, over, pages, parseColor, repoRoot, tokens, visibleText, webRoot } from "./helpers.ts";
 
 const landing = pages.landing();
 const css = readFileSync(resolve(webRoot, "src/app/globals.css"), "utf8");
+const lpCss = readFileSync(resolve(webRoot, "src/landing/landing.css"), "utf8");
 const vars = new Map(cssVariables(tokens));
 
 describe("copy and tokens", () => {
@@ -23,6 +23,39 @@ describe("copy and tokens", () => {
   });
 });
 
+describe("the landing stylesheet", () => {
+  const rootRule = /\.lp\{([^}]*)\}/.exec(lpCss)![1]!;
+  const defined = new Map([...rootRule.matchAll(/(--[a-z-]+):([^;]+)/g)].map((m) => [m[1]!, m[2]!.trim()]));
+  it("defines every variable it uses on .lp", () => {
+    for (const m of lpCss.matchAll(/var\((--[a-z0-9-]+)/g)) assert.ok(defined.has(m[1]!), `${m[1]} is not defined`);
+  });
+  /** The selector lists of every rule in a stylesheet, looking inside @media blocks. */
+  function selectors(source: string): string[] {
+    const out: string[] = [];
+    let i = 0;
+    while (i < source.length) {
+      const open = source.indexOf("{", i);
+      if (open < 0) break;
+      let depth = 1, k = open + 1;
+      while (depth && k < source.length) { depth += source[k] === "{" ? 1 : source[k] === "}" ? -1 : 0; k++; }
+      const head = source.slice(i, open).trim();
+      if (head.startsWith("@media")) out.push(...selectors(source.slice(open + 1, k - 1)));
+      else if (!head.startsWith("@keyframes")) out.push(head);
+      i = k;
+    }
+    return out;
+  }
+  it("keeps every rule under .lp, so nothing leaks into the invite page or the app", () => {
+    const all = selectors(lpCss.replace(/\/\*[\s\S]*?\*\//g, ""));
+    assert.ok(all.length > 100, `${all.length} rules`);
+    const loose = all.filter((sel) => sel.split(",").some((one) => !/^(\.lp\b|html:has\(\.lp\)|\.fly|\.toast|\.fallback)/.test(one.trim())));
+    assert.deepEqual(loose, []);
+  });
+  it("uses no web fonts, no italics and no gradients (the design's rules)", () => {
+    assert.equal(/@font-face|@import|url\(|gradient\(|font-style:\s*italic/.test(lpCss), false);
+  });
+});
+
 describe("landing page content (the brief)", () => {
   const text = visibleText(landing);
   it("leads with the dollars headline in the one h1", () => {
@@ -30,19 +63,19 @@ describe("landing page content (the brief)", () => {
     assert.equal(h1.length, 1);
     assert.equal(h1[0]!.text, "Your money in dollars, moving between your people.");
   });
-  it("shows the hiy line, both buttons, the honeycomb line and the footer lines", () => {
-    for (const line of ["Hiy me $20.", "Open Hiy on the web", "Get Hiy for Mac", "Sweet. Everyone's in.", "Testnet only. Ramps are in test mode.", "Hiy. Living the Hiylife."]) assert.ok(text.includes(line), line);
+  it("shows the hiy line, both buttons and the footer lines", () => {
+    for (const line of ["Hiy me $20.", "Open Hiy on the web", "Get Hiy for Mac", "Testnet only. Ramps are in test mode.", "Hiy. Living the Hiylife."]) assert.ok(text.includes(line), line);
+    assert.equal(text.filter((x) => x === "Hiy me $20.").length, 2, "the hiy line is said in the hero and again in the close");
   });
   it("says there is no sign-up", () => assert.ok(text.some((x) => /No sign-up/.test(x))));
-  it("has the three steps in order, six features and four questions", () => {
-    assert.deepEqual(elements(landing, "ol")[0]!.text.length > 0, true);
+  it("has the three tabs' words (Hiy anyone, Ask for money, Start a hiyve) and four questions", () => {
     const h3 = elements(landing, "h3").map((h) => h.text);
-    for (const s of ["Make your Hiy", "Hiy someone", "It lands in seconds", "Hiy anyone", "Ask for money", "Add a voice note", "Start a hiyve", "Your key, your Hiy", "No surprises"]) assert.ok(h3.includes(s), s);
+    for (const x of ["Hiy anyone", "Ask for money", "Start a hiyve"]) assert.ok(h3.includes(x), x);
     assert.equal(elements(landing, "details").length, 4);
   });
-  it("uses no banned word on screen except the honest footer line", () => {
+  it("uses no banned word on screen except the footer lines that may name the test network", () => {
     for (const x of text) {
-      if (x === copy["web.landing.footer.testnet"]) continue;
+      if (x === copy["web.landing.footer.testnet"] || x === copy["web.landing.footer.credits"]) continue;
       assert.deepEqual(bannedWordsIn(x), [], x);
     }
   });
@@ -57,18 +90,21 @@ describe("landing page content (the brief)", () => {
 describe("landing page links", () => {
   const links = elements(landing, "a");
   const ids = new Set(elements(landing, "[a-z0-9]+").flatMap((e) => (e.attrs["id"] ? [e.attrs["id"]] : [])));
-  it("'Open Hiy on the web' goes to /app, in the header, the hero and the closing band", () => {
+  it("'Open Hiy on the web' goes to /app, in the nav, the hero and the close", () => {
     const open = links.filter((a) => a.text === "Open Hiy on the web");
     assert.equal(open.length, 3);
     for (const a of open) assert.equal(a.attrs["href"], "/app");
   });
-  it("'Get Hiy for Mac' goes to the latest GitHub release, with rel noopener", () => {
+  it("'Get Hiy for Mac' goes to the latest GitHub release, with rel noopener: hero, Mac section, close and footer", () => {
     const mac = links.filter((a) => a.text === "Get Hiy for Mac");
-    assert.ok(mac.length >= 2);
+    assert.equal(mac.length, 4);
     for (const a of mac) {
       assert.equal(a.attrs["href"], MAC_RELEASE_URL);
       assert.match(a.attrs["rel"] ?? "", /noopener/);
     }
+  });
+  it("those two are the only calls to action: every button-shaped link is one of them", () => {
+    for (const a of links.filter((x) => /\bbtn\b/.test(x.attrs["class"] ?? ""))) assert.ok(["Open Hiy on the web", "Get Hiy for Mac"].includes(a.text), a.text);
   });
   it("every link goes somewhere that exists", () => {
     for (const a of links) {
@@ -114,30 +150,15 @@ describe("link preview tags", () => {
   });
 });
 
-describe("the honeycomb", () => {
-  it("has seven cells, five filled and ticked, two outlined", () => {
-    assert.equal(HONEYCOMB_CELLS, 7);
-    assert.equal(HONEYCOMB_FILLED, 5);
-    assert.equal(elements(landing, "g").filter((g) => g.attrs["class"] === "cell in").length, 5);
-    assert.equal(elements(landing, "g").filter((g) => g.attrs["class"] === "cell").length, 2);
-    assert.equal((landing.match(/class="tick"/g) ?? []).length, 5);
-  });
-  it("hexagon corners are six distinct points the right distance from the centre", () => {
-    const pts = hexPoints(100, 100, 40).split(" ").map((p) => p.split(",").map(Number) as [number, number]);
-    assert.equal(pts.length, 6);
-    assert.equal(new Set(pts.map((p) => p.join())).size, 6);
-    for (const [x, y] of pts) assert.ok(Math.abs(Math.hypot(x - 100, y - 100) - 40) < 0.1);
-  });
-});
-
 describe("accessibility and speed, as far as Node can check them (Lighthouse itself runs in the founder's Chrome)", () => {
   it("headings never skip a level", () => {
     const levels = [...landing.matchAll(/<h([1-6])\b/g)].map((m) => Number(m[1]));
     assert.equal(levels[0], 1);
     for (let i = 1; i < levels.length; i++) assert.ok(levels[i]! <= levels[i - 1]! + 1, `h${levels[i]} after h${levels[i - 1]}`);
   });
-  it("has one main, one header, one footer and a labelled nav", () => {
-    for (const name of ["main", "header", "footer"]) assert.equal(elements(landing, name).length, 1, name);
+  it("has one main, one footer and a labelled nav, and no second header", () => {
+    for (const name of ["main", "footer", "nav"]) assert.equal(elements(landing, name).length, 1, name);
+    assert.equal(elements(landing, "header").length, 0);
     assert.ok(elements(landing, "nav")[0]!.attrs["aria-label"]);
   });
   it("every labelled section points at a heading that exists", () => {
@@ -146,65 +167,113 @@ describe("accessibility and speed, as far as Node can check them (Lighthouse its
       if (id) assert.ok(landing.includes(`id="${id}"`), id);
     }
   });
-  it("the phone picture is announced once, as an image, and its parts are hidden from a screen reader", () => {
-    const fig = elements(landing, "figure")[0]!;
-    assert.equal(fig.attrs["role"], "img");
-    assert.ok(fig.attrs["aria-label"]);
-    assert.match(landing, /<div class="phone" aria-hidden="true">/);
+  it("the 3D phone and laptop are announced as pictures with a name, and the drawing surface is hidden from a screen reader", () => {
+    const stages = openTags(landing, "div").filter((d) => /\bstage\b/.test(d["class"] ?? ""));
+    assert.equal(stages.length, 3);
+    for (const s of stages) { assert.equal(s["role"], "img"); assert.ok(s["aria-label"]); }
+    assert.equal(elements(landing, "canvas")[0]!.attrs["aria-hidden"], "true");
+  });
+  it("the tabs are a real tab set: three tabs, three panels, one shown, each panel named by its tab", () => {
+    const tabs = elements(landing, "button").filter((b) => b.attrs["role"] === "tab");
+    assert.equal(tabs.length, 3);
+    assert.deepEqual(tabs.map((t) => t.attrs["aria-selected"]), ["true", "false", "false"]);
+    const panels = openTags(landing, "div").filter((d) => d["role"] === "tabpanel");
+    assert.equal(panels.length, 3);
+    assert.deepEqual(panels.map((p) => "hidden" in p), [false, true, true]);
+    for (const tab of tabs) assert.ok(panels.some((p) => p["aria-labelledby"] === tab.attrs["id"] && p["id"] === tab.attrs["aria-controls"]));
   });
   it("every icon is decorative", () => {
     for (const svg of elements(landing, "svg").filter((s) => s.attrs["class"] === "icon" || s.attrs["class"] === "mark")) assert.equal(svg.attrs["aria-hidden"], "true");
   });
-  it("has no raster images and no script, and loads nothing from another host", () => {
+  it("has no raster images and no script before hydration, and loads nothing from another host", () => {
     assert.equal(elements(landing, "img").length, 0);
     assert.equal(/<script/i.test(landing), false);
-    assert.equal(/@font-face|@import|url\(/.test(css), false, "no web fonts, imports or images in the CSS");
+    assert.equal(/@font-face|@import|url\(/.test(css), false, "no web fonts, imports or images in the shared CSS");
   });
-  it("is small: markup and stylesheet together under 40 KB before compression", () => {
-    const bytes = Buffer.byteLength(landing) + Buffer.byteLength(css);
-    assert.ok(bytes < 40_000, `${bytes} bytes`);
+  it("the first load is small: the words, both stylesheets, and none of the 3D code", () => {
+    const bytes = Buffer.byteLength(landing) + Buffer.byteLength(css) + Buffer.byteLength(lpCss);
+    assert.ok(bytes < 60_000, `${bytes} bytes`);
+    const scene = readFileSync(resolve(webRoot, "src/landing/LandingScene.tsx"), "utf8");
+    assert.match(scene, /import\("\.\/screens\.js"\)/);
+    assert.match(scene, /import\("\.\/scene\.js"\)/);
+    for (const file of ["components/Landing.tsx", "landing/LandingScene.tsx", "landing/HeroTry.tsx", "landing/WaysTabs.tsx"]) {
+      assert.equal(/from "three|from "\.\/(screens|scene)\.js"/.test(readFileSync(resolve(webRoot, "src", file), "utf8")), false, `${file} loads the 3D code up front`);
+    }
   });
-  it("buttons, nav links, FAQ rows and footer links meet the 44 point tap target", () => {
+  it("buttons, nav links, chips, tabs, questions and footer links meet the 44 point tap target", () => {
     assert.equal(vars.get("--min-tap-target"), "44px");
-    for (const re of [/\.button\s*\{[^}]*min-height: var\(--min-tap-target\)/, /\.top nav a:not\(\.button\)\s*\{[^}]*min-height: var\(--min-tap-target\)/, /\.wordmark\s*\{[^}]*min-height: var\(--min-tap-target\)/, /summary\s*\{[^}]*min-height: var\(--min-tap-target\)/, /\.foot-links a\s*\{[^}]*min-height: var\(--min-tap-target\)/]) assert.match(css, re);
+    for (const re of [/\.button\s*\{[^}]*min-height: var\(--min-tap-target\)/, /\.top nav a:not\(\.button\)\s*\{[^}]*min-height: var\(--min-tap-target\)/, /\.wordmark\s*\{[^}]*min-height: var\(--min-tap-target\)/, /\.foot-links a\s*\{[^}]*min-height: var\(--min-tap-target\)/]) assert.match(css, re);
+    for (const re of [/\.lp \.btn\{[^}]*min-height:46px/, /\.lp nav \.btn\{[^}]*min-height:44px/, /\.lp nav \.links a\{[^}]*min-height:44px/, /\.lp \.chip\{[^}]*min-height:44px/, /\.lp \.ctrl \.chip\{min-height:44px/, /\.lp \.tab\{[^}]*min-height:46px/, /\.lp summary\{[^}]*min-height:56px/, /\.lp footer a\{[^}]*min-height:44px/]) assert.match(lpCss, re);
   });
   it("respects Reduce Motion and keeps a visible focus ring", () => {
     assert.match(css, /prefers-reduced-motion: reduce\)[\s\S]*?animation: none !important/);
     assert.match(css, /:focus-visible\s*\{\s*outline: 3px solid/);
+    assert.match(lpCss, /prefers-reduced-motion:reduce\)\{[^}]*animation:none!important/);
+    assert.match(lpCss, /\.lp :focus-visible\{outline:2px solid/);
   });
 
-  const bg = parseColor(vars.get("--surface-iphone-background")!);
-  const honey = parseColor("#f5b833");
-  const fill = (name: string, under = bg): ReturnType<typeof parseColor> => over(parseColor(vars.get(name)!), under);
-  const c = (name: string): ReturnType<typeof parseColor> => parseColor(vars.get(name)!);
-  const deep = parseColor("#141416");
-  const honeyTint = over([245, 184, 51, 0.16], bg);
-  const feature = fill("--surface-fill1", fill("--surface-fill2"));
+  // the landing page's own palette, read from the stylesheet
+  const palette = new Map([...(/\.lp\{([^}]*)\}/.exec(lpCss)![1]!).matchAll(/(--[a-z]+):(#[0-9A-Fa-f]{3,6})\b/g)].map((m) => [m[1]!, parseColor(m[2]!.length === 4 ? `#${m[2]!.slice(1).replace(/./g, "$&$&")}` : m[2]!)]));
+  const p = (name: string): ReturnType<typeof parseColor> => palette.get(name)!;
   const pairs: Array<[string, ReturnType<typeof parseColor>, ReturnType<typeof parseColor>, number]> = [
-    ["primary text on the page", c("--text-primary"), bg, 7],
-    ["secondary text on the page", c("--text-secondary"), bg, 7],
-    ["tertiary text on the page", c("--text-tertiary"), bg, 4.5],
-    ["honey on the page (the hiy line)", honey, bg, 7],
-    ["secondary text on a feature card", c("--text-secondary"), feature, 4.5],
-    ["secondary text on an open question", c("--text-secondary"), fill("--surface-fill1"), 4.5],
-    ["secondary text on the honest note", c("--text-secondary"), honeyTint, 4.5],
-    ["secondary text on the hiyve panel", c("--text-secondary"), deep, 7],
-    ["tertiary text on the hiyve panel", c("--text-tertiary"), deep, 4.5],
-    ["honey on the hiyve panel", honey, deep, 7],
-    ["secondary text in the footer", c("--text-secondary"), deep, 7],
-    ["button text on the primary button", c("--action-primary-button-text"), c("--action-primary-button-bg"), 7],
-    ["text on the secondary button", c("--text-primary"), fill("--action-secondary-button-bg"), 4.5],
-    ["text on a platform pill", c("--text-primary"), fill("--surface-fill1"), 7],
-    ["text on the chip", c("--text-primary"), fill("--surface-fill3", fill("--surface-bubble-mine")), 4.5],
-    ["secondary text on a sent card", c("--text-secondary"), fill("--surface-bubble-mine"), 4.5],
-    ["secondary text on a received card", c("--text-secondary"), fill("--surface-bubble-theirs"), 4.5],
-    ["tertiary text in the phone header", c("--text-tertiary"), bg, 4.5],
-    ["tertiary text in the phone's note bar", c("--text-tertiary"), fill("--surface-fill2"), 4.5],
-    ["ink on a honey step number", parseColor("#111111"), honey, 7],
-    ["ink on the play button", parseColor("#111111"), honey, 7],
+    ["text on the page", p("--ink"), p("--bg"), 7],
+    ["secondary text on the page", p("--soft"), p("--bg"), 7],
+    ["muted text on the page", p("--mute"), p("--bg"), 4.5],
+    ["gold on the page", p("--gold"), p("--bg"), 7],
+    ["secondary text on a card", p("--soft"), p("--card"), 7],
+    ["muted text on a card", p("--mute"), p("--card"), 4.5],
+    ["gold on a card", p("--gold"), p("--card"), 4.5],
+    ["secondary text on the honest note", p("--soft"), p("--goldfill"), 4.5],
+    ["gold on the honest note", p("--gold"), p("--goldfill"), 4.5],
+    ["button text on the primary button", parseColor("#000000"), p("--ink"), 7],
+    ["text on the ghost button", p("--ink"), p("--fill"), 7],
+    ["text on a chip or platform pill", p("--soft"), parseColor("#0E0E10"), 7],
+    ["text on the chosen chip or step number", parseColor("#000000"), p("--ink"), 7],
+    ["text on the chosen tab", parseColor("#000000"), p("--ink"), 7],
+    ["secondary text on the tab bar", p("--soft"), p("--fill"), 4.5],
+    ["black tick on a gold cell", parseColor("#000000"), p("--gold"), 7],
   ];
   for (const [name, fg, back, min] of pairs) it(`contrast: ${name} is at least ${min}:1`, () => assert.ok(contrast(fg, back) >= min, `${contrast(fg, back).toFixed(2)}:1`));
-  it("a dashed honey outline is visible on the panel (3:1 for a graphic)", () => assert.ok(contrast(over([245, 184, 51, 0.55], deep), deep) >= 3));
+  it("a dashed gold outline is visible on the page (3:1 for a graphic)", () => assert.ok(contrast(over([201, 165, 74, 0.55], p("--bg")), p("--bg")) >= 3));
+});
+
+describe("the 3D layer's contract with the page", () => {
+  const sceneSource = readFileSync(resolve(webRoot, "src/landing/scene.js"), "utf8");
+  const islandSource = readFileSync(resolve(webRoot, "src/landing/LandingScene.tsx"), "utf8");
+  it("the page has every element the scene and the screens look up", () => {
+    for (const id of ["gl", "macstage", "everywhere", "lp-nav", "m-open", "m-hiy", "m-exp", "m-col"]) {
+      assert.match(landing, new RegExp(`id="${id}"`), id);
+      assert.ok(sceneSource.includes(id) || islandSource.includes(id) || id.startsWith("m-"), `${id} is no longer looked up`);
+    }
+    for (const cls of ["pin", "head", "ctrl", "stage", "macstage"]) assert.match(landing, new RegExp(`class="[^"]*\\b${cls}\\b`), cls);
+    assert.equal((landing.match(/data-ry="/g) ?? []).length, 2, "the two phone stages say which way the phone turns");
+  });
+  it("the Mac section is the tall scroll track with a sticky pin inside it", () => {
+    assert.match(lpCss, /\.lp \.every\{[^}]*height:460vh/);
+    assert.match(lpCss, /\.lp \.pin\{[^}]*position:sticky[^}]*z-index:3/);
+    assert.match(lpCss, /\.lp #gl\{[^}]*position:fixed[^}]*pointer-events:none[^}]*z-index:2/);
+  });
+  it("the two models are served from /models and are compressed glTF files the scene can find its screens in", () => {
+    const names = (file: string): { materials: string[]; nodes: string[] } => {
+      const glb = readFileSync(resolve(webRoot, "public/models", file));
+      assert.equal(glb.subarray(0, 4).toString(), "glTF");
+      assert.ok(glb.length < 2_000_000, `${file} is ${glb.length} bytes`);
+      const json = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString("utf8")) as { materials: Array<{ name: string }>; nodes: Array<{ name?: string }>; extensionsUsed: string[] };
+      assert.ok(json.extensionsUsed.includes("EXT_meshopt_compression"), "the scene's loader expects meshopt");
+      return { materials: json.materials.map((m) => m.name), nodes: json.nodes.map((n) => n.name ?? "") };
+    };
+    assert.ok(names("phone.glb").materials.includes("4130c6244c49c5d5712e"), "the phone's screen material");
+    const mac = names("mac.glb");
+    assert.ok(mac.materials.includes("HlQwFCAPWzetDQy"), "the laptop's screen material");
+    assert.ok(mac.nodes.some((n) => /RcexTyyhpuJYATQ/.test(n)), "the laptop's lid");
+    assert.match(islandSource, /\/models\/phone\.glb/);
+    assert.match(islandSource, /\/models\/mac\.glb/);
+  });
+  it("credits the two models' authors where the licence asks", () => {
+    assert.ok(visibleText(landing).includes(copy["web.landing.footer.credits"]!));
+    assert.match(copy["web.landing.footer.credits"]!, /Wes/);
+    assert.match(copy["web.landing.footer.credits"]!, /Apple User/);
+  });
 });
 
 describe("the other two pages", () => {
@@ -248,17 +317,22 @@ describe("Vercel config", () => {
     const aasa = JSON.parse(readFileSync(resolve(webRoot, "public/.well-known/apple-app-site-association"), "utf8")) as { webcredentials: { apps: string[] } };
     assert.deepEqual(aasa.webcredentials.apps, ["Y4W9MM8549.app.hiy.mac", "Y4W9MM8549.app.hiy.ios"]);
   });
-  it("the policy source file never allows inline or eval script, and the deploy adds hashes for Next's own inline scripts", () => {
+  it("the policy source file never allows inline or eval script (only WebAssembly, for the 3D models), and the deploy adds hashes for Next's own inline scripts", () => {
     const csp = header("/(.*)", "Content-Security-Policy")!;
-    assert.match(csp, /script-src 'self'/);
-    assert.equal(/script-src[^;]*(unsafe-inline|unsafe-eval)/.test(csp), false);
+    assert.match(csp, /script-src 'self' 'wasm-unsafe-eval';/);
+    assert.equal(/script-src[^;]*(unsafe-inline|[^-]unsafe-eval)/.test(csp), false);
+    assert.match(csp, /img-src 'self' data: blob:;/);
     assert.match(csp, /frame-ancestors 'none'/);
     assert.match(csp, /object-src 'none'/);
-    assert.match(csp, /connect-src 'self' https:\/\/relay-production-46f25af5\.up\.railway\.app(;|$)/);
+    assert.match(csp, /connect-src 'self' blob: https:\/\/relay-production-46f25af5\.up\.railway\.app(;|$)/);
   });
   it("lets this origin use passkeys and the microphone, and nothing else asked of the browser", () => {
     const p = header("/(.*)", "Permissions-Policy")!;
     for (const re of [/publickey-credentials-get=\(self\)/, /publickey-credentials-create=\(self\)/, /microphone=\(self\)/, /camera=\(\)/]) assert.match(p, re);
+  });
+  it("serves the 3D models as glTF and lets a browser keep them for a day", () => {
+    assert.equal(header("/models/(.*)", "Content-Type"), "model/gltf-binary");
+    assert.equal(header("/models/(.*)", "Cache-Control"), "public, max-age=86400");
   });
   it("never sends a referrer", () => assert.equal(header("/(.*)", "Referrer-Policy"), "no-referrer"));
   it("keeps the Vercel link, build output and dependencies out of git", () => {

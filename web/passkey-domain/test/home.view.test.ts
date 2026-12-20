@@ -149,12 +149,12 @@ describe("a thread", () => {
   it("a person with no history yet gets an invitation to send the first hiy", () => {
     assert.ok(text(render(withThread({ extra: [TOBI] }))).includes("No hiys with tobi yet. Send the first one."));
   });
-  it("an address shows only inside Details, never on the card itself", () => {
+  it("the transaction shows only inside Details, never on the card itself, and no wallet address shows anywhere in a thread", () => {
     const html = render(withThread({ hiys: [hiy({})], asks: [ask({})] }));
     const outside = html.replace(/<details[\s\S]*?<\/details>/g, "");
-    assert.equal(outside.includes(TOBI), false);
     assert.equal(outside.includes("ab".repeat(32)), false);
-    assert.ok(html.includes(TOBI), "it is in Details");
+    assert.equal(html.includes(TOBI), false, "the other person's wallet address is not shown, not even in Details");
+    assert.equal(html.includes("Your wallet address"), false);
     assert.ok(html.includes("ab".repeat(32)));
     for (const d of openTags(html, "details")) assert.equal("open" in d, false, "Details is closed by default");
   });

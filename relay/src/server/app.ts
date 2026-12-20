@@ -181,6 +181,19 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     return schemas.walletDescriptor.parse(credentials.lookup(credentialId, request.ip));
   });
 
+  // A balance is public on the network; the relay reads it so the browser does not need the network's own address.
+  // Remembered for 5 seconds per wallet so a page that refreshes cannot turn into load on the RPC.
+  const balanceCache = new Map<string, { view: z.infer<typeof schemas.balanceView>; until: number }>();
+  app.get("/v1/accounts/:address/balance", async (request) => {
+    const { address } = parseWith(schemas.addressParams, request.params);
+    const cached = balanceCache.get(address);
+    if (cached && now() < cached.until) return cached.view;
+    const view = schemas.balanceView.parse({ address, balance: (await chain.balanceOf(address)).toString(), readAt: now() });
+    if (balanceCache.size >= 1000) balanceCache.clear();
+    balanceCache.set(address, { view, until: now() + 5_000 });
+    return view;
+  });
+
   app.get("/v1/hiys", async (request) => {
     const { account } = parseWith(schemas.directHiysQuery, request.query);
     return schemas.directHiysResponse.parse({ hiys: hiys.list(account) });

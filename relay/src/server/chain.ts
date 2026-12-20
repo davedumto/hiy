@@ -10,7 +10,7 @@ import type { Deployments } from "../deployments.js";
 import { annotate, describeTransactionResult, explainSimulationFailure } from "../diagnostics.js";
 import { entryFromBase64 } from "../entries.js";
 import { externalSignerScVal } from "../smartAccount.js";
-import { buildTx, describeError, type Network } from "../stellar.js";
+import { buildTx, describeError, sacBalance, type Network } from "../stellar.js";
 import { ApiError } from "./errors.js";
 import { SenderPool } from "./senders.js";
 import { KeyedMutex } from "./mutex.js";
@@ -47,6 +47,8 @@ export interface ChainGateway {
   latestLedger(): Promise<number>;
   predictAddress(keyData: Uint8Array): Promise<string>;
   contractExists(address: string): Promise<boolean>;
+  /** The canonical USDC balance of a wallet, in base units. Read only. */
+  balanceOf(address: string): Promise<bigint>;
   /** Deploys through the factory and waits for confirmation. Throws if it does not confirm. */
   deployAccount(keyData: Uint8Array): Promise<{ address: string; txHash: string }>;
   /** Recording-mode simulation: the one authorization entry the account has to sign. */
@@ -138,6 +140,15 @@ export class StellarGateway implements ChainGateway {
     const sim = await this.simulate(op);
     if (!rpc.Api.isSimulationSuccess(sim) || !sim.result) throw this.simulationFailure(sim, "predict_address failed");
     return Address.fromScVal(sim.result.retval).toString();
+  }
+
+  async balanceOf(address: string): Promise<bigint> {
+    try {
+      return await this.network(() => sacBalance(this.net, this.usdcSac, Address.fromString(address), this.relay));
+    } catch (e) {
+      if (e instanceof ApiError) throw e;
+      throw this.networkError(e);
+    }
   }
 
   async contractExists(address: string): Promise<boolean> {

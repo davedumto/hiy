@@ -215,9 +215,9 @@ describe("the other two pages", () => {
     assert.match(html, /<noscript>[\s\S]*href="\/app"/);
     for (const x of visibleText(html)) if (x !== copy["web.landing.footer.testnet"]) assert.deepEqual(bannedWordsIn(x), [], x);
   });
-  it("the /app page is honest that the web app is coming, and links back", () => {
+  it("the /app page, before any script runs, says Hiy is opening and keeps the page's header and footer", () => {
     const html = pages.app();
-    assert.ok(visibleText(html).includes("Hiy on the web is on its way"));
+    assert.ok(visibleText(html).includes(copy["web.app.loading"]!));
     assert.ok(elements(html, "a").some((a) => a.attrs["href"] === "/"));
   });
   it("neither is indexed", async () => {

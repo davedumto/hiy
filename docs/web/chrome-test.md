@@ -29,7 +29,7 @@ What only a real browser can prove, and where it is scheduled:
 | # | Check | Where it runs |
 |---|-------|---------------|
 | A.4 | The same vector file reproduces inside Chrome (the web build uses `Uint8Array` and `crypto.subtle`, not Node) | Part C, step C.9 (a self-check page that runs the vectors in the page and shows `N/N`) |
-| A.5 | A real passkey assertion (DER signature from Touch ID) converts to the 64-byte low-S form the chain accepts | Part C, steps C.4 to C.6 (the first hiy from the web) |
+| A.5 | A real passkey assertion (DER signature from Face ID, Touch ID or a fingerprint) converts to the 64-byte low-S form the chain accepts | Part C, steps C.4 and C.5 (the relay checks the signature that reserves the tag); the first hiy is Part D |
 
 | Date | Chrome | Steps | Result |
 |------|--------|-------|--------|
@@ -43,7 +43,7 @@ Open each URL in a fresh tab. **Lighthouse (B.9) needs the founder**: DevTools, 
 |---|-----|----|----------|
 | B.1 | `https://hiy-passkey.vercel.app/` | Look at the first screen | Headline "Your money in dollars, moving between your people." Honey line "Hiy me $20." Two buttons: "Open Hiy on the web", "Get Hiy for Mac". A phone picture of a chat with Tobi: "You hiy'd Tobi $20.00", "Tobi hiy'd you $5.00", a voice note, and two floating chips. |
 | B.2 | same | Scroll | "Works where you are" pills; "Everything you do with money, in a chat" with six cards; "How it works" with three numbered steps; "Bills are easier together" in a dark panel with a honeycomb (five ticked honey cells filling one by one, two dashed) and "Sweet. Everyone's in."; "Questions" with four rows that open and close, and the "Honest about where we are" note; a closing band "Hiy me $20."; then the footer "Testnet only. Ramps are in test mode." and "Hiy. Living the Hiylife." |
-| B.3 | same | Click "Open Hiy on the web" (header or hero) | Goes to `/app`: "Hiy on the web is on its way" and a "Back to the front page" button (until Part C) |
+| B.3 | same | Click "Open Hiy on the web" (header or hero) | Goes to `/app`, the web app (Part C) |
 | B.4 | same | Click "Get Hiy for Mac" | Opens `https://github.com/davedumto/hiy/releases/latest`, the newest release with the DMG |
 | B.5 | same, narrow window (about 390 wide) | Resize, or open DevTools device mode | One column, no sideways scroll, every button at least 44 high |
 | B.6 | same | Press Tab once, then Enter | A "Skip to content" link appears, and Enter jumps to the main content; every focused item shows a honey ring |
@@ -57,3 +57,32 @@ Open each URL in a fresh tab. **Lighthouse (B.9) needs the founder**: DevTools, 
 | Date | Chrome | Steps | Result |
 |------|--------|-------|--------|
 | 2026-12-20 | Claude in Chrome (founder's Chrome), local build and live site | B.1 (first screen, local), B.7 (live `/@Tobi` text and both link targets) | seen: pass. All other steps UNVERIFIED. |
+
+## Part C: the web app (onboarding, recovery, installing)
+
+`https://hiy-passkey.vercel.app/app`. Testnet only. **[FOUNDER]** marks a step only a person can do: Face ID, Touch ID, a fingerprint, a second browser or phone. Use a tab you do not mind losing; step C.7 clears its storage.
+
+Automated, in Node (run first, no browser): `ops/dev/check.sh` (web tests include the onboarding flow, recovery, the relay client, the balance cache, the service worker in a sandbox, the screens' words, and the self-check run against the vectors). Relay: `cd relay && npm test`.
+
+| # | URL | Do | Expected |
+|---|-----|----|----------|
+| C.1 | `/app` (fresh profile, or after C.7) | Look | "No sign-up. Just your Face ID or fingerprint." Two buttons: "Get Hiy" and "I already have a Hiy". Nothing is created until you tap. |
+| C.2 | `/app?invite=tag:tobi` | Look, then check the address bar | Above the headline: "@tobi invited you to Hiy". The address bar now reads `/app` (the invite is kept in memory, not in the address or history). |
+| C.3 | `/app` | **[FOUNDER]** Tap "Get Hiy", approve with Face ID or fingerprint | "Setting up your Hiy", then "What should friends call you?". No second prompt. |
+| C.4 | same | Type a name, Continue. Type a tag, tap "Get @your_tag", approve | A second prompt (this one signs the tag request); then the home screen: your balance, "Your tag is @your_tag". Try a taken tag (`dumto`): "@dumto is taken. Try @dumto1?". Try `ab`: "Use 3 to 20 letters, numbers or underscores." (no prompt appears). |
+| C.5 | `https://relay-production-46f25af5.up.railway.app/v1/tags/your_tag` | Open | `{"tag":"your_tag","address":"C..."}`: the relay accepted the signature the passkey made (this proves the DER to low-S conversion, A.5). |
+| C.6 | `/app` | Reload | Straight to home, no questions. Balance shows `$0.00` or a real amount (never blank). |
+| C.7 | `/app` | DevTools, Application, Storage, "Clear site data" (leave passkeys alone), reload | The welcome screen again: this browser forgot, the passkey did not. |
+| C.8 | same | **[FOUNDER]** Tap "I already have a Hiy", choose your passkey | "Finding your Hiy", then straight to home with the same tag and address as C.6. No new wallet: check that C.5's address is unchanged. If you tap "Get Hiy" here instead you would make a second wallet; that is by design, never automatic. |
+| C.9 | `/selfcheck` | Open | `Self-check: N/N` with N equal on both sides (26 in Node today). Any `FAILED` line names the step. |
+| C.10 | `/app`, DevTools Network, throttle to Offline, reload | Look | The app still opens from the kept copy; "You're offline"; the balance is the last one with "Last known balance · As of ..." and never `$0.00` unless it really was. Turn the network back on: the notice goes and the balance refreshes within 15 seconds. |
+| C.11 | DevTools, Application, Manifest and Service Workers | Look | Manifest "Hiy", start `/app`, standalone, three icons, no warnings; service worker `/sw.js` activated. Chrome's address bar (desktop) or menu shows Install. |
+| C.12 | `/app` on a **phone** | **[FOUNDER]** Open, Add to Home Screen, open it from there | Opens full screen with no browser bar. On iPhone: Safari, Share, Add to Home Screen. Note whether the passkey prompt works from the installed app (it may not on every iOS version; record what happens). |
+| C.13 | a second browser (Safari or Firefox) or a phone | **[FOUNDER]** `/app`, "I already have a Hiy" | Offers the passkey if it syncs (iCloud Keychain, Google Password Manager); otherwise says "No passkey" in the browser's own prompt. If it finds it: same address. Record what happened. |
+| C.14 | any `/app` state, DevTools Console | Reload | No errors and no blocked-by-CSP messages. |
+| C.15 | `/app` in a private window | **[FOUNDER]** Try "Get Hiy" | Works or says why in the browser's own words; if storage cannot be saved, "Couldn't save your Hiy" with "Try again". Record which. |
+
+| Date | Chrome | Steps | Result |
+|------|--------|-------|--------|
+| not run | | C.1 to C.15 | UNVERIFIED |
+

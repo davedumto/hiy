@@ -17,7 +17,7 @@ import { USDC_ID, VERIFIER_ID } from "../src/wallet/config.ts";
 import { RelayError } from "../src/wallet/relayClient.ts";
 import type { Bill, Hiyve } from "../src/wallet/social.ts";
 import { verifyAssertion } from "../src/wallet/verifyAssertion.ts";
-import { elements, repoRoot, visibleText } from "./helpers.ts";
+import { copy, elements, repoRoot, visibleText } from "./helpers.ts";
 import { FakeRelay, SoftwareAuthenticator } from "./wallet/fakes.ts";
 import { FakeSocial } from "./wallet/fakeSocial.ts";
 import { bannedWordsIn } from "../../../shared/copy/lint-lib.mjs";
@@ -295,7 +295,8 @@ describe("hiyve screens", () => {
     assert.ok(text(view({ ...designState("list"), notMember: true })).some((x) => x.startsWith("You're not in this hiyve yet")));
   });
   it("every design screen renders with no banned word, no open placeholder", () => {
-    const labels = new Set(["Your wallet address", "Transaction"]);
+    // The Receive screen and the card details may use chain words; their copy keys say so (receive.outside.*, details.*).
+    const labels = new Set(["Your wallet address", "Transaction", ...Object.entries(copy).filter(([k]) => k.startsWith("receive.outside.")).map(([, v]) => v.replace(/\{amount\}/, "$100.00"))]);
     for (const name of DESIGN_SCREENS) for (const x of text(view(designState(name))).filter((l) => !labels.has(l))) {
       assert.deepEqual(bannedWordsIn(x), [], `${name}: ${x}`);
       assert.equal(/\{[a-z]+\}/i.test(x), false, x);

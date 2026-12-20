@@ -173,3 +173,12 @@
 .hy-members li, .hy-members label { display: flex; align-items: center; gap: 0.6rem; min-height: 44px; }
 .hy-members input[type="checkbox"] { width: 22px; height: 22px; accent-color: var(--brand-honey); }
 .hy-sheet h3.hy-section { margin: 0.25rem 0 0; }
+
+/* money screens */
+.hy-balance-actions { display: flex; gap: 0.5rem; margin-top: 0.6rem; }
+.hy-balance-actions .hy-pill { min-height: 38px; padding: 0 1rem; }
+.hy-money { display: grid; gap: 0.75rem; justify-items: center; text-align: center; padding-bottom: 0.5rem; }
+.hy-warning { width: 100%; padding: 0.75rem 1rem; border-radius: var(--brand-radius-field); background: var(--goldfill); border: 1px solid var(--gold); color: var(--brand-honey); font-weight: 600; font-size: 14px; }
+.hy-address { font-family: var(--brand-font-mono); font-size: 13px; word-break: break-all; padding: 0.75rem 1rem; border-radius: var(--brand-radius-field); background: var(--fill); user-select: all; }
+.hy-qr { width: min(60vw, 14rem); height: auto; border-radius: 12px; }
+.hy-note { color: var(--soft); font-size: 14px; }

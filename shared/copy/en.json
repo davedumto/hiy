@@ -419,5 +419,8 @@
   "web.hiyve.add": "Add",
   "web.hiyve.remove": "Remove {name}",
   "web.hiyve.includeMe": "I'm sharing it too",
-  "web.hiyve.members": "{count} in the hiyve"
+  "web.hiyve.members": "{count} in the hiyve",
+  "receive.outside.warning": "Test network only. Don't send real money here. It can't be recovered.",
+  "receive.outside.copy": "Copy address",
+  "receive.outside.qr": "QR code for your wallet address"
 }

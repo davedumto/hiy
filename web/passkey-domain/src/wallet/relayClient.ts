@@ -33,6 +33,8 @@ export interface RelayClient {
   tagOf(address: string): Promise<string | null>;
   reserveTag(tag: string, fields: SignedFields): Promise<{ tag: string; address: string }>;
   balance(address: string): Promise<BalanceReading>;
+  /** Test money, once per wallet, on the test network. */
+  faucet(account: string): Promise<{ amount: bigint; txHash: string }>;
 }
 
 const READ_TIMEOUT_MS = 15_000;
@@ -126,6 +128,12 @@ export function createRelayClient(baseUrl: string, fetchImpl: FetchLike = (url, 
       const balance = text(r?.balance, "balance");
       if (!/^[0-9]{1,30}$/.test(balance) || typeof r.readAt !== "number") throw new RelayError(0, "bad_answer", "the relay's balance was malformed");
       return { address, balance: BigInt(balance), readAt: r.readAt };
+    },
+    async faucet(account) {
+      const r = (await call("POST", "/v1/faucet", { account }, DEPLOY_TIMEOUT_MS)) as { amount?: unknown; txHash?: unknown };
+      const amount = text(r?.amount, "amount");
+      if (!/^[0-9]{1,30}$/.test(amount)) throw new RelayError(0, "bad_answer", "the relay's test money amount was malformed");
+      return { amount: BigInt(amount), txHash: text(r.txHash, "transaction") };
     },
   };
 }

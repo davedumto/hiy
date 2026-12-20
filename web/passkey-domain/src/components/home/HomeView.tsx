@@ -9,6 +9,7 @@ import { useState, type FormEvent, type KeyboardEvent, type ReactNode } from "re
 import type { AmountProblem } from "../../home/amount.ts";
 import { type HomeState, type SheetState } from "../../home/controller.ts";
 import { Avatar, StatusChip, displayName, type HomeViewProps } from "./parts.tsx";
+import { MoneyPanel } from "./MoneyViews.tsx";
 import { BillSheet, HiyveThread, MemberPicker, NewHiyveSheet } from "./HiyveViews.tsx";
 import { previewText, shortTime } from "../../home/preview.ts";
 import { askStatusKey, hiyStatus, hiyvePreview, type AskItem, type Face, type HiyItem, type ThreadItem } from "../../home/threads.ts";
@@ -22,7 +23,7 @@ export { Avatar, StatusChip, displayName, type HomeViewProps };
 
 // --- the balance, always on screen (BalanceHeader) ---------------------------------------------------------------------
 
-export function BalanceHeader({ state, now }: { state: HomeState; now: number }): ReactNode {
+export function BalanceHeader({ state, now, actions }: { state: HomeState; now: number; actions?: HomeActions }): ReactNode {
   const b = state.balance;
   return (
     <section className="hy-balance" aria-label={t("balance.header.label")}>
@@ -33,6 +34,12 @@ export function BalanceHeader({ state, now }: { state: HomeState; now: number })
       {b.kind === "stale" && <p className="hy-balance-note">{t("web.app.balance.stale")} · {t("balance.header.asOf", { time: formatReadAt(b.readAt, now) })}</p>}
       {!state.online && <p className="hy-balance-note" role="status">{t("web.app.offline")}</p>}
       <span className="hy-badge" title={t("balance.header.testMode")}>{t("balance.header.testMode")}</span>
+      {actions !== undefined && (
+        <div className="hy-balance-actions">
+          <button type="button" className="hy-pill primary" onClick={() => actions.openPanel("receive")}>{t("balance.actions.addMoney")}</button>
+          <button type="button" className="hy-pill" onClick={() => actions.openPanel("cashOut")}>{t("balance.actions.cashOut")}</button>
+        </div>
+      )}
     </section>
   );
 }
@@ -91,11 +98,12 @@ function Sidebar({ props }: { props: HomeViewProps }): ReactNode {
           <div className="hy-menu-card" role="menu">
             <button type="button" role="menuitem" onClick={actions.toggleSound}>{props.soundOn ? t("web.home.sounds.on") : t("web.home.sounds.off")}</button>
             <button type="button" role="menuitem" onClick={actions.shareTag}>{t("home.actions.share")}</button>
+            <button type="button" role="menuitem" onClick={() => actions.openPanel("receive")}>{t("receive.outside.title")}</button>
           </div>
         </details>
         <span className="hy-me" title={state.me.tag === null ? "" : `@${state.me.tag}`}><Avatar address={state.me.address} name={state.me.tag} size="sm" /></span>
       </div>
-      <BalanceHeader state={state} now={props.now} />
+      <BalanceHeader state={state} now={props.now} actions={actions} />
       {!state.sessionOpen && <UnlockCard actions={actions} busy={false} />}
       <Finder state={state} actions={actions} />
       {state.listError !== null && <p className="hy-error" role="alert">{t(state.listError)}</p>}
@@ -396,6 +404,7 @@ export function HomeView(props: HomeViewProps): ReactNode {
       {state.newHiyve !== null && <NewHiyveSheet draft={state.newHiyve} props={props} />}
       {state.billSheet !== null && <BillSheet sheet={state.billSheet} state={state} props={props} />}
       {state.picker !== null && state.hiyves.some((h) => h.id === state.picker!.hiyveId) && <MemberPicker hiyve={state.hiyves.find((h) => h.id === state.picker!.hiyveId)!} props={props} />}
+      {state.panel !== null && <MoneyPanel panel={state.panel} state={state} actions={props.actions} />}
       {state.sheet !== null && <AmountSheet sheet={state.sheet} props={props} />}
       {state.success !== null && <SuccessWave props={props} />}
     </main>

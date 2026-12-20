@@ -143,6 +143,10 @@ export default function HomeScreen({ wallet, tag, invite }: { wallet: StoredWall
       const link = `${window.location.origin}/@${tag}`;
       void navigator.clipboard?.writeText(link).then(() => { setNotice(t("web.home.share.copied")); window.setTimeout(() => setNotice(null), 2500); }, () => undefined);
     },
+    openPanel: (panel) => home.openPanel(panel),
+    closePanel: () => home.closePanel(),
+    getTestMoney: () => void home.getTestMoney(),
+    copyAddress: () => { void navigator.clipboard?.writeText(wallet.cAddress).then(() => undefined, () => undefined); },
     voiceStart: () => {
       holding.current = true;
       recorder.current ??= browserRecorder();

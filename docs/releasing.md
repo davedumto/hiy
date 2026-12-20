@@ -23,6 +23,18 @@ A release must open the wallet the previous release made (`docs/ops/upgrade-safe
 5. In the new build make a hiy to the dev friend (`docs/dev-friend.md`) with Touch ID. It must send, and `npm run dev:friend -- status` must show it arrived.
 6. Compare the three container files (descriptor, key file, faces) with the backup: unchanged except for what the new build wrote on purpose.
 
+## Updates (D-102)
+
+Installed copies of 0.1.4 and newer update themselves from `appcast.xml` on `main`. After the upgrade test passes:
+
+1. Publish the disk image first (below). The feed points at that file, so it must exist before the feed does.
+2. `ops/release/add-to-appcast.sh build/release/Hiy-<version>-mac.dmg` signs the image with the update key in this Mac's login keychain (account `hiy`) and adds the item to `appcast.xml`. It prints the version and build number and does not commit.
+3. Commit and push `appcast.xml` to `main`. Installed apps see the update within the hour.
+
+Try an update on this Mac before publishing: build the new version, run the script with `APPCAST=<a copy of appcast.xml>`, serve that folder (`python3 -m http.server`), change the item's URL to the local server, and `defaults write app.hiy.mac HIYUpdateFeedURL http://127.0.0.1:<port>/appcast.xml` (delete the key afterwards). A build number must be higher than the installed one; each `build-mac.sh` run makes a new one.
+
+The private key must not be lost: without it no update can be signed and every installed copy would need a manual download once more. Back it up (Keychain Access, "Sparkle" or the `hiy` item, export) to somewhere private, never the repository.
+
 ## Publish (you do this; nothing here publishes)
 
     cd build/release

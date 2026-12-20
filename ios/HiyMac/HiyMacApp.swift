@@ -29,7 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         do {
             let model = try MacEnvironment.makeModel()
             self.model = model
-            controller = MenuBarController(model: model)
+            controller = MenuBarController(model: model, updater: SparkleUpdater())
             for url in earlyLinks { handle(url) }
             earlyLinks = []
             // Debug aid for screenshots and tests: open the popover straight away.

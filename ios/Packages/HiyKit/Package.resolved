@@ -1,6 +1,15 @@
 {
-  "originHash" : "ec34b7761e3ac3a94e3d3eb896b36ef62fe090f56892e05962dd566979e1ab51",
+  "originHash" : "d982ae7c33eacf3b853d148668c1d892300080a2e6b08b59c8cf5b69f319db1d",
   "pins" : [
+    {
+      "identity" : "sparkle",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/sparkle-project/Sparkle",
+      "state" : {
+        "revision" : "eef1a539a373c1f1a320624b1130fc5de7b2e100",
+        "version" : "2.10.0"
+      }
+    },
     {
       "identity" : "stellar-ios-mac-sdk",
       "kind" : "remoteSourceControl",

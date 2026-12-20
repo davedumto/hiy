@@ -229,6 +229,53 @@ final class MenuBarControllerTests: XCTestCase {
         return (model, chime, notifier)
     }
 
+    // MARK: Updates (D-102)
+
+    private final class FakeUpdater: Updating {
+        var onUpdateReady: (@MainActor (String) -> Void)?
+        private(set) var checks = 0
+        private(set) var installs = 0
+        func checkForUpdates() { checks += 1 }
+        func installReadyUpdate() { installs += 1 }
+    }
+
+    private func controllerWithUpdater(_ updater: FakeUpdater) async throws -> AppModel {
+        _ = NSApplication.shared
+        let address = try StellarAddress(kind: .contract, payload: Data(SHA256.hash(data: Data("up".utf8))))
+        let machine = OnboardingMachine(
+            probe: FakeCredentialProbe([], then: .none), registrar: FakePasskeyRegistrar([]), store: FakeDescriptorStore(),
+            deriver: FakeAddressDeriver(derived: address), profile: InMemoryProfileStore(),
+            configuration: OnboardingConfiguration(networkName: "testnet"))
+        let model = AppModel(machine: machine, services: MacServices(
+            balance: NullBalance(), makeSendService: { _ in NullSend() }, copyToPasteboard: { _ in }, openSystemSettings: {}))
+        keep.append(MenuBarController(model: model, receiveChime: CountingChime(), notifier: RecordingNotifier(), updater: updater))
+        return model
+    }
+
+    func testAnUpdateThatIsReadyShowsOnTheModelAndTheBannerRestartsIt() async throws {
+        let updater = FakeUpdater()
+        let model = try await controllerWithUpdater(updater)
+        XCTAssertNil(model.updateReady, "nothing is announced before an update is downloaded")
+        updater.onUpdateReady?("0.1.5")
+        XCTAssertEqual(model.updateReady, "0.1.5")
+        model.installUpdate()
+        XCTAssertEqual(updater.installs, 1)
+    }
+
+    func testCheckForUpdatesAsksTheUpdater() async throws {
+        let updater = FakeUpdater()
+        let model = try await controllerWithUpdater(updater)
+        model.onCheckForUpdates?()
+        XCTAssertEqual(updater.checks, 1)
+    }
+
+    func testWithoutAnUpdaterNothingHappens() async throws {
+        let (_, model) = try await controller()
+        model.installUpdate()
+        model.onCheckForUpdates?()
+        XCTAssertNil(model.updateReady)
+    }
+
     func testOnboardingTakesTheFullHeightEvenAfterAShortScreen() async throws {
         let (_, model) = try await controller()
         model.popoverWantsContentHeight(280)

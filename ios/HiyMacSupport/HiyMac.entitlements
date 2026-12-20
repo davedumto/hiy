@@ -9,5 +9,11 @@
 	<!-- Voice notes: the microphone, only while the button is held. -->
 	<key>com.apple.security.device.audio-input</key>
 	<true/>
+	<!-- Updates (D-102): the sandboxed app talks to Sparkle's installer helpers over these two named services, and nothing else. -->
+	<key>com.apple.security.temporary-exception.mach-lookup.global-name</key>
+	<array>
+		<string>app.hiy.mac-spks</string>
+		<string>app.hiy.mac-spki</string>
+	</array>
 </dict>
 </plist>

@@ -240,6 +240,16 @@ public final class AppModel {
     /// Told after a hiy of this wallet's own was sent, so the app glue can ask for notification permission at that moment.
     public var onHiySent: (@MainActor () -> Void)?
 
+    /// The version of an update that is downloaded and waits for a restart (D-102), or nil.
+    public private(set) var updateReady: String?
+    /// Told when the person taps "Restart to update"; the app glue quits and installs.
+    public var onInstallUpdate: (@MainActor () -> Void)?
+    /// Told when the person asks "Check for Updates…".
+    public var onCheckForUpdates: (@MainActor () -> Void)?
+
+    public func updateIsReady(version: String) { updateReady = version }
+    public func installUpdate() { onInstallUpdate?() }
+
     /// The user's own avatar: their Mac account picture when there is one, else the initial.
     public let accountPicture: NSImage?
 

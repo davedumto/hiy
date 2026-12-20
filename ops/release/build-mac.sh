@@ -4,6 +4,7 @@
 #
 #   ops/release/build-mac.sh [output folder]      default: build/release
 #
+# The build number is the UTC time: the updater compares build numbers, not the version name (D-102).
 # Prints the disk image path and its SHA-256. It does not publish anything; see docs/releasing.md.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -15,6 +16,7 @@ mkdir -p "$out"
 
 xcodebuild -project "$root/ios/HiyApp.xcodeproj" -scheme HiyMac -configuration Release -derivedDataPath "$work/dd" \
   ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO \
+  CURRENT_PROJECT_VERSION="$(date -u +%Y%m%d%H%M%S)" \
   CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= ENABLE_HARDENED_RUNTIME=NO \
   build >"$work/build.log" 2>&1 || { tail -30 "$work/build.log" >&2; echo "build failed" >&2; exit 1; }
 

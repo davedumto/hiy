@@ -64,9 +64,26 @@ export class FakeSocial implements SocialClient {
     return { id, durationMs: 1200, size: audio.length };
   }
   async downloadVoice(token: string, id: string) { this.auth(token, "downloadVoice"); return this.voices.get(id) ?? new Uint8Array(); }
-  async createHiyve(token: string): Promise<Hiyve> { this.auth(token, "createHiyve"); throw new Error("not used here"); }
-  async hiyves(token: string): Promise<Hiyve[]> { this.auth(token, "hiyves"); return []; }
-  async hiyve(token: string): Promise<Hiyve> { this.auth(token, "hiyve"); throw new Error("not used here"); }
-  async createBill(token: string): Promise<Bill> { this.auth(token, "createBill"); throw new Error("not used here"); }
-  async bills(token: string): Promise<Bill[]> { this.auth(token, "bills"); return []; }
+  hiyveList: Hiyve[] = [];
+  billList: Bill[] = [];
+  async createHiyve(token: string, request: { name?: string; members: string[]; idempotencyKey: string }): Promise<Hiyve> {
+    this.auth(token, "createHiyve");
+    const hiyve: Hiyve = { id: (this.hiyveList.length + 1).toString(16).padStart(16, "0"), name: request.name ?? "Our hiyve", creator: "ME", createdAt: this.clock, members: [{ address: "ME", joinedAt: this.clock }, ...request.members.map((address) => ({ address, joinedAt: this.clock }))] };
+    this.hiyveList.push(hiyve);
+    return hiyve;
+  }
+  async hiyves(token: string): Promise<Hiyve[]> { this.auth(token, "hiyves"); return this.hiyveList; }
+  async hiyve(token: string, id: string): Promise<Hiyve> { this.auth(token, "hiyve"); return this.hiyveList.find((h) => h.id === id)!; }
+  readonly billRequests: Array<{ hiyveId: string; request: { title: string; total: bigint; idempotencyKey: string; owing?: string[]; includeMe?: boolean } }> = [];
+  async createBill(token: string, hiyveId: string, request: { title: string; total: bigint; idempotencyKey: string; owing?: string[]; includeMe?: boolean }): Promise<Bill> {
+    this.auth(token, "createBill");
+    this.billRequests.push({ hiyveId, request });
+    const owing = request.owing ?? [];
+    const people = [...owing, ...(request.includeMe === false ? [] : ["ME"])];
+    const each = request.total / BigInt(people.length);
+    const bill: Bill = { id: "b".repeat(15) + (this.billList.length + 1), hiyveId, creator: "ME", title: request.title, total: request.total, state: "open", createdAt: this.clock, settledAt: null, shares: people.map((address) => ({ address, amount: each, state: address === "ME" ? "paid" as const : "unpaid" as const, paidTxHash: address === "ME" ? "aa".repeat(32) : null })) };
+    this.billList.push(bill);
+    return structuredClone(bill);
+  }
+  async bills(token: string, hiyveId: string): Promise<Bill[]> { this.auth(token, "bills"); return structuredClone(this.billList.filter((b) => b.hiyveId === hiyveId)); }
 }

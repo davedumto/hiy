@@ -6,7 +6,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { bannedWordsIn } from "../../../shared/copy/lint-lib.mjs";
 import { HomeView, type HomeViewProps } from "../src/components/home/HomeView.tsx";
-import type { HomeActions } from "../src/components/home/types.ts";
+import { noopActions } from "../src/components/home/noopActions.ts";
 import type { HomeState, SheetState } from "../src/home/controller.ts";
 import { problem } from "../src/home/amount.ts";
 import { buildFaces } from "../src/home/threads.ts";
@@ -17,20 +17,14 @@ const ME = "C" + "M".repeat(55);
 const TOBI = "C" + "T".repeat(55);
 const AMA = "C" + "A".repeat(55);
 const NOW = Date.UTC(2026, 11, 20, 15, 30);
-const calls: string[] = [];
-const spy = (name: string) => (...args: unknown[]): void => { calls.push(`${name}:${args.map(String).join(",")}`); };
-const actions: HomeActions = {
-  select: spy("select"), openSheet: spy("openSheet"), closeSheet: spy("closeSheet"), key: spy("key"), setReason: spy("setReason"), setMode: spy("setMode"), submit: spy("submit"),
-  find: spy("find"), unlock: spy("unlock"), payAsk: spy("payAsk"), declineAsk: spy("declineAsk"), cancelAsk: spy("cancelAsk"), dismissSuccess: spy("dismissSuccess"),
-  toggleSound: spy("toggleSound"), shareTag: spy("shareTag"), voiceStart: spy("voiceStart"), voiceEnd: spy("voiceEnd"), removeVoice: spy("removeVoice"), playVoice: spy("playVoice"),
-};
+const actions = noopActions;
 
 const hiy = (over: Partial<DirectHiy>): DirectHiy => ({ preparedId: "h1", from: ME, to: TOBI, amount: 12_0000000n, reason: "", state: "success", txHash: "ab".repeat(32), createdAt: NOW - 3_600_000, askId: null, voice: null, ...over });
 const ask = (over: Partial<Ask>): Ask => ({ id: "a".repeat(16), asker: TOBI, payer: ME, amount: 48_0000000n, reason: "Taxi share", state: "open", createdAt: Math.floor(NOW / 1000) - 600, updatedAt: Math.floor(NOW / 1000) - 600, paidTxHash: null, ...over });
 
 const base = (over: Partial<HomeState> = {}): HomeState => ({
   me: { address: ME, tag: "dumto" }, balance: { kind: "fresh", balance: 112_0000000n, readAt: NOW }, hiys: [], asks: [], tags: { [ME]: "dumto", [TOBI]: "tobi", [AMA]: "ama" }, extra: [],
-  hiyves: [], bills: {}, sessionOpen: true, online: true, loaded: true, selected: null, sheet: null, success: null, listError: null, finder: { busy: false, error: null }, working: [], ...over,
+  hiyves: [], bills: {}, newHiyve: null, billSheet: null, picker: null, notMember: false, sessionOpen: true, online: true, loaded: true, selected: null, sheet: null, success: null, listError: null, finder: { busy: false, error: null }, working: [], ...over,
 });
 
 const sheet = (over: Partial<SheetState> = {}): SheetState => ({ to: TOBI, mode: "hiy", text: "", reason: "", voice: null, askId: null, billId: null, lockedAmount: null, busy: "idle", error: null, idempotencyKey: "k", ...over });
@@ -82,7 +76,6 @@ describe("the list of faces", () => {
     assert.equal(elements(html, "li").length >= 2, true);
   });
   it("a tapped row opens that thread", () => {
-    calls.length = 0;
     assert.ok(render(state).includes("hy-row"));
   });
   it("a new person with nothing yet is told how it works; someone whose tag is unknown is `Someone`", () => {

@@ -56,7 +56,7 @@ export async function runE2E(env: Record<string, string>, body: (e: E2E) => Prom
     const relayKey = relayKeypair();
     const deployments = readDeployments();
     const sac = circleTestnetUsdc().contractId(net.passphrase);
-    const config = loadConfig({ NODE_ENV: "development", HIY_DEV_SKIP_ATTEST: "true", HIY_DB_PATH: ":memory:", REFUND_JOB_INTERVAL_SECONDS: "3600", ...env });
+    const config = loadConfig({ NODE_ENV: "development", HIY_NETWORK: "testnet", HIY_DB_PATH: ":memory:", REFUND_JOB_INTERVAL_SECONDS: "3600", ...env });
     const relay = createRelay({ config, net, relay: relayKey, deployments, usdcSac: sac, senders: senderKeypairs(process.env, (secret) => Keypair.fromSecret(secret)) });
     const parse = (text: string): any => (text ? JSON.parse(text) : undefined); // eslint-disable-line @typescript-eslint/no-explicit-any
     // With HIY_RELAY_URL set the same checks run over https against a hosted relay instead of an in-process one.

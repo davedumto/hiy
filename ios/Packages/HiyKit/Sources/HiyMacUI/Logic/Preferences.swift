@@ -4,6 +4,9 @@ import Foundation
 public protocol PreferencesStore: Sendable {
     func bool(_ key: String) -> Bool
     func set(_ value: Bool, for key: String)
+    /// A short text this Mac remembers (the wallet's tag, so a relay that has lost it can be told again).
+    func string(_ key: String) -> String?
+    func setString(_ value: String?, for key: String)
 }
 
 public enum PrefKey {
@@ -11,13 +14,18 @@ public enum PrefKey {
     public static let tagStepDone = "tagStepDone"
     /// The balance is shown as four dots until the person taps it.
     public static let balanceHidden = "balanceHidden"
+    /// The tag this wallet had when the relay last confirmed it. One per wallet: the key ends with the wallet's address.
+    public static func rememberedTag(for address: String) -> String { "rememberedTag.\(address)" }
 }
 
 /// Keeps nothing past the process. Tests and previews.
 public final class MemoryPreferences: PreferencesStore, @unchecked Sendable {
     private let lock = NSLock()
     private var values: [String: Bool]
-    public init(_ values: [String: Bool] = [:]) { self.values = values }
+    private var strings: [String: String] = [:]
+    public init(_ values: [String: Bool] = [:], strings: [String: String] = [:]) { self.values = values; self.strings = strings }
+    public func string(_ key: String) -> String? { lock.withLock { strings[key] } }
+    public func setString(_ value: String?, for key: String) { lock.withLock { strings[key] = value } }
     public func bool(_ key: String) -> Bool { lock.withLock { values[key] ?? false } }
     public func set(_ value: Bool, for key: String) { lock.withLock { values[key] = value } }
 }
@@ -28,4 +36,6 @@ public struct UserDefaultsPreferences: PreferencesStore {
     public init(defaults: UserDefaults = .standard) { self.defaults = defaults }
     public func bool(_ key: String) -> Bool { defaults.bool(forKey: "app.hiy.mac.\(key)") }
     public func set(_ value: Bool, for key: String) { defaults.set(value, forKey: "app.hiy.mac.\(key)") }
+    public func string(_ key: String) -> String? { defaults.string(forKey: "app.hiy.mac.\(key)") }
+    public func setString(_ value: String?, for key: String) { defaults.set(value, forKey: "app.hiy.mac.\(key)") }
 }

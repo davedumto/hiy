@@ -741,6 +741,15 @@
 
 - **Date:** 2026-12-20
 - **Decision:** One Railway project `hiy-relay`, one service `relay`, one volume `relay-volume` at `/data` (SQLite and backups), on Railway's own https domain. No databases or add-ons. The Mac app points at it by default; `HIYRelayURL` overrides it. Details and the runbook are in `docs/ops/hosting.md`.
-- **Why development mode:** the App Attest gate is a stub that rejects every request when `NODE_ENV=production`, and the faucet is off in production. So the hosted testnet relay runs `NODE_ENV=development` with `HIY_DEV_SKIP_ATTEST=true`. What still protects it: signed requests, rate limits, per-address and daily caps, testnet funds only. The dev one-time code is off, so claiming a hiy sent to a phone number is unavailable until an SMS provider exists. Before any mainnet use, App Attest must be real (this decision is then reversed).
+- **Superseded by D-095** (production mode, no development flag). Originally:  the App Attest gate is a stub that rejects every request when `NODE_ENV=production`, and the faucet is off in production. So the hosted testnet relay runs `NODE_ENV=development` with `HIY_DEV_SKIP_ATTEST=true`. What still protects it: signed requests, rate limits, per-address and daily caps, testnet funds only. The dev one-time code is off, so claiming a hiy sent to a phone number is unavailable until an SMS provider exists. Before any mainnet use, App Attest must be real (this decision is then reversed).
 - **Backups:** the relay copies its database to `/data/backups` every 6 hours and keeps the newest 4. Downloading one needs a registered SSH key (an account setting, not done).
 - **Also in this session:** Hiy and Ask inside a hiyve pick a member of it; the Settings placeholders (notifications, permissions, recovery, search) each say one honest line ("coming after the hackathon").
+
+## D-095: The App Attest stub is gone; the hosted relay runs in production mode
+
+- **Date:** 2026-12-20
+- **Decision:** CTO. The App Attest gate and its setting (`HIY_DEV_SKIP_ATTEST`) are removed from the relay, because a gate that rejects everything or accepts everything is not a control (this supersedes D-065's stub and the development mode of D-094). The hosted relay runs `NODE_ENV=production`. `NODE_ENV` now defaults to production. Testnet-only features are switched on by `HIY_NETWORK=testnet` and by nothing else; the test-money faucet route does not exist (404) without it. The development one-time-code sender stays refused in production.
+- **Errors in production:** an unexpected exception is a plain 500 with no detail; the text of a failed call to the network is kept in the log and left out of the answer (a transaction hash and the contract's own reason are still shown).
+- **Audit:** every registered route is a `/v1` API route or `/health`; no debug, admin, metrics or dev route exists, and the tests read the route table and check that guesses at such paths answer 404 in production.
+- **Railway:** `railway.json` was not being read (no health check path on the service). The settings moved to Infrastructure as Code; the health check path is `/health`.
+- **Open:** without App Attest the API is open to anyone who finds the URL. That is acceptable only because it is testnet; real device attestation is needed before any real network.

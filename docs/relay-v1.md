@@ -23,7 +23,7 @@ The relay builds and pays for every transaction. It never holds a user key and n
 
 ## Authentication
 
-Every `/v1` request is gated by App Attest. (Updated 19 Dec 2026, D-065: App Attest is not used on any platform; there is no paid Apple Developer Program. The stub and the gate described here stay only until the replacement controls in SPEC section 8 are the gate. Read "App Attest" below as that gate.) In this build the check is a stub: with `HIY_DEV_SKIP_ATTEST=true` the relay accepts requests without attestation and logs a warning for each one. The relay refuses to start with that flag when `NODE_ENV=production`, and the middleware rejects every request in production because attestation is not implemented yet. The real header is not defined here.
+There is no App Attest gate (D-095). Every `/v1` request is limited per client IP, and each call that acts on an account is signed or limited per account (see the endpoints below).
 
 ## Endpoints
 
@@ -190,10 +190,10 @@ Every non-2xx response has this body:
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `NODE_ENV` | `development` | `development`, `test` or `production` |
+| `NODE_ENV` | `production` | `development`, `test` or `production`; production hides internals in error answers and refuses `HIY_DEV_OTP` |
+| `HIY_NETWORK` | unset | `testnet` switches on testnet-only features (the faucet route); unset means none |
 | `HOST`, `PORT` | `127.0.0.1`, `8787` | listen address |
 | `HIY_DB_PATH` | `data/relay.sqlite` | SQLite file (`data/` is git-ignored); `:memory:` for tests |
-| `HIY_DEV_SKIP_ATTEST` | `false` | `true` or `false` exactly; refused when `NODE_ENV=production` |
 | `RATE_LIMIT_WINDOW_MS`, `RATE_LIMIT_PER_IP`, `RATE_LIMIT_PER_ACCOUNT` | `60000`, `120`, `30` | fixed windows, in memory |
 | `PREPARED_TTL_SECONDS` | `900` | how long a prepared transfer can be submitted |
 | `SUBMIT_POLL_SECONDS` | `30` | how long `/submit` waits for confirmation |

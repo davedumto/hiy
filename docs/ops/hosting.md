@@ -18,14 +18,18 @@ Other Railway projects were not touched. Billing, plan, team and account setting
 ### Variables (names only)
 
 - Secrets: `RELAY_SOURCE_SECRET`, `RELAY_ATTESTER_SECRET`, `RELAY_SENDER_SECRETS` (comma separated list). Copied from the gitignored `relay/.env`. Testnet keys only.
-- Settings: `NODE_ENV` (`development`), `HIY_DEV_SKIP_ATTEST` (`true`), `HOST` (`0.0.0.0`), `TRUST_PROXY` (`true`), `HIY_DB_PATH` (`/data/relay.sqlite`), `LOG_LEVEL`, `FAUCET_ENABLED`, `HORIZON_URL`, `SOROBAN_RPC_URL`, `USDC_ISSUER`, `BACKUP_EVERY_HOURS` (6), `BACKUP_DIR` (`/data/backups`), `BACKUP_KEEP` (4).
+- Settings: `NODE_ENV` (`production`), `HIY_NETWORK` (`testnet`), `HOST` (`0.0.0.0`), `TRUST_PROXY` (`true`), `HIY_DB_PATH` (`/data/relay.sqlite`), `LOG_LEVEL`, `FAUCET_ENABLED`, `HORIZON_URL`, `SOROBAN_RPC_URL`, `USDC_ISSUER`, `BACKUP_EVERY_HOURS` (6), `BACKUP_DIR` (`/data/backups`), `BACKUP_KEEP` (4).
 - Supplied by Railway: `PORT` and the `RAILWAY_*` ones.
 
-Why `NODE_ENV=development`: see D-094. The attestation check is a stub that rejects everything in production, and the faucet is off in production. Consequence: anyone who finds the URL can call the relay without attestation, limited by signed requests, rate limits and daily caps, and it only holds testnet funds. The dev one-time code is off, so a hiy sent to a phone number cannot be claimed until an SMS provider exists.
+Production mode (D-095): the relay has no App Attest gate and no development switch any more. `NODE_ENV=production` hides internals in error answers and refuses the development one-time-code sender. The test-money faucet exists only because `HIY_NETWORK=testnet` is set. Requests are protected by signatures, rate limits and daily caps, and the relay holds testnet funds only. Phone number claims are off: no SMS provider, so `/v1/phone/*` answers 503.
 
 ### Cost-relevant choices
 
-One replica, no database or add-on service, one volume (billed by what it stores; the cap shown was 5000 MB), restart on failure at most 5 times, a small Node image (`node:24-bookworm-slim`). Build files: `ops/railway/Dockerfile`, `ops/railway/railway.json`, `ops/railway/stage.sh`. UNVERIFIED: whether Railway still reads `railway.json` now that Config-as-Code is marked deprecated (its notice gave 2026-12-01). The service deployed and answers health either way; if the health check setting matters, set it in the dashboard (service, Settings, Healthcheck path `/health`).
+One replica, no database or add-on service, one volume (billed by what it stores; capped at 5000 MB), a small Node image (`node:24-bookworm-slim`).
+
+### Service settings as code
+
+Railway's `railway.json` (Config as Code) is deprecated, and checking showed Railway was **not** reading it: the service had no health check path until it was set through Infrastructure as Code. The settings now live in `ops/railway/.railway/railway.ts` (health check path `/health`, timeout 60 seconds, 1 replica, the volume at `/data`; variables are left unmanaged so secrets stay on Railway). `railway status --json` shows `healthcheckPath = /health`, and `railway config plan` says the configuration is up to date. To change it: copy the staged folder, `npm install railway` there, edit `.railway/railway.ts`, `railway config plan`, `railway config apply`. Do not upload `node_modules` with a deploy (remove it and `package*.json` first). The restart policy is Railway's default.
 
 ## Use it
 
@@ -42,7 +46,7 @@ Do not run a local relay and the hosted one with the same `RELAY_SOURCE_SECRET` 
 
 The project is deployed from a clean copy of the relay, not from the repo, so `.env`, `node_modules` and databases are never uploaded.
 
-    ops/railway/stage.sh /some/empty/dir     # copies relay/ and contracts/deployments, refuses if anything looks like a Stellar secret key
+    ops/railway/stage.sh /some/dir           # copies relay/, contracts/deployments, the Dockerfile and .railway/railway.ts; refuses if anything looks like a Stellar secret key
     cd /some/empty/dir
     railway link --project hiy-relay         # once per directory
     railway up --ci --service relay          # builds and deploys, waits for the result
@@ -51,6 +55,10 @@ The project is deployed from a clean copy of the relay, not from the repo, so `.
 To restart the same build: `railway redeploy --service relay -y`. Logs: `railway logs --service relay`. Data on the volume survives a redeploy (checked: `npm run e2e:persist` with `HIY_RELAY_URL` and `HIY_REDEPLOY_CMD` set).
 
 Live checks against the hosted relay (they spend testnet funds only): `HIY_RELAY_URL=<url> npm run e2e:hiyve`, `e2e:asks`, `e2e:voice`, `e2e:persist` from `relay/`.
+
+## A wallet the relay does not know
+
+The hosted database starts empty, so a wallet made against another relay (or after a wipe) is unknown to it. The Mac app does not ask for a new wallet. On launch, for a wallet that exists on the Mac and on chain, it (1) tells the relay the wallet exists (the same idempotent call a send makes; no Touch ID, no transaction), (2) asks for the wallet's tag, and (3) if the relay has none but this Mac remembers one, asks for Touch ID once and reserves it again. A tag someone else took meanwhile is dropped and the tag step is offered again; the wallet stays the same. Offline or a cancelled Touch ID changes nothing and the next launch tries again. `npm run wallet:status -- C... <relay url>` prints the chain balance and the relay's tag for a wallet.
 
 ## Rotate a secret
 
@@ -62,13 +70,15 @@ Live checks against the hosted relay (they spend testnet funds only): `HIY_RELAY
 
 ## Backups and restore
 
+**The restore steps below are UNTESTED.** Restore is left until an SSH key is registered on the account. Only the backup writing is tested.
+
 The relay copies its database to `/data/backups/relay-<timestamp>.sqlite` at each start and every 6 hours, keeping the newest 4. The log says "database backed up" each time.
 
 Getting a copy off the volume, or putting one back, needs one of:
 - the Railway dashboard (project, relay-volume), or
 - the CLI over SSH, which needs an SSH key registered on the Railway account (`railway ssh keys add`; this is an account setting, so it was **not done** and the CLI route is UNVERIFIED): `railway ssh --service relay`, then copy a backup over the live file.
 
-To restore: stop writes (`railway down --service relay`), put the chosen backup at `/data/relay.sqlite`, delete `/data/relay.sqlite-wal` and `-shm` if present, redeploy, then check `/health` and sign in. Restoring loses everything after the backup was taken. A restore has not been rehearsed (UNVERIFIED); the backup writing itself is covered by tests.
+To restore: stop writes (`railway down --service relay`), put the chosen backup at `/data/relay.sqlite`, delete `/data/relay.sqlite-wal` and `-shm` if present, redeploy, then check `/health` and sign in. Restoring loses everything after the backup was taken. 
 
 ## Tear it all down
 
@@ -79,6 +89,6 @@ To restore: stop writes (`railway down --service relay`), put the chosen backup 
 
 ## Known limits
 
-- Dev switches are on (above). Not for mainnet.
+- Testnet only. A real network is a separate decision (D-095).
 - No SMS provider, so phone number claims are off.
 - Single replica, single volume: a redeploy has a short gap, and the data lives in one place (hence the backups).

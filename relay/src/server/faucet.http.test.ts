@@ -52,14 +52,26 @@ describe("POST /v1/faucet", () => {
     assert.match(r.body.error.message, /tomorrow/);
   });
 
-  it("is off when asked to be, and in production it cannot be turned on", async () => {
-    h = new Harness({ env: { FAUCET_ENABLED: "false" } });
-    const r = await ask(contractAddress("off"));
-    assert.equal(r.status, 503);
-    assert.equal(h.chain.faucetSends.length, 0);
-    assert.equal(loadConfig({ NODE_ENV: "production" }).faucet.enabled, false, "off by default in production");
+  it("does not exist unless the relay is told it runs on the testnet, whatever NODE_ENV says", async () => {
+    for (const env of [{ FAUCET_ENABLED: "false" }, { HIY_NETWORK: undefined }, { NODE_ENV: "production", HIY_NETWORK: undefined }]) {
+      h = new Harness({ env });
+      const r = await ask(contractAddress("off"));
+      assert.equal(r.status, 404, JSON.stringify(env));
+      assert.equal(r.body.error.code, "not_found");
+      assert.equal(h.chain.faucetSends.length, 0);
+      await h.close();
+    }
+    h = new Harness();
+  });
+
+  it("is on with HIY_NETWORK=testnet in production too, and off without it", () => {
+    assert.equal(loadConfig({ NODE_ENV: "production", HIY_NETWORK: "testnet" }).faucet.enabled, true);
+    assert.equal(loadConfig({ NODE_ENV: "development", HIY_NETWORK: "testnet" }).faucet.enabled, true);
+    assert.equal(loadConfig({ NODE_ENV: "development" }).faucet.enabled, false, "no development flag turns it on");
+    assert.equal(loadConfig({ NODE_ENV: "production" }).faucet.enabled, false);
+    assert.equal(loadConfig({ NODE_ENV: "production", HIY_NETWORK: "testnet", FAUCET_ENABLED: "false" }).faucet.enabled, false);
     assert.throws(() => loadConfig({ NODE_ENV: "production", FAUCET_ENABLED: "true" }), ConfigError);
-    assert.equal(loadConfig({ NODE_ENV: "development" }).faucet.enabled, true);
+    assert.throws(() => loadConfig({ HIY_NETWORK: "mainnet" }), ConfigError);
   });
 
   it("refuses an address that is not a contract wallet and a malformed body", async () => {

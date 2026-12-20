@@ -37,7 +37,7 @@ async function main(): Promise<void> {
   const relayKey = relayKeypair();
   const deployments = readDeployments();
   const sac = circleTestnetUsdc().contractId(net.passphrase);
-  const config = loadConfig({ NODE_ENV: "development", HIY_DEV_SKIP_ATTEST: "true", HIY_DB_PATH: ":memory:", REFUND_JOB_INTERVAL_SECONDS: "3600", TAG_WRITE_PER_IP: "50" });
+  const config = loadConfig({ NODE_ENV: "development", HIY_NETWORK: "testnet", HIY_DB_PATH: ":memory:", REFUND_JOB_INTERVAL_SECONDS: "3600", TAG_WRITE_PER_IP: "50" });
   relay = createRelay({ config, net, relay: relayKey, deployments, usdcSac: sac });
   try {
     const passkey = generateSoftwarePasskey();

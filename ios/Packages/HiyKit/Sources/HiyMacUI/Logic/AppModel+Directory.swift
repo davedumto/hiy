@@ -44,16 +44,46 @@ extension AppModel {
         return directoryService
     }
 
-    /// Asks the directory for this wallet's own tag (after sign-in and after a reinstall).
+    /// Brings a wallet that exists on this Mac and on chain back to a relay that may not know it (a new host, a wiped
+    /// database). It never makes a wallet. In order:
+    /// 1. tells the relay the wallet exists (no Touch ID, nothing sent), so it can be found and paid;
+    /// 2. asks for the wallet's tag, which is all there is to do when the relay still has it;
+    /// 3. if the relay has none but this Mac remembers one, signs for that tag once (Touch ID) and reserves it again.
+    /// A tag someone else has taken meanwhile is dropped and the tag step is offered again. Offline: nothing changes, the
+    /// next launch tries again. Touch ID cancelled: the next launch asks again.
     func loadOwnTag() {
         guard myTag == nil, let directory = directory() else { return }
-        Task { [weak self] in
-            if let tag = try? await directory.ownTag() {
-                self?.myTag = tag
+        let remembered = address.flatMap { services.preferences.string(PrefKey.rememberedTag(for: $0.string)) }
+        tagTask = Task { [weak self] in
+            try? await directory.register()
+            let own: String?
+            do { own = try await directory.ownTag() } catch { return }
+            if let own {
+                self?.adopt(tag: own)
                 // A wallet that already has a tag does not need the step.
                 self?.finishTagStep()
+            } else if let remembered {
+                await self?.restore(tag: remembered, with: directory)
             }
         }
+    }
+
+    private func restore(tag: String, with directory: any DirectoryService) async {
+        do throws(DirectoryFailure) {
+            adopt(tag: try await directory.reserve(tag: tag))
+            finishTagStep()
+        } catch {
+            guard case .taken = error, let address else { return }
+            services.preferences.setString(nil, for: PrefKey.rememberedTag(for: address.string))
+            tagStepDone = false
+            services.preferences.set(false, for: PrefKey.tagStepDone)
+        }
+    }
+
+    /// This wallet's tag, as the relay confirmed it. Remembered here so a relay that loses it can be told again.
+    func adopt(tag: String) {
+        myTag = tag
+        if let address { services.preferences.setString(tag, for: PrefKey.rememberedTag(for: address.string)) }
     }
 
     /// The tag step shows after the wallet is ready and the name is done, until a tag is reserved or the step is skipped.
@@ -74,7 +104,7 @@ extension AppModel {
         tagTask = Task { [weak self] in
             do throws(DirectoryFailure) {
                 let tag = try await directory.reserve(tag: input)
-                self?.myTag = tag
+                self?.adopt(tag: tag)
                 self?.tagStatus = .idle
                 self?.finishTagStep()
             } catch {
@@ -90,7 +120,7 @@ extension AppModel {
         tagStatus = .working
         tagTask = Task { [weak self] in
             do throws(DirectoryFailure) {
-                self?.myTag = try await directory.change(tag: input)
+                self?.adopt(tag: try await directory.change(tag: input))
                 self?.tagStatus = .idle
             } catch {
                 self?.tagStatus = error == .cancelled ? .idle : .failed(error.message)

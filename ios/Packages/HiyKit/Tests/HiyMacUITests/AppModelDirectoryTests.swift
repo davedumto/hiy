@@ -17,13 +17,24 @@ private final class FakeDirectory: DirectoryService, @unchecked Sendable {
     private(set) var reserved: [String] = []
     private(set) var changed: [String] = []
     private(set) var testMoneyCalls = 0
+    private(set) var registerCalls = 0
+    var registerFails = false
+    var ownTagFails = false
 
     func lookup(tag: String) async throws -> TagMatch? {
         let (fails, found) = lock.withLock { lookups.append(tag); return (lookupFails, tags[tag]) }
         if fails { throw URLError(.notConnectedToInternet) }
         return found.map { TagMatch(tag: tag, address: $0) }
     }
-    func ownTag() async throws -> String? { lock.withLock { own } }
+    func ownTag() async throws -> String? {
+        let (own, fails) = lock.withLock { (own, ownTagFails) }
+        if fails { throw URLError(.notConnectedToInternet) }
+        return own
+    }
+    func register() async throws {
+        let fails = lock.withLock { registerCalls += 1; return registerFails }
+        if fails { throw URLError(.notConnectedToInternet) }
+    }
     func reserve(tag: String) async throws(DirectoryFailure) -> String {
         let result = lock.withLock { reserved.append(tag); return reserveResult }
         return try result.get()
@@ -59,7 +70,7 @@ final class AppModelDirectoryTests: XCTestCase {
         let machine: OnboardingMachine
     }
 
-    private func rig(done: Bool = false, faces: [Face] = [], ready: Bool = true) async throws -> Rig {
+    private func rig(done: Bool = false, faces: [Face] = [], ready: Bool = true, remembered: String? = nil) async throws -> Rig {
         let descriptor = try WalletDescriptor(credentialID: Data([1, 2, 3]), publicKey65: key, cAddress: me, network: "testnet", createdAt: Date(timeIntervalSince1970: 1_766_000_000))
         let machine = OnboardingMachine(
             probe: FakeCredentialProbe([], then: ready ? .found(credentialID: Data([1, 2, 3])) : .none), registrar: FakePasskeyRegistrar([]),
@@ -67,7 +78,7 @@ final class AppModelDirectoryTests: XCTestCase {
             configuration: OnboardingConfiguration(networkName: "testnet"))
         await machine.start()
         let directory = FakeDirectory()
-        let prefs = MemoryPreferences([PrefKey.tagStepDone: done])
+        let prefs = MemoryPreferences([PrefKey.tagStepDone: done], strings: remembered.map { [PrefKey.rememberedTag(for: me.string): $0] } ?? [:])
         let store = MemoryFaces(faces)
         let balance = Locked(try USDCAmount(parsing: "0"))
         let model = AppModel(machine: machine, services: MacServices(
@@ -150,6 +161,102 @@ final class AppModelDirectoryTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(100))
         XCTAssertEqual(r.model.myTag, "already")
         XCTAssertFalse(r.model.showsTagStep)
+    }
+
+    // MARK: Reconnecting a wallet the relay does not know
+
+    private func launch(_ r: Rig) async {
+        await r.model.onboardingStateChanged(from: .launching, to: r.machine.state)
+        await r.model.waitForTag()
+    }
+
+    private func remembered(_ r: Rig) -> String? { r.prefs.string(PrefKey.rememberedTag(for: me.string)) }
+
+    func testAWalletTheRelayLostIsRegisteredAndItsRememberedTagIsReservedAgain() async throws {
+        let r = try await rig(done: true, remembered: "kemi")
+        r.directory.own = nil
+        r.directory.reserveResult = .success("kemi")
+        await launch(r)
+        XCTAssertEqual(r.directory.registerCalls, 1, "the relay is told the wallet exists")
+        XCTAssertEqual(r.directory.reserved, ["kemi"], "the remembered tag, once")
+        XCTAssertEqual(r.model.myTag, "kemi")
+        XCTAssertFalse(r.model.showsTagStep)
+        XCTAssertEqual(remembered(r), "kemi")
+        XCTAssertNotNil(r.model.descriptor, "the same wallet; no second one was made")
+    }
+
+    func testARelayThatStillHasTheTagIsNotAskedToReserveIt() async throws {
+        let r = try await rig(done: true, remembered: "old")
+        r.directory.own = "kemi"
+        await launch(r)
+        XCTAssertEqual(r.directory.registerCalls, 1)
+        XCTAssertEqual(r.directory.reserved, [])
+        XCTAssertEqual(r.model.myTag, "kemi")
+        XCTAssertEqual(remembered(r), "kemi", "what the relay says wins")
+    }
+
+    func testATagTakenMeanwhileIsDroppedAndTheTagStepIsOfferedAgainWithTheSameWallet() async throws {
+        let r = try await rig(done: true, remembered: "kemi")
+        r.directory.reserveResult = .failure(.taken("kemi"))
+        await launch(r)
+        XCTAssertNil(r.model.myTag)
+        XCTAssertNil(remembered(r))
+        XCTAssertTrue(r.model.showsTagStep, "choose another tag; the wallet is the same")
+        XCTAssertFalse(r.prefs.bool(PrefKey.tagStepDone))
+        XCTAssertNotNil(r.model.descriptor)
+    }
+
+    func testCancellingTouchIDKeepsTheRememberedTagForTheNextLaunch() async throws {
+        let r = try await rig(done: true, remembered: "kemi")
+        r.directory.reserveResult = .failure(.cancelled)
+        await launch(r)
+        XCTAssertNil(r.model.myTag)
+        XCTAssertEqual(remembered(r), "kemi")
+        XCTAssertFalse(r.model.showsTagStep, "nothing is shown for a cancelled prompt")
+    }
+
+    func testOfflineChangesNothingAndNeverReservesBlind() async throws {
+        let r = try await rig(done: true, remembered: "kemi")
+        r.directory.registerFails = true
+        r.directory.ownTagFails = true
+        await launch(r)
+        XCTAssertEqual(r.directory.reserved, [], "not knowing is not the same as the relay having no tag")
+        XCTAssertEqual(remembered(r), "kemi")
+        XCTAssertNil(r.model.myTag)
+    }
+
+    func testAFailedRegistrationDoesNotStopTheTagLookup() async throws {
+        let r = try await rig(done: true)
+        r.directory.registerFails = true
+        r.directory.own = "kemi"
+        await launch(r)
+        XCTAssertEqual(r.model.myTag, "kemi")
+    }
+
+    func testNothingRememberedAndNothingOnTheRelayReservesNothing() async throws {
+        let r = try await rig(done: true)
+        await launch(r)
+        XCTAssertEqual(r.directory.registerCalls, 1)
+        XCTAssertEqual(r.directory.reserved, [])
+        XCTAssertNil(r.model.myTag)
+    }
+
+    func testAWalletOnlyReservesItsOwnRememberedTag() async throws {
+        let r = try await rig(done: true, remembered: "kemi")
+        r.prefs.setString("someone-elses", for: PrefKey.rememberedTag(for: ama.string))
+        r.directory.reserveResult = .success("kemi")
+        await launch(r)
+        XCTAssertEqual(r.directory.reserved, ["kemi"])
+    }
+
+    func testReservingOrChangingATagRemembersIt() async throws {
+        let r = try await rig()
+        r.model.reserveTag("@Kemi")
+        await r.model.waitForTag()
+        XCTAssertEqual(remembered(r), "kemi")
+        r.model.changeTag("kemi2")
+        await r.model.waitForTag()
+        XCTAssertEqual(remembered(r), "kemi2")
     }
 
     func testChangingATag() async throws {

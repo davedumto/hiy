@@ -19,7 +19,7 @@ export interface Reply {
 }
 
 export interface HarnessOptions {
-  env?: Record<string, string>;
+  env?: Record<string, string | undefined>;
   chain?: FakeChain;
   /** Without it phone payments are off, as on a relay with no attester key. */
   attester?: Attester;
@@ -44,7 +44,7 @@ export class Harness {
 
   constructor(options: HarnessOptions = {}) {
     this.chain = options.chain ?? new FakeChain();
-    this.config = loadConfig({ NODE_ENV: "test", HIY_DEV_SKIP_ATTEST: "true", HIY_DB_PATH: ":memory:", ...options.env });
+    this.config = loadConfig({ NODE_ENV: "test", HIY_NETWORK: "testnet", HIY_DB_PATH: ":memory:", ...options.env });
     const policy = new Policy({ usdcSac: this.chain.usdcSac, factory: this.chain.factory, escrow: this.chain.escrow, isKnownAccount: (a) => this.store.getAccount(a) !== undefined });
     const stream = { write: (line: string): void => void this.logs.push(JSON.parse(line) as Record<string, unknown>) };
     this.app = buildApp({

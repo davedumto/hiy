@@ -1,82 +1,21 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { buildApp } from "./app.js";
-import { ConfigError, loadConfig } from "./config.js";
 import * as schemas from "./schemas.js";
 import { Harness } from "./testSupport/harness.js";
-import { FakeChain } from "./testSupport/fakeChain.js";
-import { Policy } from "./policy.js";
-import { Store } from "./store.js";
 
 let h: Harness;
 afterEach(async () => { await h.close(); });
 
-const skipWarnings = (x: Harness): number => x.warnings().filter((l) => /App Attest SKIPPED/.test(String(l.msg))).length;
-
-describe("App Attest gate", () => {
-  it("with HIY_DEV_SKIP_ATTEST=true every /v1 request is served and the bypass is warned about once a minute", async () => {
-    h = new Harness({ env: { HIY_DEV_SKIP_ATTEST: "true" } });
-    const passkey = h.newPasskey();
-    await h.post("/v1/accounts/predict", passkey);
-    await h.post("/v1/accounts/predict", { nonsense: true });
-    await h.get("/v1/hiys/prep_missing");
-    await h.post("/v1/accounts/deploy", { ...passkey, idempotencyKey: "d1" });
-    assert.equal(skipWarnings(h), 1, "four requests, one warning");
-  });
-
-  it("/health answers without attestation, without the flag, and says nothing about the wallets", async () => {
-    h = new Harness({ env: { HIY_DEV_SKIP_ATTEST: "false" } });
+describe("routes outside the API", () => {
+  it("/health answers without a session and says nothing about the wallets", async () => {
+    h = new Harness();
     const r = await h.get("/health");
     assert.equal(r.status, 200);
     assert.deepEqual(r.body, { status: "ok" });
   });
 
-  it("without the flag every /v1 route answers 401 attestation_required and nothing reaches the chain", async () => {
-    h = new Harness({ env: { HIY_DEV_SKIP_ATTEST: "false" } });
-    const responses = [
-      await h.post("/v1/accounts/predict", h.newPasskey()),
-      await h.post("/v1/accounts/deploy", { ...h.newPasskey(), idempotencyKey: "d1" }),
-      await h.post("/v1/hiys/prepare", {}),
-      await h.post("/v1/hiys/submit", {}),
-      await h.get("/v1/hiys/prep_1"),
-    ];
-    for (const r of responses) {
-      assert.equal(r.status, 401);
-      assert.equal(r.body.error.code, "attestation_required");
-    }
-    assert.deepEqual(h.chain.calls, []);
-    assert.equal(skipWarnings(h), 0);
-  });
-
-  it("the flag defaults to false when it is not set", () => {
-    assert.equal(loadConfig({ NODE_ENV: "test", HIY_DB_PATH: ":memory:" }).devSkipAttest, false);
-    assert.equal(loadConfig({ NODE_ENV: "development" }).devSkipAttest, false);
-  });
-
-  it("cannot be skipped in production: the config refuses, and so does buildApp if it is handed such a config directly", async () => {
+  it("an unknown route is a plain 404", async () => {
     h = new Harness();
-    assert.throws(() => new Harness({ env: { NODE_ENV: "production", HIY_DEV_SKIP_ATTEST: "true" } }), ConfigError);
-
-    const config = { ...loadConfig({ NODE_ENV: "test", HIY_DEV_SKIP_ATTEST: "true", HIY_DB_PATH: ":memory:" }), nodeEnv: "production" as const };
-    const chain = new FakeChain();
-    const store = new Store(":memory:");
-    try {
-      const policy = new Policy({ usdcSac: chain.usdcSac, factory: chain.factory, isKnownAccount: () => false });
-      assert.throws(() => buildApp({ config, store, chain, policy }), /not allowed when NODE_ENV=production/);
-    } finally {
-      store.close();
-    }
-  });
-
-  it("in production without the flag every /v1 request is rejected", async () => {
-    h = new Harness({ env: { NODE_ENV: "production", HIY_DEV_SKIP_ATTEST: "false" } });
-    assert.equal((await h.post("/v1/accounts/predict", h.newPasskey())).status, 401);
-    assert.equal((await h.get("/v1/hiys/prep_1")).status, 401);
-    assert.equal(skipWarnings(h), 0);
-  });
-
-  it("does not gate routes outside /v1", async () => {
-    h = new Harness({ env: { HIY_DEV_SKIP_ATTEST: "false" } });
     const r = await h.get("/nothing-here");
     assert.equal(r.status, 404);
     assert.equal(r.body.error.code, "not_found");

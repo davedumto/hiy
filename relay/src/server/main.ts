@@ -31,7 +31,6 @@ export async function main(): Promise<void> {
     { relay: relay.publicKey(), escrow: deployments.contracts.escrow?.id ?? "not deployed", attester: attester?.publicKey() ?? "not configured", senders: senders.length, factory: deployments.contracts.accountFactory.id, verifier: deployments.contracts.webauthnVerifier.id, usdcSac, passphrase: net.passphrase },
     "relay ready",
   );
-  if (config.devSkipAttest) server.app.log.warn("HIY_DEV_SKIP_ATTEST=true: App Attest is NOT enforced");
 }
 
 await main();

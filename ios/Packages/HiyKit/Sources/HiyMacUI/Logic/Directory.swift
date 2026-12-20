@@ -51,6 +51,9 @@ public protocol DirectoryService: Sendable {
     func lookup(tag: String) async throws -> TagMatch?
     /// This wallet's own tag, or `nil`.
     func ownTag() async throws -> String?
+    /// Tells the relay this wallet exists (it is already on chain; nothing is sent and nothing asks for Touch ID).
+    /// Safe to repeat. A relay that never saw the wallet, a new host for example, cannot find or pay it until then.
+    func register() async throws
     /// Reserves a tag for this wallet. Asks for Touch ID.
     func reserve(tag: String) async throws(DirectoryFailure) -> String
     /// Changes this wallet's tag. Asks for Touch ID.
@@ -64,6 +67,7 @@ public struct NoDirectory: DirectoryService {
     public init() {}
     public func lookup(tag: String) async throws -> TagMatch? { nil }
     public func ownTag() async throws -> String? { nil }
+    public func register() async throws {}
     public func reserve(tag: String) async throws(DirectoryFailure) -> String { throw .other }
     public func change(tag: String) async throws(DirectoryFailure) -> String { throw .other }
     public func requestTestMoney() async throws -> USDCAmount { throw DirectoryFailure.other }
@@ -73,12 +77,23 @@ public struct NoDirectory: DirectoryService {
 public struct RelayDirectory: DirectoryService {
     private let relay: RelayClient
     private let address: StellarAddress
+    private let identity: (credentialID: Data, publicKey65: Data)?
     private let makeSigner: @Sendable () async throws -> RequestSigner
 
-    public init(relay: RelayClient, address: StellarAddress, makeSigner: @escaping @Sendable () async throws -> RequestSigner) {
+    public init(
+        relay: RelayClient, address: StellarAddress, identity: (credentialID: Data, publicKey65: Data)? = nil,
+        makeSigner: @escaping @Sendable () async throws -> RequestSigner
+    ) {
         self.relay = relay
         self.address = address
+        self.identity = identity
         self.makeSigner = makeSigner
+    }
+
+    public func register() async throws {
+        guard let identity else { return }
+        // Idempotent on the relay: a wallet already on chain is recorded without a transaction (the same call a send makes).
+        _ = try await relay.deployAccount(credentialID: identity.credentialID, publicKey65: identity.publicKey65, idempotencyKey: "deploy-\(identity.credentialID.hexString)")
     }
 
     public func lookup(tag: String) async throws -> TagMatch? {

@@ -133,7 +133,7 @@ describe("relay v1 over HTTP on testnet", { concurrency: false }, () => {
     assert.ok(relayBalance >= FUND, `the relay holds ${relayBalance} base units; needs ${FUND}. Run: npm run setup:relay-account`);
 
     signer = externalSignerScVal(dep.contracts.webauthnVerifier.id, webAuthnKeyData(passkey.publicKey65, credentialId));
-    const config = loadConfig({ NODE_ENV: "test", HIY_DEV_SKIP_ATTEST: "true", HIY_DB_PATH: ":memory:", RATE_LIMIT_PER_IP: "100000", RATE_LIMIT_PER_ACCOUNT: "100000", SUBMIT_POLL_SECONDS: "45", PORT: "0" });
+    const config = loadConfig({ NODE_ENV: "test", HIY_NETWORK: "testnet", HIY_DB_PATH: ":memory:", RATE_LIMIT_PER_IP: "100000", RATE_LIMIT_PER_ACCOUNT: "100000", SUBMIT_POLL_SECONDS: "45", PORT: "0" });
     server = createRelay({ config, net, relay: relayKey, deployments: dep, usdcSac: sac, logger: false });
     await server.app.listen({ host: "127.0.0.1", port: 0 });
     const address = server.app.server.address();

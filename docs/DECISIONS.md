@@ -806,3 +806,53 @@
 - **Gate:** because every release now reaches every tester without anyone choosing it, `ops/release/publish-mac.sh` is the way to publish. It refuses unless a passing upgrade-test record exists for the exact disk image (`ops/release/record-upgrade-test.sh`, `check-record.sh`), the identity check passes, `main` is clean and equal to `origin/main`, and the release and feed entry do not exist yet. A person still has to attest the Touch ID send (`--touch-id-sent`). The gate is tested by `ops/release/test-release-gates.sh`.
 - **Key rotation:** Sparkle documents rotation only for apps signed with an Apple Developer ID. Hiy is ad hoc signed, so a lost or stolen key means a manual download for every tester once. Revisit with D-097 if an Apple Developer Program membership is bought.
 
+## D-103: One domain for the landing page, the web app and the invites (web L1)
+
+- **Date:** 2026-12-20
+- **Decision:** CTO. `hiy-passkey.vercel.app`: the landing page at `/`, the web app at `/app`, invites at `/h/{hiyveId}` and `/@{tag}`. A passkey is bound to the domain, not the path, so one domain keeps one wallet reachable from all of them. Deploys go only to the existing Vercel project `hiy-passkey`; no new projects or domains. `/.well-known/*` keeps working unchanged. Plan: `docs/web/plan.md`.
+
+## D-104: The landing page leads with dollars and stays honest (web L2)
+
+- **Date:** 2026-12-20
+- **Decision:** CTO. Headline: "Your money in dollars, moving between your people." Supporting story: "Hiy me $20", hiyves, voice notes, the Hiylife. It says testnet and test-mode ramps. No testimonials, user counts or logos that do not exist.
+
+## D-105: The web wallet is a WebAuthn passkey (web L3)
+
+- **Date:** 2026-12-20
+- **Decision:** CTO. ES256, relying party `hiy-passkey.vercel.app`, discoverable, user verification required. The address is derived on the device and must equal `docs/vectors`. The browser stores only the public descriptor `{credentialId, publicKey, cAddress}` in IndexedDB; no key material exists to leave the device. Builds on D-066.
+
+## D-106: Recovery on a new browser goes through the relay by credential id (web L4)
+
+- **Date:** 2026-12-20
+- **Decision:** CTO. The relay already stores `credentialId` and `publicKey` when a wallet is deployed, so there is no separate registration; the new piece is `GET /v1/accounts/by-credential/:credentialId` (public data, per-IP limited). On a browser that has the passkey but no descriptor, one assertion gives the credential id, the relay returns the public key, and the client re-derives the address from it and rejects a mismatch. A second wallet is never created automatically.
+
+## D-107: The web has the same features as the Mac app (web L5)
+
+- **Date:** 2026-12-20
+- **Decision:** CTO. Balance always visible, tags, faces, hiys, asks, text and voice notes, hiyves, bills, shares, the honeycomb, claims (phone sends show the honest "not available yet" state while SMS is off), Add money and Cash out in test mode, and Receive from outside Hiy. Cross-platform behaviour is UNVERIFIED until the real-browser script (`docs/web/chrome-test.md`) has run.
+
+## D-108: Voice notes work across platforms (web L6)
+
+- **Date:** 2026-12-20
+- **Decision:** CTO. Record with `MediaRecorder`, preferring `audio/mp4`. A browser that can only record WebM/Opus is converted to m4a by the relay on upload so the Mac can play it. Same limits as the Mac: 60 seconds and 1 MB. Converting needs ffmpeg in the relay image; that is its own relay change, tested and deployed in Part D.
+
+## D-109: Live updates use the Mac's mechanism; web push is a bonus (web L7)
+
+- **Date:** 2026-12-20
+- **Decision:** CTO. The web polls the relay as the Mac does. Web push only for an iPhone Home Screen install and Android, behind permission, and marked UNVERIFIED until tried on real devices.
+
+## D-110: The web app is an installable PWA with an honest offline shell (web L8)
+
+- **Date:** 2026-12-20
+- **Decision:** CTO. Manifest, icons, standalone display, a hand-written service worker. Offline it shows the last known balance marked stale with the time it was read, never a fake `$0.00`.
+
+## D-111: Web security (web L9)
+
+- **Date:** 2026-12-20
+- **Decision:** CTO. Strict CSP, no third-party scripts or trackers, no secrets in the bundle, the relay's CORS locked to this origin (the relay had none; it is added), and every money action goes through the web invocation guard and a passkey prompt (D-022, no blind signing).
+
+## D-112: Web copy and lints (web L10)
+
+- **Date:** 2026-12-20
+- **Decision:** CTO. Text comes only from `shared/copy/en.json` (landing and web keys are added there first), the glossary applies, and the copy, glossary, key and spray lints are extended to `web/` and `shared/core/`. Tests run in Node only (the relay's runner); no Playwright and no browser downloads. Real-browser results come from the founder's Chrome through `docs/web/chrome-test.md` and stay UNVERIFIED until reported.
+

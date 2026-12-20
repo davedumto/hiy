@@ -473,9 +473,13 @@ public final class AppModel {
 
     // MARK: Sample interactions (local only)
 
+    /// Plain notes go nowhere yet: they are stored on this Mac only. So only the sample conversations (sample data on, debug
+    /// builds) have the box; a real conversation does not, until chat exists. Notes and voice notes on a hiy or an ask stay.
+    public func showsNoteComposer(in conversationID: String) -> Bool { sampleConversations.contains { $0.id == conversationID } }
+
     public func sendNote(_ text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+        guard !trimmed.isEmpty, showsNoteComposer(in: selectedConversationID) else { return }
         threads[selectedConversationID, default: []].append(.text(id: "note-\(UUID().uuidString)", fromThem: false, text: trimmed))
     }
 

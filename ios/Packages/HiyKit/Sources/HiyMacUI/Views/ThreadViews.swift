@@ -112,7 +112,8 @@ struct ConversationView: View {
                     }.buttonStyle(.plain)
                 }.padding(.vertical, 6)
             }
-            Composer(model: model, conversation: conversation)
+            // A plain note is only ever shown on the sender's own screen, so real conversations do not offer one until chat exists.
+            if model.showsNoteComposer(in: conversation.id) { Composer(model: model, conversation: conversation) }
         }
         .reportsHeight(as: \.total)
         .onPreferenceChange(ThreadMetricsKey.self) { metrics = $0 }

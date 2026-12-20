@@ -212,7 +212,9 @@ final class AppModelTests: XCTestCase {
 
     func testNotesGoToTheSelectedConversationAndEmptyOnesAreIgnored() async throws {
         let r = try await rig()
+        r.model.sampleDataOn = true
         r.model.selectedConversationID = "tobi"
+        XCTAssertTrue(r.model.showsNoteComposer(in: "tobi"), "the sample conversation keeps its box")
         let before = r.model.selectedThread.count
         r.model.sendNote("   ")
         XCTAssertEqual(r.model.selectedThread.count, before)
@@ -220,6 +222,17 @@ final class AppModelTests: XCTestCase {
         guard case .text(_, let fromThem, let text)? = r.model.selectedThread.last else { return XCTFail() }
         XCTAssertFalse(fromThem)
         XCTAssertEqual(text, "hello")
+    }
+
+    func testARealConversationHasNoPlainNoteBox() async throws {
+        let r = try await rig()
+        XCTAssertFalse(r.model.showsNoteComposer(in: "tobi"), "sample data is off: no sample conversation has it either")
+        let person = Person(id: "real-friend", name: "Kemi", tintKey: "Cash", address: nil, isOnHiy: true)
+        r.model.ensureConversation("real-friend", for: person)
+        XCTAssertFalse(r.model.showsNoteComposer(in: "real-friend"), "a real conversation does not offer a note that nobody would receive")
+        r.model.selectedConversationID = "real-friend"
+        r.model.sendNote("hello")
+        XCTAssertTrue(r.model.selectedThread.isEmpty, "and a note typed anyway is not kept")
     }
 
     func testExpandAndCollapseNotifyOnceEach() async throws {

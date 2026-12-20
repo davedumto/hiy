@@ -117,6 +117,16 @@ final class SnapshotTests: XCTestCase {
         m.finishSend()
     }
 
+    /// A real conversation (sample data off): the received hiy card, and no plain-note box under it.
+    func testRealConversationHasNoNoteBox() async throws {
+        let m = try await ModelFixture.model(balance: ScriptedBalance([.value("29")]))
+        let friend = try StellarAddress(kind: .contract, payload: Data(repeating: 7, count: 32))
+        let when = Date(timeIntervalSince1970: 1_766_000_000)
+        m.applyDirectHiys([DirectHiy(id: "real-1", direction: .received, counterpart: friend, amount: try USDCAmount(parsing: "10"), reason: "vibes", createdAt: when, settled: true, txHash: String(repeating: "a", count: 64))], now: when)
+        XCTAssertEqual(m.hiyConversations.count, 1)
+        try render(PopoverRootView(model: m), size: PopoverRootView.size, name: "popover-thread-real-no-note-box")
+    }
+
     func testVoiceScreens() async throws {
         let clip = VoiceClip(data: Data([1, 2, 3]), durationMs: 14_000, peaks: (0..<WaveformPeaks.count).map { 0.15 + 0.8 * abs(Float(sin(Double($0) * 0.45))) * Float(($0 % 5 + 3)) / 7 })
         let m = try await ModelFixture.model(balance: ScriptedBalance([.value("1234.5678")]), voiceRecorder: { StillRecorder(clip: clip) })

@@ -31,7 +31,7 @@ Mac and web users share one relay, the same contracts, tags, faces, hiys, asks, 
 
 - **One person, two wallets (D-068).** Someone on a Mac and a phone has two separate wallets, because the Mac key cannot sync to a phone. Hackathon guidance: one device per person. Planned for later: a phone passkey added as a second signer on the same smart account.
 - **Ramps (D-069).** Linq (Nigeria, NGN) and Koywe (Latin America) sit behind relay adapters that both platforms use. For the hackathon both are mocked and labelled test mode on both platforms. Open: Koywe Stellar support (blocker for real LatAm ramps); Linq partner docs and rate card.
-- **Invites (D-070).** One https link. The page offers "Open in Hiy for Mac" (the `hiy://` scheme) or "Continue on the web". Planned, not built; the Mac app does not register `hiy://` yet.
+- **Invites (D-070).** One https link. The page offers "Open in Hiy for Mac" (the `hiy://` scheme) or "Continue on the web". The Mac app registers `hiy://` (D-096): `hiy://open`, `hiy://send?to=@tag&amount=5&reason=...`, `hiy://ask?from=@tag&amount=5`. The https invite page is not built.
 - **Hosting (D-071).** The relay must be on the internet over https before anyone but the developer can use Hiy. `127.0.0.1` is for development only. **Hosted on Railway (testnet) since 2026-12-20**, see D-094 and `docs/ops/hosting.md`.
 - **Audience (D-072).** Android users are served through the web app. This replaces "Android users are not served in the first release" in the VISION.
 

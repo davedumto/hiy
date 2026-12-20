@@ -668,7 +668,7 @@
 
 - **Date:** 2026-12-19
 - **Decision:** CTO (point 6). An invite is one https link. The page it opens offers "Open in Hiy for Mac" (the `hiy://` scheme) or "Continue on the web". This replaces Universal Links, `MFMessageComposeViewController` and iOS-only deferred links.
-- **Status:** not built. The Mac app does not register `hiy://` yet and no invite page exists.
+- **Status:** the Mac registers `hiy://` (D-096). No invite page exists yet.
 - **SPEC affected:** 6.1.
 
 ## D-071: The relay must be hosted over https
@@ -753,3 +753,10 @@
 - **Audit:** every registered route is a `/v1` API route or `/health`; no debug, admin, metrics or dev route exists, and the tests read the route table and check that guesses at such paths answer 404 in production.
 - **Railway:** `railway.json` was not being read (no health check path on the service). The settings moved to Infrastructure as Code; the health check path is `/health`.
 - **Open:** without App Attest the API is open to anyone who finds the URL. That is acceptable only because it is testnet; real device attestation is needed before any real network.
+
+## D-096: `hiy://` links and the downloadable Mac build
+
+- **Date:** 2026-12-20
+- **Links:** the Mac app registers the `hiy` scheme. `hiy://open` opens the popover. `hiy://send?to=@tag&amount=12.50&reason=Dinner` and `hiy://ask?from=@tag&amount=12.50&reason=Dinner` open the amount sheet for that person, filled in. A link only opens a screen: it never sends, asks or signs, and the person still reviews and confirms with Touch ID. A tag that cannot be a tag, an unknown action or another scheme is ignored; an amount that the sheet cannot take (zero, more than two decimals, more than seven whole digits) or an empty reason is dropped and the sheet still opens; a reason is cut to 140 characters and loses control characters. A tag the relay does not know, or a failed lookup, opens the "who" screen. A link that arrives before the wallet is ready waits for it. A link never overwrites an amount already typed. Parser and model tests: `DeepLinkTests`, `AppModelDirectoryTests`.
+- **Build:** `ops/release/build-mac.sh` makes an ad hoc signed, universal, sandboxed zip with a checksum. No notarization (no paid program), so the first launch needs "Open Anyway". Publishing to GitHub Releases is done by the founder (`docs/releasing.md`); the repository has no remote.
+- **Unverified:** the zip on a second Mac (`docs/second-mac-test.md`), and `open hiy://...` resolving to the app system-wide from an installed copy.

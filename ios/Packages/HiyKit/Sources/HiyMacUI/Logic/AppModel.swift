@@ -322,6 +322,7 @@ public final class AppModel {
             refreshBalance()
             refreshHiys()
             startHiyPolling()
+            Task { await runPendingLink() }
         }
     }
 
@@ -381,6 +382,8 @@ public final class AppModel {
     }
 
     var pendingConversationID = SampleData.me.id
+    /// A `hiy://` link that arrived before the wallet was ready; it runs when the wallet is.
+    var pendingLink: DeepLink?
 
     private func hiyProgressed(person: Person, conversationID: String, status: HiyCard.Status) {
         guard let flow = send, let card = flow.card(status: status) else { return }

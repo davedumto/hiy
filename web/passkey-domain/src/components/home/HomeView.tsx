@@ -162,13 +162,12 @@ export function VoiceNoteCard({ id, durationMs, props }: { id: string; durationM
 }
 
 /** "Details" under a card: the other side's account and the transaction hash. The only place either appears. */
-export function CardDetails({ address, txHash, tag }: { address: string; txHash: string | null; tag: string | null }): ReactNode {
+export function CardDetails({ txHash, tag }: { txHash: string | null; tag: string | null }): ReactNode {
   return (
     <details className="hy-details">
       <summary>{t("details.card.title")}</summary>
       <dl>
         {tag !== null && <><dt>{t("details.card.tag")}</dt><dd>@{tag}</dd></>}
-        <dt>{t("receive.outside.address")}</dt><dd className="mono">{address}</dd>
         {txHash !== null && <><dt>{t("details.card.transaction")}</dt><dd className="mono">{txHash}</dd></>}
       </dl>
     </details>
@@ -186,7 +185,7 @@ function HiyCardView({ item, face, props }: { item: HiyItem; face: Face; props: 
       {item.hiy.reason !== "" && <p className="hy-card-note">{item.hiy.reason}</p>}
       {item.hiy.voice !== null && <VoiceNoteCard id={item.hiy.voice.id} durationMs={item.hiy.voice.durationMs} props={props} />}
       <footer className="hy-card-foot"><StatusChip>{statusText}</StatusChip><time>{shortTime(item.atMs, props.now)}</time></footer>
-      <CardDetails address={face.address} txHash={item.hiy.txHash} tag={props.nameOf(face.address)} />
+      <CardDetails txHash={item.hiy.txHash} tag={props.nameOf(face.address)} />
     </article>
   );
 }
@@ -213,7 +212,7 @@ function AskCardView({ item, face, props }: { item: AskItem; face: Face; props: 
       {ask.state === "open" && item.mine && (
         <div className="hy-card-actions"><button type="button" className="hy-link" disabled={working} onClick={() => props.actions.cancelAsk(ask)}>{t("ask.action.cancel")}</button></div>
       )}
-      <CardDetails address={face.address} txHash={ask.paidTxHash} tag={props.nameOf(face.address)} />
+      <CardDetails txHash={ask.paidTxHash} tag={props.nameOf(face.address)} />
     </article>
   );
 }

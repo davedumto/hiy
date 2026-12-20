@@ -7,7 +7,8 @@ COPY relay/package.json relay/package-lock.json ./
 RUN npm ci
 COPY relay/ ./
 COPY contracts/deployments /app/contracts/deployments
-# Testnet only. See docs/ops/hosting.md for why this is not NODE_ENV=production.
-ENV NODE_ENV=development HOST=0.0.0.0 HIY_DB_PATH=/data/relay.sqlite
+# Production mode; the testnet-only features come from HIY_NETWORK=testnet (a Railway variable), not from a development flag.
+# NODE_ENV is set after `npm ci` on purpose: tsx, which runs the server, is a dev dependency.
+ENV NODE_ENV=production HOST=0.0.0.0 HIY_DB_PATH=/data/relay.sqlite
 EXPOSE 8787
 CMD ["npx", "tsx", "src/server/main.ts"]

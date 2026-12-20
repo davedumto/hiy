@@ -1,9 +1,15 @@
 /**
  * Relay configuration from the environment. Everything has a default that is safe for local
- * development, except the one thing that must never be left open in production: attestation.
+ * development. `NODE_ENV` defaults to production, the safe side: production hides internals in error answers and refuses
+ * the development one-time-code sender. Testnet-only features (the faucet) are switched on by `HIY_NETWORK=testnet`,
+ * never by a development flag.
  */
 import { z } from "zod";
 import { assertDevOtpAllowed } from "./otp.js";
+
+/** The networks this relay can be told it runs on. Only the test network exists; a real network is a later decision. */
+export const NETWORKS = ["testnet"] as const;
+export type RelayNetwork = (typeof NETWORKS)[number];
 
 export class ConfigError extends Error {
   constructor(message: string) {
@@ -18,12 +24,12 @@ const strictBoolean = z.enum(["true", "false"]).transform((v) => v === "true");
 const positiveInt = z.coerce.number().int().positive().max(2_147_483_647);
 
 const envSchema = z.object({
-  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  NODE_ENV: z.enum(["development", "test", "production"]).default("production"),
+  /** Set to `testnet` to allow testnet-only features (the faucet). Unset means none of them. */
+  HIY_NETWORK: z.enum(NETWORKS).optional(),
   HOST: z.string().min(1).default("127.0.0.1"),
   PORT: z.coerce.number().int().min(0).max(65535).default(8787),
   HIY_DB_PATH: z.string().min(1).default("data/relay.sqlite"),
-  /** Development only: accept requests without App Attest, with a warning on each one. */
-  HIY_DEV_SKIP_ATTEST: strictBoolean.default(false),
   RATE_LIMIT_WINDOW_MS: positiveInt.default(60_000),
   RATE_LIMIT_PER_IP: positiveInt.default(120),
   RATE_LIMIT_PER_ACCOUNT: positiveInt.default(30),
@@ -39,7 +45,7 @@ const envSchema = z.object({
   HIY_DEV_OTP: strictBoolean.default(false),
   /** Where the development sender writes codes. */
   HIY_DEV_OTP_PATH: z.string().min(1).default("data/dev-otp.log"),
-  /** Testnet faucet for new wallets. Only on outside production; asking for it in production is refused. */
+  /** Testnet faucet for new wallets. On when HIY_NETWORK=testnet unless this says false; never on without a network. */
   FAUCET_ENABLED: strictBoolean.optional(),
   /** Base units (7 decimals): 200000000 is 20 USDC. */
   FAUCET_AMOUNT_BASE_UNITS: z.coerce.bigint().positive().default(200_000_000n),
@@ -57,10 +63,10 @@ const envSchema = z.object({
 
 export interface RelayConfig {
   nodeEnv: "development" | "test" | "production";
+  network: RelayNetwork | undefined;
   host: string;
   port: number;
   dbPath: string;
-  devSkipAttest: boolean;
   rateLimit: { windowMs: number; perIp: number; perAccount: number };
   preparedTtlSeconds: number;
   submitPollSeconds: number;
@@ -81,15 +87,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): RelayConfig {
     throw new ConfigError(`invalid relay configuration: ${problems}`);
   }
   const e = parsed.data;
-  assertAttestationCanBeSkipped(e.NODE_ENV, e.HIY_DEV_SKIP_ATTEST);
   assertDevOtpAllowed(e.NODE_ENV, e.HIY_DEV_OTP);
-  if (e.NODE_ENV === "production" && e.FAUCET_ENABLED === true) throw new ConfigError("FAUCET_ENABLED=true is not allowed when NODE_ENV=production");
+  if (e.FAUCET_ENABLED === true && e.HIY_NETWORK !== "testnet") throw new ConfigError("FAUCET_ENABLED=true needs HIY_NETWORK=testnet");
   return {
     nodeEnv: e.NODE_ENV,
+    network: e.HIY_NETWORK,
     host: e.HOST,
     port: e.PORT,
     dbPath: e.HIY_DB_PATH,
-    devSkipAttest: e.HIY_DEV_SKIP_ATTEST,
     rateLimit: { windowMs: e.RATE_LIMIT_WINDOW_MS, perIp: e.RATE_LIMIT_PER_IP, perAccount: e.RATE_LIMIT_PER_ACCOUNT },
     preparedTtlSeconds: e.PREPARED_TTL_SECONDS,
     submitPollSeconds: e.SUBMIT_POLL_SECONDS,
@@ -98,18 +103,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): RelayConfig {
     devOtp: e.HIY_DEV_OTP,
     devOtpPath: e.HIY_DEV_OTP_PATH,
     faucet: {
-      enabled: e.NODE_ENV !== "production" && (e.FAUCET_ENABLED ?? true),
+      enabled: e.HIY_NETWORK === "testnet" && (e.FAUCET_ENABLED ?? true),
       amount: e.FAUCET_AMOUNT_BASE_UNITS, perIpPerDay: e.FAUCET_PER_IP_PER_DAY, dailyCap: e.FAUCET_DAILY_CAP,
     },
     tags: { lookupPerIp: e.TAG_LOOKUP_PER_IP, writePerIp: e.TAG_WRITE_PER_IP },
     backups: { everyHours: e.BACKUP_EVERY_HOURS, dir: e.BACKUP_DIR, keep: e.BACKUP_KEEP },
     logLevel: e.LOG_LEVEL,
   };
-}
-
-/** The one rule that must hold wherever the config came from: production never skips attestation. */
-export function assertAttestationCanBeSkipped(nodeEnv: string, devSkipAttest: boolean): void {
-  if (nodeEnv === "production" && devSkipAttest) {
-    throw new ConfigError("HIY_DEV_SKIP_ATTEST=true is not allowed when NODE_ENV=production");
-  }
 }

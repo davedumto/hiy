@@ -31,9 +31,22 @@ You only do this once per download. Your wallet key is made on first launch ("No
 
 Web app link: `<to be added when the web app is hosted>`. The web app is planned and not built. It needs the relay hosted over https first.
 
+## What is real and what is mocked
+
+| Part | Status |
+|---|---|
+| Money | **Test USDC on Stellar testnet.** No real money moves. |
+| Smart wallets, hiys, asks, tags, hiyves and bills | **Real** on testnet: Soroban smart accounts signed by a Touch ID key, sponsored transactions through the relay. |
+| Relay | **Real and hosted** on Railway (testnet), running in production mode. Testnet-only features, such as the test-money faucet, are on because the relay is told it runs on the testnet. |
+| Hiys to a phone number that is not on Hiy | **Off on the hosted relay.** The escrow contract is real, but there is no SMS provider, so the phone code cannot be delivered and claims by phone number are unavailable until there is one. |
+| Cash in and cash out (Linq, Koywe) | **Mocked**, shown as test mode. |
+| Sign-in check of the device (App Attest) | **Not used.** Requests are protected by signatures, rate limits and daily caps, and the relay holds testnet funds only. |
+| Recovery, notifications, permissions, search settings | **Not built.** Each screen says "coming after the hackathon". |
+| Mac app | Built, not notarized (see below). iPhone and Android: not built. |
+
 ## Running it from source
 
-The relay on `127.0.0.1` is for development only; nobody else can reach it. The relay must be hosted over https before anyone but the developer can use Hiy. Steps for the Mac app and the relay: [docs/macos-app.md](docs/macos-app.md). Tests: `cd relay && npm test`, `cd ios/Packages/HiyKit && swift test`, `cd contracts && cargo test`.
+The Mac app talks to the hosted testnet relay by default (docs/ops/hosting.md). A relay on `127.0.0.1` is for development only. Steps for the Mac app and the relay: [docs/macos-app.md](docs/macos-app.md). Tests: `cd relay && npm test`, `cd ios/Packages/HiyKit && swift test`, `cd contracts && cargo test`.
 
 ## Repository
 

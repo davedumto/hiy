@@ -8,7 +8,7 @@ import XCTest
 
 /// The whole Mac money path on testnet, with nothing faked: a new wallet from the software passkey, funded from
 /// the relay account, a real send through `RelaySendService` to a sample person's address, and the balances read
-/// back from the chain. Runs only when HIY_LIVE_RELAY is set to a relay started with HIY_DEV_SKIP_ATTEST=true.
+/// back from the chain. Runs only when HIY_LIVE_RELAY is set to a relay started with NODE_ENV=development HIY_NETWORK=testnet.
 final class LiveTestnetTests: XCTestCase {
     private func fund(_ address: StellarAddress, usdc: String) throws {
         let relayDir = try RepoFiles.repoFile("relay")
@@ -125,7 +125,7 @@ final class LiveTestnetTests: XCTestCase {
         return LiveWallet(descriptor: descriptor, signer: signer, service: service, repository: repository)
     }
 
-    /// Needs a relay started with HIY_DEV_SKIP_ATTEST=true, HIY_DEV_OTP=true and HIY_DEV_OTP_PATH, the escrow deployed and the
+    /// Needs a relay started with NODE_ENV=development HIY_NETWORK=testnet, HIY_DEV_OTP=true and HIY_DEV_OTP_PATH, the escrow deployed and the
     /// attester key in relay/.env. HIY_LIVE_OTP_FILE is that OTP path.
     @MainActor
     func testEscrowRoundTripThroughTheAppModelOnTestnet() async throws {

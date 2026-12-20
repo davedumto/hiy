@@ -21,7 +21,7 @@ The wallet key of a new wallet is a P-256 key made inside the Secure Enclave and
 
 ```bash
 # 1. the relay, in dev mode (no App Attest on a Mac)
-cd relay && HIY_DEV_SKIP_ATTEST=true npm run start
+cd relay && NODE_ENV=development HIY_NETWORK=testnet npm run start
 
 # 2. the app: open ios/HiyApp.xcodeproj, scheme HiyMac, My Mac, Run
 #    (HIY_RELAY_URL or the HIYRelayURL default overrides http://127.0.0.1:8787)

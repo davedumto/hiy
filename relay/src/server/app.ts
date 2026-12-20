@@ -5,7 +5,6 @@
 import Fastify, { type FastifyError, type FastifyInstance, type FastifyServerOptions } from "fastify";
 import type { z } from "zod";
 import { AccountService } from "./accounts.js";
-import { createAttestGuard } from "./attest.js";
 import type { ChainGateway } from "./chain.js";
 import { ClaimService, ClaimStrategy, SponsorshipLog } from "./claims.js";
 import type { Attester } from "./escrow.js";
@@ -13,7 +12,7 @@ import type { OtpSender } from "./otp.js";
 import { PhoneService } from "./phone.js";
 import { PreparedCallService } from "./prepared.js";
 import { RefundJob } from "./refundJob.js";
-import { assertAttestationCanBeSkipped, type RelayConfig } from "./config.js";
+import type { RelayConfig } from "./config.js";
 import { ApiError } from "./errors.js";
 import { KeyedMutex } from "./mutex.js";
 import type { Policy } from "./policy.js";
@@ -62,7 +61,6 @@ declare module "fastify" {
 
 export function buildApp(deps: AppDeps): FastifyInstance {
   const { config, store, chain, policy } = deps;
-  assertAttestationCanBeSkipped(config.nodeEnv, config.devSkipAttest);
   const now = deps.now ?? Date.now;
 
   const app = Fastify({
@@ -74,7 +72,6 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const ipLimiter = new RateLimiter(config.rateLimit.perIp, config.rateLimit.windowMs, now);
   const accountLimiter = new RateLimiter(config.rateLimit.perAccount, config.rateLimit.windowMs, now);
   const limitAccount = (key: string): void => enforceLimit(accountLimiter, key, "account");
-  const attest = createAttestGuard({ nodeEnv: config.nodeEnv, skip: config.devSkipAttest });
   const mutex = new KeyedMutex();
 
   const sponsor = new SponsorshipLog(store, now, (entry, message) => app.log.info(entry, message));
@@ -110,11 +107,10 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     app.decorate("refundJob", new RefundJob(claimService, store, now, (entry, message) => app.log.info(entry, message)));
   }
 
-  // Every /v1 request: per-IP limit, then the attestation gate.
+  // Every /v1 request: the per-IP limit.
   app.addHook("onRequest", async (request) => {
     if (!request.url.startsWith("/v1/")) return;
     enforceLimit(ipLimiter, request.ip, "client");
-    attest(request.log, request);
   });
 
   /** For the host's health check: no database read, no attestation, nothing about the wallets. */
@@ -240,10 +236,13 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     const found = voice.fetch(me, voiceId);
     return reply.header("content-type", "audio/mp4").header("cache-control", "private, no-store").send(found.bytes);
   });
-  app.post("/v1/faucet", async (request) => {
-    const { account } = parseWith(schemas.faucetRequest, request.body);
-    return schemas.faucetResponse.parse(await faucet.grant(account, request.ip));
-  });
+  // Testnet only: the route does not exist (404, like any unknown path) unless the relay was told it runs on a test network.
+  if (config.faucet.enabled) {
+    app.post("/v1/faucet", async (request) => {
+      const { account } = parseWith(schemas.faucetRequest, request.body);
+      return schemas.faucetResponse.parse(await faucet.grant(account, request.ip));
+    });
+  }
 
   app.setNotFoundHandler(async (_request, reply) => {
     const error = new ApiError("not_found", "no such route");
@@ -253,7 +252,11 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.setErrorHandler(async (error: FastifyError | ApiError, request, reply) => {
     if (error instanceof ApiError) {
       for (const [name, value] of Object.entries(error.headers)) reply.header(name, value);
-      return reply.code(error.status).send(error.toBody());
+      // In production the text of a failed call to the network (hosts, sockets, library messages) stays in the log. A
+      // transaction hash is kept: it is what a client needs to look the transaction up.
+      const hide = config.nodeEnv === "production" && error.code === "network_error" && !/^[0-9a-f]{64}$/.test(error.causeText ?? "");
+      if (hide) request.log.warn({ code: error.code, cause: error.causeText }, "network error detail withheld from the answer");
+      return reply.code(error.status).send(hide ? new ApiError(error.code, error.message).toBody() : error.toBody());
     }
     // Framework-level client errors: malformed JSON, wrong content type, body too large.
     if (typeof error.statusCode === "number" && error.statusCode >= 400 && error.statusCode < 500) {

@@ -436,7 +436,7 @@ Updated 19 Dec 2026: see D-065, D-066 and PLATFORMS.md. App Attest is removed (n
 - **No blind signing:** the user sees destination, amount, token, and the local-currency equivalent before Touch ID or the passkey prompt.
 - **Idempotency:** a UUID stored before every partner call and sponsor request.
 - **Sponsor abuse:** per-wallet and per-IP limits, daily caps, and a Soroban invocation allowlist (D-022, D-028). Weaker than device attestation: a script can ask for a fresh wallet. Accepted for testnet; revisit before mainnet.
-- **Hosting:** the relay is reachable only over https once hosted (D-071). The development switches that skip checks (`HIY_DEV_SKIP_ATTEST`, `HIY_DEV_OTP`) are refused in production.
+- **Hosting:** the relay is reachable only over https once hosted (D-071). The development one-time-code sender (`HIY_DEV_OTP`) is refused in production, and testnet-only features need `HIY_NETWORK=testnet` (D-095).
 - **Minimal data:** partner KYC stores only status values.
 
 ---

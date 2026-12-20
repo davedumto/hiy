@@ -108,7 +108,7 @@ async function main(): Promise<void> {
   if (!attesterSecret) throw new Error("RELAY_ATTESTER_SECRET is not set. Run: npm run deploy:escrow");
   sac = circleTestnetUsdc().contractId(net.passphrase);
   const otpPath = join(mkdtempSync(join(tmpdir(), "hiy-e2e-")), "otp.log");
-  const config = loadConfig({ NODE_ENV: "development", HIY_DEV_SKIP_ATTEST: "true", HIY_DB_PATH: ":memory:", HIY_DEV_OTP: "true", HIY_DEV_OTP_PATH: otpPath, REFUND_JOB_INTERVAL_SECONDS: "3600" });
+  const config = loadConfig({ NODE_ENV: "development", HIY_NETWORK: "testnet", HIY_DB_PATH: ":memory:", HIY_DEV_OTP: "true", HIY_DEV_OTP_PATH: otpPath, REFUND_JOB_INTERVAL_SECONDS: "3600" });
   relay = createRelay({ config, net, relay: relayKey, deployments, usdcSac: sac, attester: Keypair.fromSecret(attesterSecret) });
   const escrow = deployments.contracts.escrow.id;
   log("setup", { escrow, usdcSac: sac, relay: relayKey.publicKey() });

@@ -196,7 +196,7 @@ describe("accessibility and speed, as far as Node can check them (Lighthouse its
     const scene = readFileSync(resolve(webRoot, "src/landing/LandingScene.tsx"), "utf8");
     assert.match(scene, /import\("\.\/screens\.js"\)/);
     assert.match(scene, /import\("\.\/scene\.js"\)/);
-    for (const file of ["components/Landing.tsx", "landing/LandingScene.tsx", "landing/HeroTry.tsx", "landing/WaysTabs.tsx"]) {
+    for (const file of ["components/Landing.tsx", "landing/LandingScene.tsx", "landing/WaysTabs.tsx"]) {
       assert.equal(/from "three|from "\.\/(screens|scene)\.js"/.test(readFileSync(resolve(webRoot, "src", file), "utf8")), false, `${file} loads the 3D code up front`);
     }
   });

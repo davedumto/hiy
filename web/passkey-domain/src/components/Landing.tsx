@@ -1,15 +1,14 @@
 import { MAC_RELEASE_URL, REPO_URL, t } from "../lib/copy.ts";
 import { CheckIcon } from "./icons.tsx";
 import { SkipLink } from "./Chrome.tsx";
-import { HeroTry } from "../landing/HeroTry.tsx";
 import { LandingScene } from "../landing/LandingScene.tsx";
 import { WaysTabs } from "../landing/WaysTabs.tsx";
-import { screenLabels, tryLabels, ways } from "../landing/labels.ts";
+import { screenLabels, ways } from "../landing/labels.ts";
 
 /**
  * The landing page. The words are the app's own (shared/copy/en.json); the layout and the 3D phone and laptop are the design in
  * /hiy-landing. Everything a visitor reads is in the HTML before any script runs; the demo, the tabs and the 3D layer come after.
- * Sections, top to bottom: hero (with a try-it card), the ways to use Hiy, the Mac (scroll-driven), questions, and the close. Every call to action is one of the two: open Hiy on the web, or get Hiy for Mac.
+ * Sections, top to bottom: hero, the ways to use Hiy, the Mac (scroll-driven), questions, and the close. Every call to action is one of the two: open Hiy on the web, or get Hiy for Mac.
  */
 export function Landing() {
   return (
@@ -61,7 +60,6 @@ function Hero() {
           <p className="say">{t("web.landing.hero.subtitle")}</p>
           <div className="cta-row"><OpenWeb /><GetMac /></div>
           <p className="note">{t("web.landing.hero.note")}</p>
-          <HeroTry labels={tryLabels()} />
         </div>
         <div className="stage" data-stage="hero" data-ry="-0.32" role="img" aria-label={t("web.landing.stage.phone")}>
           <p className="hint" aria-hidden="true">{t("web.landing.stage.hint")}</p>

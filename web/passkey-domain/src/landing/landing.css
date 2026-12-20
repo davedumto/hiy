@@ -33,21 +33,11 @@ html:has(.lp){scroll-behavior:auto}}
 .lp .stage{position:relative;height:min(78vh,720px);pointer-events:auto;cursor:grab;touch-action:pan-y}
 .lp .stage:active{cursor:grabbing}
 .lp .hint{position:absolute;bottom:-6px;left:0;right:0;text-align:center;font-size:13px;color:var(--mute);pointer-events:none}
-.lp .try{margin-top:30px;background:var(--card);border:1px solid var(--line);border-radius:28px;padding:20px;max-width:520px;position:relative;z-index:3}
-.lp .try .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.lp .try .lab{font-size:13px;color:var(--mute);width:100%;margin:2px 0 -2px}
 .lp .chip{min-height:44px;padding:0 16px;border-radius:999px;border:1px solid #2A2A2D;background:transparent;font-size:15px;color:var(--soft)}
 .lp .chip[aria-pressed=true]{background:var(--ink);color:#000;border-color:var(--ink);font-weight:650}
 .lp .chip .av{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;margin:0 6px 0 -8px;font-size:12px;font-weight:700;color:#fff}
-.lp .try .fields{display:grid;grid-template-columns:120px minmax(0,1fr);gap:8px;margin-top:12px}
-.lp .try input{height:52px;border-radius:16px;border:1px solid #2A2A2D;background:#000;padding:0 16px;font-size:17px;width:100%}
-.lp .try input#amt{font-weight:750;font-size:22px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
-.lp .try .go{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:12px}
-.lp .try .go .btn{min-height:52px;font-size:17px}
-.lp .status{margin-top:10px;font-size:13px;color:var(--mute);min-height:20px}
 @media(max-width:900px){.lp .hero .wrap{grid-template-columns:minmax(0,1fr)}
 .lp .stage{height:62vh;order:2}
-.lp .try{max-width:none}}
 .lp .ways{position:relative;min-height:100vh;padding:96px 0;display:flex;align-items:center;border-top:1px solid var(--line)}
 .lp .ways .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:40px;align-items:center;width:100%}
 .lp .ways h2{font-size:clamp(40px,5.2vw,72px)}
@@ -128,6 +118,5 @@ html:has(.lp){scroll-behavior:auto}}
 .lp footer a{display:inline-flex;align-items:center;min-height:44px;color:var(--soft);text-underline-offset:3px}
 .lp footer a:hover{color:var(--ink)}
 @media(max-width:900px){.lp .faq{padding:72px 0}}
-.lp .try label .lab{display:block;width:auto;margin:0 0 6px}
 /* the shared page rule gives every section on the other pages a centred column; the landing sections run edge to edge */
 .lp main > section{width:auto;margin-inline:0}

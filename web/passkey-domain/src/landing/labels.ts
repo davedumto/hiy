@@ -55,23 +55,6 @@ export function screenLabels(): ScreenLabels {
   };
 }
 
-export interface TryLabels { title: string; who: string; amount: string; reason: string; hiy: string; ask: string; demo: string; sentStatus: string; askStatus: string }
-
-/** The words of the try-it form. */
-export function tryLabels(): TryLabels {
-  return {
-    title: t("web.landing.try.title"),
-    who: t("web.landing.try.who"),
-    amount: t("web.landing.try.amount"),
-    reason: t("web.landing.try.reason"),
-    hiy: t("home.actions.hiy"),
-    ask: t("home.actions.ask"),
-    demo: t("web.landing.try.demo"),
-    sentStatus: template("hiy.send.success.title", "name", "amount"),
-    askStatus: template("ask.preview.mine", "amount"),
-  };
-}
-
 export type WayId = "hiy" | "ask" | "hiyve";
 export interface WayView { id: WayId; tab: string; title: string; body: string; steps: [string, string, string] }
 

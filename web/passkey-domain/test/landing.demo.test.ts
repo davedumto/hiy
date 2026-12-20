@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { t } from "../src/lib/copy.ts";
 import { amountText, createDemo, fill, HIYVE_SHARE_CENTS, money, parseAmount, type Demo, type DemoDeps } from "../src/landing/demo.ts";
 import { AMBIENT, HIYVE_NAME, HIYVE_TOTAL_CENTS, MAX_DEMO_DOLLARS, START_BALANCE_CENTS } from "../src/landing/demoContent.ts";
-import { LABEL_NAMES, screenLabels, tryLabels, ways } from "../src/landing/labels.ts";
+import { LABEL_NAMES, screenLabels, ways } from "../src/landing/labels.ts";
 import { bannedWordsIn } from "../../../shared/copy/lint-lib.mjs";
 
 /** A demo on a clock the test moves by hand. Timers fire when the clock reaches them, in order. */
@@ -246,7 +246,7 @@ describe("the words on the demo come from the app's own copy", () => {
     assert.equal(fill(labels.payShare, { amount: money(HIYVE_SHARE_CENTS) }), "Pay my $1,250.00");
   });
   it("uses no banned word", () => {
-    for (const [name, text] of Object.entries({ ...labels, ...tryLabels() })) assert.deepEqual(bannedWordsIn(text), [], name);
+    for (const [name, text] of Object.entries(labels)) assert.deepEqual(bannedWordsIn(text), [], name);
   });
   it("the three tabs are Hiy, Ask and Hiyves, each with three steps built from the sample data", () => {
     const list = ways();

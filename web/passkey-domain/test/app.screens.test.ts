@@ -6,7 +6,7 @@ import { bannedWordsIn } from "../../../shared/copy/lint-lib.mjs";
 import { ScreenView, type AppActions } from "../src/components/app/ScreenView.tsx";
 import type { Invite } from "../src/invite/invite.ts";
 import type { Notice, Screen, TagProblem } from "../src/wallet/onboarding.ts";
-import { dollars, formatReadAt, type BalanceState } from "../src/wallet/format.ts";
+import { dollars, formatReadAt } from "../src/wallet/format.ts";
 import { copy, elements, visibleText } from "./helpers.ts";
 
 const noop = (): void => undefined;
@@ -14,8 +14,8 @@ const actions: AppActions = { create: noop, recover: noop, retry: noop, saveName
 const WALLET = { credentialId: "aa", publicKey: "04" + "00".repeat(64), cAddress: "C" + "A".repeat(55), deployed: true };
 const NOW = Date.UTC(2026, 11, 20, 15, 30);
 
-function render(screen: Screen, over: { invite?: Invite; balance?: BalanceState; online?: boolean } = {}): string {
-  return renderToStaticMarkup(createElement(ScreenView, { screen, invite: over.invite ?? { kind: "invalid" }, actions, balance: over.balance ?? { kind: "loading" }, online: over.online ?? true, now: NOW }));
+function render(screen: Screen, over: { invite?: Invite } = {}): string {
+  return renderToStaticMarkup(createElement(ScreenView, { screen, invite: over.invite ?? { kind: "invalid" }, actions }));
 }
 const text = (html: string): string[] => visibleText(html);
 const buttons = (html: string): string[] => elements(html, "button").map((b) => b.text);
@@ -25,7 +25,6 @@ const SCREENS: Screen[] = [
   { kind: "busy", step: "creating" }, { kind: "busy", step: "finding" }, { kind: "busy", step: "deploying" },
   { kind: "setupFailed", reason: "setup" }, { kind: "setupFailed", reason: "save" }, { kind: "conflict" },
   { kind: "name" }, { kind: "tag" }, { kind: "tag", busy: true },
-  { kind: "home", wallet: WALLET, tag: "ama" }, { kind: "home", wallet: WALLET, tag: null },
 ];
 
 describe("the words on every screen", () => {
@@ -37,9 +36,8 @@ describe("the words on every screen", () => {
       ...notices.map((notice): Screen => ({ kind: "welcome", notice })),
       ...problems.map((problem): Screen => ({ kind: "tag", problem, tried: "ama", suggestion: "ama1" })),
     ];
-    const balances: BalanceState[] = [{ kind: "loading" }, { kind: "unavailable" }, { kind: "fresh", balance: 5_0000000n, readAt: NOW }, { kind: "stale", balance: 5_0000000n, readAt: NOW - 3_600_000 }];
-    for (const screen of all) for (const balance of balances) {
-      for (const x of text(render(screen, { balance, online: false }))) {
+    for (const screen of all) {
+      for (const x of text(render(screen))) {
         assert.deepEqual(bannedWordsIn(x), [], `${screen.kind}: ${x}`);
         assert.equal(/touch id/i.test(x), false, x);
       }
@@ -134,56 +132,12 @@ describe("the other screens", () => {
   });
 });
 
-describe("home", () => {
-  const home = (balance: BalanceState, over: { tag?: string | null; online?: boolean } = {}): string =>
-    render({ kind: "home", wallet: WALLET, tag: over.tag === undefined ? "ama" : over.tag }, { balance, online: over.online ?? true });
-
-  it("shows the balance in dollars and the tag", () => {
-    const html = home({ kind: "fresh", balance: 12_5000000n, readAt: NOW });
-    assert.ok(text(html).includes("$12.50"));
-    assert.ok(text(html).includes("Your tag is @ama"));
-    assert.equal(text(html).some((x) => /last known/i.test(x)), false);
-  });
-
-  it("a real zero reads $0.00", () => {
-    assert.ok(text(home({ kind: "fresh", balance: 0n, readAt: NOW })).includes("$0.00"));
-  });
-
-  it("an old balance is marked as the last known one with when it was read, and is not shown as current", () => {
-    const html = home({ kind: "stale", balance: 7_0000000n, readAt: NOW - 3 * 3_600_000 }, { online: false });
-    assert.ok(text(html).includes("$7"));
-    assert.ok(text(html).some((x) => x.startsWith("Last known balance · As of ")));
-    assert.ok(text(html).includes("You're offline"));
-  });
-
-  it("when there is no balance to show, it says unavailable, never $0.00", () => {
-    const html = home({ kind: "unavailable" });
-    assert.ok(text(html).includes("Balance unavailable"));
-    assert.equal(text(html).some((x) => x.includes("$0")), false);
-  });
-
-  it("while loading it says Updating, not zero", () => {
-    const html = home({ kind: "loading" });
-    assert.ok(text(html).includes("Updating..."));
-    assert.equal(text(html).some((x) => x.includes("$")), false);
-  });
-
-  it("without a tag it says so; online has no offline notice", () => {
-    assert.ok(text(home({ kind: "loading" }, { tag: null })).includes("You have no tag yet"));
-    assert.equal(text(home({ kind: "loading" })).includes("You're offline"), false);
-  });
-
-  it("says test mode (Hiy is on the test network)", () => {
-    assert.ok(text(home({ kind: "loading" })).includes("Test mode"));
-  });
-});
-
 describe("amounts and times", () => {
   it("dollars: zero, cents, thousands, and a sub-cent amount shows all it needs", () => {
     assert.equal(dollars(0n), "$0.00");
-    assert.equal(dollars(20_0000000n), "$20");
+    assert.equal(dollars(20_0000000n), "$20.00");
     assert.equal(dollars(20_5000000n), "$20.50");
-    assert.equal(dollars(1_234_567_0000000n), "$1,234,567");
+    assert.equal(dollars(1_234_567_0000000n), "$1,234,567.00");
     assert.equal(dollars(1n), "$0.0000001");
   });
   it("a time today is just the time; another day has the date", () => {

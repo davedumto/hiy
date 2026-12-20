@@ -3,7 +3,6 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { t } from "../../lib/copy.ts";
 import type { Invite } from "../../invite/invite.ts";
 import type { Notice, Screen, TagProblem } from "../../wallet/onboarding.ts";
-import { dollars, formatReadAt, type BalanceState } from "../../wallet/format.ts";
 
 export interface AppActions {
   create(): void;
@@ -15,7 +14,7 @@ export interface AppActions {
 }
 
 /** One screen of the app. Pure: the same screen and props always give the same page, so Node tests can read it. */
-export function ScreenView(props: { screen: Screen; invite: Invite; actions: AppActions; balance: BalanceState; online: boolean; now: number }): ReactNode {
+export function ScreenView(props: { screen: Screen; invite: Invite; actions: AppActions }): ReactNode {
   const { screen, actions } = props;
   switch (screen.kind) {
     case "booting":
@@ -41,7 +40,8 @@ export function ScreenView(props: { screen: Screen; invite: Invite; actions: App
     case "tag":
       return <TagForm screen={screen} actions={actions} />;
     case "home":
-      return <Home tag={screen.tag} balance={props.balance} online={props.online} now={props.now} />;
+      // The signed-in home is its own full-window screen (components/home); AppRoot renders it, not this page.
+      return null;
   }
 }
 
@@ -120,22 +120,6 @@ function TagForm({ screen, actions }: { screen: Extract<Screen, { kind: "tag" }>
           <button className="button secondary" type="button" disabled={screen.busy === true} onClick={actions.skipTag}>{t("onboarding.tag.skip")}</button>
         </div>
       </form>
-    </Card>
-  );
-}
-
-function Home({ tag, balance, online, now }: { tag: string | null; balance: BalanceState; online: boolean; now: number }): ReactNode {
-  return (
-    <Card>
-      {!online && <p className="offline" role="status">{t("web.app.offline")}</p>}
-      <p className="eyebrow">{t("balance.header.label")}</p>
-      <h1 className="amount" aria-live="polite">
-        {balance.kind === "loading" ? t("balance.header.updating") : balance.kind === "unavailable" ? t("web.app.balance.unavailable") : dollars(balance.balance)}
-      </h1>
-      {balance.kind === "stale" && <p className="note stale">{t("web.app.balance.stale")} · {t("balance.header.asOf", { time: formatReadAt(balance.readAt, now) })}</p>}
-      <p className="note">{tag === null ? t("web.app.home.noTag") : t("web.app.home.tag", { tag })}</p>
-      <p className="note">{t("web.app.home.soon")}</p>
-      <p className="note small">{t("balance.header.testMode")}</p>
     </Card>
   );
 }

@@ -39,17 +39,26 @@ const READ_TIMEOUT_MS = 15_000;
 /** A deploy waits for the network to confirm. */
 const DEPLOY_TIMEOUT_MS = 60_000;
 
-export function createRelayClient(baseUrl: string, fetchImpl: FetchLike = (url, init) => fetch(url, init)): RelayClient {
-  const base = baseUrl.replace(/\/+$/, "");
+export interface CallOptions {
+  headers?: Record<string, string>;
+  timeoutMs?: number;
+}
 
-  async function call(method: "GET" | "POST", path: string, body?: unknown, timeoutMs = READ_TIMEOUT_MS): Promise<unknown> {
+/** The one place the web app speaks HTTP to the relay: JSON in, JSON out, relay refusals as `RelayError`. */
+export interface Caller {
+  (method: "GET" | "POST" | "DELETE", path: string, body?: unknown, options?: CallOptions): Promise<unknown>;
+}
+
+export function createCaller(baseUrl: string, fetchImpl: FetchLike = (url, init) => fetch(url, init)): Caller {
+  const base = baseUrl.replace(/\/+$/, "");
+  return async function call(method, path, body, options = {}) {
     let response;
     try {
       response = await fetchImpl(base + path, {
         method,
-        headers: body === undefined ? {} : { "Content-Type": "application/json" },
+        headers: { ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...options.headers },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: AbortSignal.timeout(options.timeoutMs ?? READ_TIMEOUT_MS),
       });
     } catch {
       throw new RelayError(0, "network_error", "the relay could not be reached");
@@ -61,15 +70,25 @@ export function createRelayClient(baseUrl: string, fetchImpl: FetchLike = (url, 
       payload = undefined;
     }
     if (response.ok) return payload;
-    const error = (payload as { error?: { code?: unknown; message?: unknown } } | undefined)?.error;
-    const retry = Number(response.headers.get("retry-after"));
-    throw new RelayError(
-      response.status,
-      typeof error?.code === "string" ? error.code : "unknown",
-      typeof error?.message === "string" ? error.message : `the relay answered ${response.status}`,
-      Number.isFinite(retry) && retry > 0 ? retry : undefined,
-    );
-  }
+    throw refusal(response.status, response.headers.get("retry-after"), payload);
+  };
+}
+
+/** A non-OK relay answer as a `RelayError`. */
+export function refusal(status: number, retryAfter: string | null, payload: unknown): RelayError {
+  const error = (payload as { error?: { code?: unknown; message?: unknown } } | undefined)?.error;
+  const retry = Number(retryAfter);
+  return new RelayError(
+    status,
+    typeof error?.code === "string" ? error.code : "unknown",
+    typeof error?.message === "string" ? error.message : `the relay answered ${status}`,
+    Number.isFinite(retry) && retry > 0 ? retry : undefined,
+  );
+}
+
+export function createRelayClient(baseUrl: string, fetchImpl: FetchLike = (url, init) => fetch(url, init)): RelayClient {
+  const caller = createCaller(baseUrl, fetchImpl);
+  const call = (method: "GET" | "POST", path: string, body?: unknown, timeoutMs = READ_TIMEOUT_MS): Promise<unknown> => caller(method, path, body, { timeoutMs });
 
   const text = (v: unknown, what: string): string => {
     if (typeof v !== "string" || v === "") throw new RelayError(0, "bad_answer", `the relay's ${what} was not text`);

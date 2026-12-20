@@ -27,13 +27,21 @@ describe("CORS: the web app's origin, and only that", () => {
     assert.equal(r.headers["access-control-allow-credentials"], undefined);
   });
 
-  it("a preflight from the web app is answered with 204, the methods, the one header it needs and a cache time", async () => {
+  it("a preflight asking for the session header is allowed, and still never allows credentials", async () => {
+    h = new Harness();
+    const r = await options(WEB, { "access-control-request-headers": "authorization,content-type" });
+    assert.equal(r.statusCode, 204);
+    assert.match(String(r.headers["access-control-allow-headers"]), /Authorization/);
+    assert.equal(r.headers["access-control-allow-credentials"], undefined);
+  });
+
+  it("a preflight from the web app is answered with 204, the methods, the headers it needs and a cache time", async () => {
     h = new Harness();
     const r = await options(WEB, { "access-control-request-headers": "content-type" });
     assert.equal(r.statusCode, 204);
     assert.equal(r.headers["access-control-allow-origin"], WEB);
-    assert.equal(r.headers["access-control-allow-methods"], "GET, POST, OPTIONS");
-    assert.equal(r.headers["access-control-allow-headers"], "Content-Type");
+    assert.equal(r.headers["access-control-allow-methods"], "GET, POST, DELETE, OPTIONS");
+    assert.equal(r.headers["access-control-allow-headers"], "Content-Type, Authorization");
     assert.equal(r.headers["access-control-max-age"], "600");
     assert.equal(r.body, "");
   });
@@ -111,7 +119,7 @@ describe("WEB_ORIGINS is checked when the relay starts", () => {
     assert.deepEqual(corsHeaders(undefined, [WEB], false), {});
     assert.deepEqual(corsHeaders("https://x.example", [WEB], true), {});
     assert.equal(corsHeaders(WEB, [WEB], false)["Access-Control-Allow-Methods"], undefined);
-    assert.equal(corsHeaders(WEB, [WEB], true)["Access-Control-Allow-Methods"], "GET, POST, OPTIONS");
+    assert.equal(corsHeaders(WEB, [WEB], true)["Access-Control-Allow-Methods"], "GET, POST, DELETE, OPTIONS");
   });
 });
 

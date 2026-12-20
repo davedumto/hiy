@@ -49,3 +49,27 @@ export function cssVariables(tokens: DesignTokens): Array<[string, string]> {
 export function cssRoot(tokens: DesignTokens): string {
   return `:root {\n${cssVariables(tokens).map(([k, v]) => `  ${k}: ${v};`).join("\n")}\n}\n`;
 }
+
+/** The landing page's brand tokens (`shared/tokens/brand.json`, D-116). */
+export interface BrandTokens {
+  color: Record<string, string>;
+  radius: Record<string, number>;
+  type: { sans: string; mono: string };
+  motion: { ease: string; fastMs: number; baseMs: number };
+  layout: Record<string, number>;
+}
+
+/** `--brand-bg`, `--brand-gold-fill`, `--brand-radius-card`, `--brand-font-sans`, `--brand-ease`, `--brand-popover-width`, … */
+export function brandVariables(brand: BrandTokens): Array<[string, string]> {
+  const out: Array<[string, string]> = [];
+  for (const [name, value] of Object.entries(brand.color)) out.push([`--brand-${kebab(name)}`, value]);
+  for (const [name, px] of Object.entries(brand.radius)) out.push([`--brand-radius-${kebab(name)}`, `${px}px`]);
+  out.push(["--brand-font-sans", brand.type.sans], ["--brand-font-mono", brand.type.mono]);
+  out.push(["--brand-ease", brand.motion.ease], ["--brand-fast", `${brand.motion.fastMs}ms`], ["--brand-base", `${brand.motion.baseMs}ms`]);
+  for (const [name, px] of Object.entries(brand.layout)) out.push([`--brand-${kebab(name)}`, `${px}px`]);
+  return out;
+}
+
+export function brandCssRoot(brand: BrandTokens): string {
+  return `:root {\n${brandVariables(brand).map(([k, v]) => `  ${k}: ${v};`).join("\n")}\n}\n`;
+}

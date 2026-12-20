@@ -1,0 +1,27 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Hiy: Mac and web, side by side</title>
+<style>
+  body{font:14px -apple-system,system-ui,sans-serif;background:#111;color:#eee;margin:1rem}
+  h2{margin:2rem 0 .5rem} .row{display:grid;grid-template-columns:1fr 1fr;gap:1rem;align-items:start}
+  img{max-width:100%;border-radius:12px} iframe{width:100%;height:760px;border:1px solid #333;border-radius:12px;background:#000}
+  p{color:#999}
+</style>
+<h1>Mac (left, docs/design/screens) and web (right, live /design page)</h1>
+<p>Set BASE below to the site (or http://127.0.0.1:4173 after <code>next build</code> and serving <code>out/</code>, using /design.html).</p>
+<script>
+  const BASE = new URLSearchParams(location.search).get("base") || "https://hiy-passkey.vercel.app";
+  const SCREENS = [
+    ["Faces and balance", "popover-conversations.png", "list"],
+    ["Thread with asks", "window-thread-asks.png", "thread-asks"],
+    ["Thread with a voice note", "popover-thread-voice.png", "thread-voice"],
+    ["Amount sheet", "popover-amount-sheet.png", "sheet"],
+    ["Amount sheet, ask", "popover-amount-sheet-ask.png", "sheet-ask"],
+    ["Amount sheet, voice note kept", "popover-amount-sheet-voice-ready.png", "sheet-voice"],
+    ["Offline", "popover-offline.png", "offline"],
+    ["Stale balance", "popover-balance-stale.png", "balance-stale"],
+  ];
+  for (const [title, mac, web] of SCREENS) {
+    document.body.insertAdjacentHTML("beforeend", `<h2>${title}</h2><div class="row"><img src="../../${mac}" alt="Mac: ${title}"><iframe src="${BASE}/design${BASE.includes("127.0.0.1") ? ".html" : ""}?screen=${web}" title="Web: ${title}"></iframe></div>`);
+  }
+</script>

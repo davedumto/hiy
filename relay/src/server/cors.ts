@@ -5,8 +5,9 @@
  */
 export const DEFAULT_WEB_ORIGINS = ["https://hiy-passkey.vercel.app"];
 
-export const ALLOWED_METHODS = "GET, POST, OPTIONS";
-export const ALLOWED_HEADERS = "Content-Type";
+export const ALLOWED_METHODS = "GET, POST, DELETE, OPTIONS";
+/** `Authorization` carries the session token (D-077) for asks, hiyves and voice notes; it is a bearer header, never a cookie. */
+export const ALLOWED_HEADERS = "Content-Type, Authorization";
 /** Seconds a browser may cache a preflight answer. */
 export const PREFLIGHT_MAX_AGE_SECONDS = 600;
 

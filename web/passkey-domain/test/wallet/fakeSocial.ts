@@ -1,0 +1,72 @@
+/** A `SocialClient` in memory: records what was sent, answers what a test sets. */
+import { RelayError } from "../../src/wallet/relayClient.ts";
+import type { Ask, Bill, DirectHiy, Hiyve, HiyRequest, PreparedHiy, Session, SocialClient, VoiceUpload } from "../../src/wallet/social.ts";
+
+export class FakeSocial implements SocialClient {
+  readonly calls: string[] = [];
+  readonly prepared: HiyRequest[] = [];
+  readonly submitted: Array<{ preparedId: string; signedAuthEntryXdr: string; signatureExpirationLedger: number }> = [];
+  readonly sessionFields: unknown[] = [];
+  /** What `prepareHiy` answers; a test may replace it to hand back a different entry. */
+  prepareAnswer: (request: HiyRequest) => PreparedHiy = () => { throw new Error("set prepareAnswer"); };
+  /** Session lifetime in seconds from `clock`, and the clock the fake relay uses. */
+  sessionSeconds = 86_400;
+  clock = 1_700_000_000;
+  /** The next calls with a token fail with this status (then clear). */
+  rejectTokens = 0;
+  failWith: RelayError | null = null;
+  hiyList: DirectHiy[] = [];
+  askList: Ask[] = [];
+  voices = new Map<string, Uint8Array>();
+  tags = new Map<string, string>();
+  private n = 0;
+  readonly tokens: string[] = [];
+
+  private note(call: string): void {
+    this.calls.push(call);
+    if (this.failWith !== null) { const e = this.failWith; this.failWith = null; throw e; }
+  }
+  private auth(token: string, call: string): void {
+    this.note(call);
+    if (this.rejectTokens > 0) { this.rejectTokens--; throw new RelayError(401, "unauthorized", "the session ended"); }
+    if (!this.tokens.includes(token)) throw new RelayError(401, "unauthorized", "unknown token");
+  }
+
+  async tagAddress(tag: string) { this.note("tagAddress"); return this.tags.get(tag) ?? null; }
+  async openSession(fields: unknown): Promise<Session> {
+    this.note("openSession");
+    this.sessionFields.push(fields);
+    const token = (++this.n).toString(16).padStart(64, "0");
+    this.tokens.push(token);
+    return { token, expiresAt: this.clock + this.sessionSeconds };
+  }
+  async closeSession() { this.note("closeSession"); }
+  async prepareHiy(request: HiyRequest) { this.note("prepareHiy"); this.prepared.push(request); return this.prepareAnswer(request); }
+  async submitHiy(preparedId: string, signedAuthEntryXdr: string, signatureExpirationLedger: number) {
+    this.note("submitHiy");
+    this.submitted.push({ preparedId, signedAuthEntryXdr, signatureExpirationLedger });
+    return { txHash: "cd".repeat(32), status: "success" as const };
+  }
+  async hiys() { this.note("hiys"); return this.hiyList; }
+  async createAsk(token: string, request: { to: string; amount: bigint; reason?: string; idempotencyKey: string }): Promise<Ask> {
+    this.auth(token, "createAsk");
+    const ask: Ask = { id: "a".repeat(16), asker: "ME", payer: request.to, amount: request.amount, reason: request.reason ?? "", state: "open", createdAt: this.clock, updatedAt: this.clock, paidTxHash: null };
+    this.askList.push(ask);
+    return ask;
+  }
+  async asks(token: string) { this.auth(token, "asks"); return this.askList; }
+  async cancelAsk(token: string, id: string): Promise<Ask> { this.auth(token, "cancelAsk"); return { ...this.askList.find((a) => a.id === id)!, state: "cancelled" }; }
+  async declineAsk(token: string, id: string): Promise<Ask> { this.auth(token, "declineAsk"); return { ...this.askList.find((a) => a.id === id)!, state: "declined" }; }
+  async uploadVoice(token: string, _to: string, audio: Uint8Array): Promise<VoiceUpload> {
+    this.auth(token, "uploadVoice");
+    const id = "b".repeat(16);
+    this.voices.set(id, audio);
+    return { id, durationMs: 1200, size: audio.length };
+  }
+  async downloadVoice(token: string, id: string) { this.auth(token, "downloadVoice"); return this.voices.get(id) ?? new Uint8Array(); }
+  async createHiyve(token: string): Promise<Hiyve> { this.auth(token, "createHiyve"); throw new Error("not used here"); }
+  async hiyves(token: string): Promise<Hiyve[]> { this.auth(token, "hiyves"); return []; }
+  async hiyve(token: string): Promise<Hiyve> { this.auth(token, "hiyve"); throw new Error("not used here"); }
+  async createBill(token: string): Promise<Bill> { this.auth(token, "createBill"); throw new Error("not used here"); }
+  async bills(token: string): Promise<Bill[]> { this.auth(token, "bills"); return []; }
+}

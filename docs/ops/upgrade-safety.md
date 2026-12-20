@@ -49,3 +49,4 @@ What this does not show: a wallet first created by an ad hoc build and then open
 | Release | Upgraded from | Result |
 |---|---|---|
 | 0.1.1 | 0.1.0 | Opened the same wallet, tag and history (step 2 above). Touch ID signing: recorded below once done. |
+| 0.1.2 (candidate, from the disk image) | 0.1.1 | Identity check passed inside the build. Opened the same wallet: same address (the relay saw the deploy call and the polling for it), balance 29.5 USDC (29 plus the 0.5 the dev friend sent), tag `dumto`, descriptor, key file and faces file byte-identical to the backup, owner record unchanged, no sandbox denial in the log. **Touch ID signing from this build: not yet done (needs a person at the sensor); 0.1.2 is not published until it is.** |

@@ -18,4 +18,4 @@ export const metadata: Metadata = {
   },
   twitter: { card: "summary_large_image", title: t("web.landing.meta.title"), description: t("web.landing.meta.description"), images: [SITE_URL + "/og.png"] },
 };
-export const viewport: Viewport = { themeColor: "#1C1C1E", width: "device-width", initialScale: 1 };
+export const viewport: Viewport = { themeColor: "#000000", width: "device-width", initialScale: 1 };

@@ -21,7 +21,7 @@ Companion document: Hiy Product Vision and User Journey
 | Layer | Technology |
 |---|---|
 | Mac client | Swift 6, SwiftUI, AppKit for the macOS menu bar (native app, GitHub Releases, not notarized) |
-| Web client | The Hiy web app, a PWA (TypeScript; framework not chosen). Planned, not built. |
+| Web client | The Hiy web app, a PWA (TypeScript, Next.js static export on Vercel, React). Built for testnet (D-116 to D-119); real-device results UNVERIFIED. |
 | Relay backend | Node.js with TypeScript, `@stellar/stellar-sdk` |
 | Smart contracts | Rust, compiled to Soroban WASM (`soroban-sdk`) |
 | Smart account | OpenZeppelin Stellar Contracts (smart account and WebAuthn verifier) |
@@ -78,7 +78,7 @@ Three layers. Hiy never holds user funds, private keys, or private conversations
 
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
-│     Hiy for Mac (macOS 14+, Swift)   ·   Hiy web (PWA, planned)     │
+│     Hiy for Mac (macOS 14+, Swift)   ·   Hiy web (PWA)             │
 │  Menu bar / browser UI · Touch ID key or passkey · Stellar engine    │
 │  (Soneso SDK on the Mac for RPC and XDR; direct Soroban invocation)  │
 └───────────┬───────────────────────┬───────────────────────┬──────────┘
@@ -110,7 +110,7 @@ This section describes the Mac client, which is built. The web client is planned
 ### 2.1 Targets
 
 - **macOS 14+: Hiy for Mac.** One `NSStatusItem` for the app (a popover and an expandable window), not `MenuBarExtra`. Distributed through GitHub Releases, not notarized (first launch: "Open Anyway"). Built.
-- **iPhone, Android and other computers: Hiy web.** A PWA, installed from Safari on iPhone and from Chrome on Android. Planned, not built.
+- **iPhone, Android and other computers: Hiy web.** A PWA, installed from Safari on iPhone and from Chrome on Android. Built for testnet (Parts C to G of the web plan); not yet tried on a real phone.
 - **No native iOS or iPadOS app** (D-065). The `ios/HiyApp` target is not a shipped product.
 - **Optional:** macOS 26 features behind availability checks.
 
@@ -460,7 +460,7 @@ Build on testnet:
 2. Claimable escrow contract on testnet for people not yet on Hiy, with the phone attestation. **Built.** The invite link (D-070) is planned.
 3. Tags, faces and the test-money faucet. **Built** (D-064).
 4. Group split with live checkmarks (a hiyve), voice notes and asks. Planned, not built. Join by link or code through the relay, not SharePlay.
-5. The Hiy web app (PWA) and the relay hosted over https. Planned, not built.
+5. The Hiy web app (PWA) and the relay hosted over https. **Built (testnet).** Device tests UNVERIFIED: `docs/web/device-test.md`.
 6. Linq and Koywe adapters as typed interfaces with labelled mock responses, shown as test mode on both platforms. Say so in the README.
 
 Out of scope: a native iOS or iPadOS app, a notarized Mac build, Apple-native sync (CloudKit, iCloud), App Attest, APNs push, streaming rules, mainnet.

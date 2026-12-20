@@ -5,5 +5,13 @@
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
   <channel>
     <title>Hiy for Mac</title>
+    <item>
+      <title>Hiy 0.1.4</title>
+      <pubDate>Sun, 20 Dec 2026 15:21:21 +0000</pubDate>
+      <sparkle:version>20261220145301</sparkle:version>
+      <sparkle:shortVersionString>0.1.4</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <enclosure url="https://github.com/davedumto/hiy/releases/download/v0.1.4/Hiy-0.1.4-mac.dmg" sparkle:edSignature="KeJvSQTVliJqh4wWpQgKtrSdyaqSdTvwazLdYO6wAslhVljpH+0KkGC9NYin9+1YykDJBi5ZKuLXmHPLRYTbDg==" length="15903249" type="application/octet-stream" />
+    </item>
   </channel>
 </rss>

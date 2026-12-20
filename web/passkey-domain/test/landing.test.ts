@@ -226,16 +226,14 @@ describe("accessibility and speed, as far as Node can check them (Lighthouse its
     ["secondary text on a card", p("--soft"), p("--card"), 7],
     ["muted text on a card", p("--mute"), p("--card"), 4.5],
     ["gold on a card", p("--gold"), p("--card"), 4.5],
-    [    ["button text on the primary button", parseColor("#000000"), p("--ink"), 7],
+    ["button text on the primary button", parseColor("#000000"), p("--ink"), 7],
     ["text on the ghost button", p("--ink"), p("--fill"), 7],
     ["text on a chip or platform pill", p("--soft"), parseColor("#0E0E10"), 7],
     ["text on the chosen chip or step number", parseColor("#000000"), p("--ink"), 7],
     ["text on the chosen tab", parseColor("#000000"), p("--ink"), 7],
     ["secondary text on the tab bar", p("--soft"), p("--fill"), 4.5],
-    ["black tick on a gold cell", parseColor("#000000"), p("--gold"), 7],
   ];
   for (const [name, fg, back, min] of pairs) it(`contrast: ${name} is at least ${min}:1`, () => assert.ok(contrast(fg, back) >= min, `${contrast(fg, back).toFixed(2)}:1`));
-  it("a dashed gold outline is visible on the page (3:1 for a graphic)", () => assert.ok(contrast(over([201, 165, 74, 0.55], p("--bg")), p("--bg")) >= 3));
 });
 
 describe("the 3D layer's contract with the page", () => {

@@ -70,7 +70,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     bodyLimit: MAX_BODY_BYTES,
     trustProxy: config.trustProxy,
     // Credential ids go in the path and can be up to 191 bytes (382 hex characters).
-    maxParamLength: 400,
+    routerOptions: { maxParamLength: 400 },
   });
 
   const ipLimiter = new RateLimiter(config.rateLimit.perIp, config.rateLimit.windowMs, now);

@@ -42,6 +42,8 @@ export const identifier = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/
 const base64 = z.string().min(4).max(16_384).regex(/^[A-Za-z0-9+/]+={0,2}$/, "must be base64");
 const ledger = z.number().int().min(0).max(0xffff_ffff);
 
+export const credentialParams = z.object({ credentialId }).strict();
+export const walletDescriptor = z.object({ address: contractAddress, credentialId, publicKey }).strict();
 export const predictRequest = z.object({ credentialId, publicKey }).strict();
 export const predictResponse = z.object({ address: contractAddress }).strict();
 

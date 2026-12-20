@@ -129,6 +129,7 @@ CREATE TABLE IF NOT EXISTS accounts (
   deploy_tx_hash TEXT,
   created_at     INTEGER NOT NULL
 );
+CREATE INDEX IF NOT EXISTS accounts_by_credential ON accounts (credential_id);
 CREATE TABLE IF NOT EXISTS deploy_requests (
   idempotency_key TEXT PRIMARY KEY,
   request_hash    TEXT NOT NULL,
@@ -532,6 +533,12 @@ export class Store {
 
   getAccount(address: string): AccountRecord | undefined {
     const r = this.db.prepare("SELECT * FROM accounts WHERE address = ?").get(address) as AccountRow | undefined;
+    return r && { address: r.address, credentialId: r.credential_id, publicKey: r.public_key, deployTxHash: r.deploy_tx_hash, createdAt: r.created_at };
+  }
+
+  /** The wallet a passkey credential belongs to (the oldest, if one credential was ever recorded twice). */
+  getAccountByCredential(credentialId: string): AccountRecord | undefined {
+    const r = this.db.prepare("SELECT * FROM accounts WHERE credential_id = ? ORDER BY created_at ASC, address ASC LIMIT 1").get(credentialId) as AccountRow | undefined;
     return r && { address: r.address, credentialId: r.credential_id, publicKey: r.public_key, deployTxHash: r.deploy_tx_hash, createdAt: r.created_at };
   }
 

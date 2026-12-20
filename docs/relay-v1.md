@@ -195,6 +195,8 @@ Every non-2xx response has this body:
 | `HOST`, `PORT` | `127.0.0.1`, `8787` | listen address |
 | `HIY_DB_PATH` | `data/relay.sqlite` | SQLite file (`data/` is git-ignored); `:memory:` for tests |
 | `RATE_LIMIT_WINDOW_MS`, `RATE_LIMIT_PER_IP`, `RATE_LIMIT_PER_ACCOUNT` | `60000`, `120`, `30` | fixed windows, in memory |
+| `WEB_ORIGINS` | `https://hiy-passkey.vercel.app` | browser origins allowed by CORS (exact match; no wildcard; http only for localhost); empty means none |
+| `CREDENTIAL_LOOKUP_PER_IP` | `20` | lookups of `GET /v1/accounts/by-credential/{credentialId}` per client per window |
 | `PREPARED_TTL_SECONDS` | `900` | how long a prepared transfer can be submitted |
 | `SUBMIT_POLL_SECONDS` | `30` | how long `/submit` waits for confirmation |
 | `TRUST_PROXY` | `false` | take the client IP from `X-Forwarded-For`; only behind a proxy that sets it |
@@ -224,3 +226,8 @@ After every rejected case no balance moved. The transfer is still `prepared` unt
 ## Samples
 
 `docs/vectors/relay-v1/` holds one `{ "request", "response" }` file per endpoint, built from the golden vector (`docs/vectors/auth-digest.json`): `predict`, `deploy`, `prepare`, `submit`, `status-success`, `status-failed`, `status-rejected`, `error`. The Swift tests assert the client sends exactly each `request` and decodes each `response`. The relay's tests validate the same files against its request and response schemas.
+
+## Web access (D-114)
+
+- **CORS.** Answers to an origin in `WEB_ORIGINS` carry `Access-Control-Allow-Origin` (that origin, never `*`), `Vary: Origin` and `Access-Control-Expose-Headers: Retry-After`, including errors and 429s. Preflights (`OPTIONS`) from a listed origin get 204 with methods `GET, POST, OPTIONS`, header `Content-Type`, max age 600; from any other origin 403. Credentials are never allowed.
+- **`GET /v1/accounts/by-credential/{credentialId}`.** Recovery on a new browser: finds the wallet whose passkey has this id. Returns only `{address, credentialId, publicKey}`; unknown id is 404 `not_found`; a malformed id is 400. Rate limited per client by `CREDENTIAL_LOOKUP_PER_IP`. The public key and address are already public on the network; the lookup adds nothing that is secret.

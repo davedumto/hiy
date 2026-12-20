@@ -863,3 +863,10 @@
 - **Decision:** CTO. The web is Next.js (App Router, `output: "export"`) with React and TypeScript, not Vite. The site stays fully static: nothing renders on a server, because passkeys, signing and the no-blind-signing guard run in the browser. Routes: `/` (landing), `/app` (the web app), `/invite` (served for `/@{tag}` and `/h/{id}` by `vercel.json` rewrites). The landing page was restyled at the same time (phone mock, feature grid, honeycomb panel, questions).
 - **Consequences:** Next puts small inline scripts in each page, so the deploy lists each by SHA-256 in the content security policy (`ops/web/csp.mjs`); `script-src` never allows `unsafe-inline` or `unsafe-eval`. Web builds are pinned to Node 24 (`.nvmrc`, `engines`), which Vercel also supports; `ops/web/deploy.sh` runs the build under it with `fnm` and uploads the finished site, because Vercel's own build only sees the uploaded folder.
 - **Process (same day):** a git pre-push hook (`.githooks/pre-push`, installed with `ops/dev/install-hooks.sh`) runs `ops/dev/check.sh`: the lints, the relay, `shared/core` and web tests, the type checks, and a test that every shell script runs under bash with `set -euo pipefail`. Test and lint output is never piped through `tail` or `head`, because that hides the exit code.
+
+## D-114: The relay answers browsers, and finds a wallet by passkey id (Part C)
+
+- **Date:** 2026-12-20
+- **Decision:** CTO. The relay allows cross-origin calls from exactly `https://hiy-passkey.vercel.app` (`WEB_ORIGINS`, exact match, no wildcard) and adds `GET /v1/accounts/by-credential/{credentialId}` so a person on a new browser can get back to their Hiy with their passkey. The lookup returns only the public descriptor (address, credential id, public key), is limited per client, and a miss is a plain 404.
+- **Consequences:** Path parameters may now be up to 400 characters, because a credential id can be 64 bytes. The Mac app is unaffected (no Origin header, no CORS headers).
+

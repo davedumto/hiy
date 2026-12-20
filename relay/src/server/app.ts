@@ -22,6 +22,8 @@ import { AskService, SessionService } from "./asks.js";
 import { HiyveService } from "./hiyves.js";
 import { MAX_VOICE_BYTES, VoiceService } from "./voice.js";
 import { TagService } from "./tags.js";
+import { CredentialService } from "./credentials.js";
+import { corsHeaders } from "./cors.js";
 import * as schemas from "./schemas.js";
 import type { Store } from "./store.js";
 import { HiyService } from "./hiys.js";
@@ -67,6 +69,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     logger: deps.logger ?? (config.logLevel === "silent" ? false : { level: config.logLevel }),
     bodyLimit: MAX_BODY_BYTES,
     trustProxy: config.trustProxy,
+    // Credential ids go in the path and can be up to 191 bytes (382 hex characters).
+    maxParamLength: 400,
   });
 
   const ipLimiter = new RateLimiter(config.rateLimit.perIp, config.rateLimit.windowMs, now);
@@ -84,6 +88,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     lookupLimiter: new RateLimiter(config.tags.lookupPerIp, tagWindow, now),
     writeLimiter: new RateLimiter(config.tags.writePerIp, tagWindow, now),
   });
+  const credentials = new CredentialService({ store, limiter: new RateLimiter(config.credentialLookupPerIp, tagWindow, now) });
   const faucet = new FaucetService({ store, chain, mutex, now, config: config.faucet });
   const sessions = new SessionService({ store, chain, now });
   const asks = new AskService({ store, chain, now, limitAccount });
@@ -107,6 +112,17 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     app.decorate("refundJob", new RefundJob(claimService, store, now, (entry, message) => app.log.info(entry, message)));
   }
 
+  // Browser access (D-111): CORS for the configured web origins and no others. First, so a refusal (429, 4xx) carries the
+  // headers too and the page can read it. A preflight is answered here and never reaches a route.
+  app.addHook("onRequest", async (request, reply) => {
+    if (!request.url.startsWith("/v1/")) return;
+    const origin = typeof request.headers.origin === "string" ? request.headers.origin : undefined;
+    const preflight = request.method === "OPTIONS";
+    for (const [name, value] of Object.entries(corsHeaders(origin, config.webOrigins, preflight))) void reply.header(name, value);
+    if (preflight) return reply.code(origin !== undefined && config.webOrigins.includes(origin) ? 204 : 403).send();
+    return undefined;
+  });
+
   // Every /v1 request: the per-IP limit.
   app.addHook("onRequest", async (request) => {
     if (!request.url.startsWith("/v1/")) return;
@@ -127,6 +143,12 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   post("/v1/accounts/deploy", schemas.deployRequest, schemas.deployResponse, (req) => accounts.deploy(req));
   post("/v1/hiys/prepare", schemas.prepareRequest, schemas.prepareResponse, (req) => hiys.prepare(req));
   post("/v1/hiys/submit", schemas.submitRequest, schemas.submitResponse, (req) => hiys.submit(req));
+
+  // The wallet of a passkey (D-106): the public descriptor only, rate limited, nothing else.
+  app.get("/v1/accounts/by-credential/:credentialId", async (request) => {
+    const { credentialId } = parseWith(schemas.credentialParams, request.params);
+    return schemas.walletDescriptor.parse(credentials.lookup(credentialId, request.ip));
+  });
 
   app.get("/v1/hiys", async (request) => {
     const { account } = parseWith(schemas.directHiysQuery, request.query);

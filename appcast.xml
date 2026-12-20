@@ -6,6 +6,14 @@
   <channel>
     <title>Hiy for Mac</title>
     <item>
+      <title>Hiy 0.1.5</title>
+      <pubDate>Sun, 20 Dec 2026 16:07:12 +0000</pubDate>
+      <sparkle:version>20261220155340</sparkle:version>
+      <sparkle:shortVersionString>0.1.5</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <enclosure url="https://github.com/davedumto/hiy/releases/download/v0.1.5/Hiy-0.1.5-mac.dmg" sparkle:edSignature="tjRAb/bAC3pVQ8i2tW17JaYYRv6Lv4WzPQuNZU8K44AzBJ8sBTVKH8f0xV9uFsKLohu8bQ09z/0ireSMYkNyCg==" length="15909773" type="application/octet-stream" />
+    </item>
+    <item>
       <title>Hiy 0.1.4</title>
       <pubDate>Sun, 20 Dec 2026 15:21:21 +0000</pubDate>
       <sparkle:version>20261220145301</sparkle:version>

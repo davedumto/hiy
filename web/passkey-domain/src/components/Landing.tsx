@@ -61,9 +61,7 @@ function Hero() {
           <div className="cta-row"><OpenWeb /><GetMac /></div>
           <p className="note">{t("web.landing.hero.note")}</p>
         </div>
-        <div className="stage" data-stage="hero" data-ry="-0.32" role="img" aria-label={t("web.landing.stage.phone")}>
-          <p className="hint" aria-hidden="true">{t("web.landing.stage.hint")}</p>
-        </div>
+        <div className="stage" data-stage="hero" data-ry="-0.32" role="img" aria-label={t("web.landing.stage.phone")} />
       </div>
     </section>
   );
@@ -73,9 +71,7 @@ function Ways() {
   return (
     <section className="ways" id="ways" aria-labelledby="ways-title">
       <div className="wrap">
-        <div className="stage" data-stage="ways" data-ry="0.34" role="img" aria-label={t("web.landing.stage.ways")}>
-          <p className="hint" aria-hidden="true">{t("web.landing.stage.hint")}</p>
-        </div>
+        <div className="stage" data-stage="ways" data-ry="0.34" role="img" aria-label={t("web.landing.stage.ways")} />
         <div>
           <h2 id="ways-title">{t("web.landing.features.title")}</h2>
           <WaysTabs ways={ways()} label={t("web.landing.ways.label")} />

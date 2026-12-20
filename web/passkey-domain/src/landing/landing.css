@@ -32,7 +32,6 @@ html:has(.lp){scroll-behavior:auto}}
 .lp .lede{margin-top:22px;font-size:19px;color:var(--soft);max-width:30em}
 .lp .stage{position:relative;height:min(78vh,720px);pointer-events:auto;cursor:grab;touch-action:pan-y}
 .lp .stage:active{cursor:grabbing}
-.lp .hint{position:absolute;bottom:-6px;left:0;right:0;text-align:center;font-size:13px;color:var(--mute);pointer-events:none}
 .lp .chip{min-height:44px;padding:0 16px;border-radius:999px;border:1px solid #2A2A2D;background:transparent;font-size:15px;color:var(--soft)}
 .lp .chip[aria-pressed=true]{background:var(--ink);color:#000;border-color:var(--ink);font-weight:650}
 .lp .chip .av{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;margin:0 6px 0 -8px;font-size:12px;font-weight:700;color:#fff}

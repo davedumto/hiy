@@ -84,5 +84,6 @@ Automated, in Node (run first, no browser): `ops/dev/check.sh` (web tests includ
 
 | Date | Chrome | Steps | Result |
 |------|--------|-------|--------|
-| not run | | C.1 to C.15 | UNVERIFIED |
+| 2026-12-20 | Claude in Chrome (founder's Chrome), live site | C.1, C.2 (welcome, invite line, address cleaned), C.9 (26/26), C.11 (service worker activated, manifest "Hiy"), C.14 (no console errors), and a call to the relay from the page (CORS allowed, 404 for an unknown passkey id) | seen: pass |
+| not run | | C.3 to C.8, C.10, C.12, C.13, C.15 (need a passkey prompt, a phone or a second browser) | UNVERIFIED |
 

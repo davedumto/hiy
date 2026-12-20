@@ -316,5 +316,6 @@
   "settings.placeholder.search": "Search: coming after the hackathon. For now, find someone with their @tag when you start a hiy.",
   "notify.hiy.title": "{name} hiy'd you {amount}",
   "notify.ask.title": "{name} asked you for {amount}",
-  "notify.hiy.bodyNoReason": "Open Hiy to see it."
+  "notify.hiy.bodyNoReason": "Open Hiy to see it.",
+  "friendbot.chat.name": "Friendbot"
 }

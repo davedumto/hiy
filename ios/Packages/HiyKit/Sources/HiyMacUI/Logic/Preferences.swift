@@ -16,6 +16,8 @@ public enum PrefKey {
     public static let balanceHidden = "balanceHidden"
     /// The tag this wallet had when the relay last confirmed it. One per wallet: the key ends with the wallet's address.
     public static func rememberedTag(for address: String) -> String { "rememberedTag.\(address)" }
+    /// The test money this wallet was given, as JSON. The relay keeps no record a Mac can list, so this Mac keeps its own.
+    public static func friendbot(for address: String) -> String { "friendbot.\(address)" }
 }
 
 /// Keeps nothing past the process. Tests and previews.

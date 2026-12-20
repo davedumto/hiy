@@ -109,6 +109,8 @@ public final class MenuBarController: NSObject, NSWindowDelegate {
         if panel.isVisible {
             closePanel()
         } else if Date().timeIntervalSince(closedByFocusLossAt) > 0.25 {
+            // Opened from the menu bar: the dropdown starts on the list of chats, not on whichever thread was open last.
+            model.closeThread()
             showPopover()
         }
     }

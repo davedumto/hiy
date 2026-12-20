@@ -785,3 +785,10 @@
 - **Date:** 2026-12-20
 - **Decision:** CTO. Sparkle updates (a new signing key, a new dependency) and end-to-end encrypted chat are post-hackathon. `docs/plans/chat-and-updates.md` keeps the plan. Until then a tester downloads each release by hand. Chat through iCloud (CloudKit, the way Hoy does it) is not possible without the paid Apple Developer Program.
 - **Note:** the repository was made public on 2026-12-20 (it was private when this was written down), so a feed on `raw.githubusercontent.com` would reach testers; that is no longer a reason to wait.
+
+## D-101: The dropdown opens on the list of chats; a received hiy joins the chat with that person
+
+- **Date:** 2026-12-20
+- **Why:** a tester on v0.1.2 saw only the hiys they sent. A hiy received from someone this Mac had paid was filed under a second chat named by the sender's wallet, while the chat that opened held only the sent ones. The relay's own list was correct (checked against the hosted relay: both directions listed). The relay also stamps a direct hiy in milliseconds, which the app read as seconds.
+- **Decision:** CTO. (1) Every hiy with a wallet, sent or received, goes in one chat: the name remembered when this Mac sent, else a remembered face, else the wallet's tag from the relay ("@zoobz"), else the short address. (2) The dropdown opens on a home list (balance, Hiy and Ask, every chat), not on one person's chat; a chat's back button returns to it, and opening the dropdown from the menu bar starts there. Ask from the home list opens the person chooser for an ask. (3) Test money from Friendbot is a "Friendbot hiy'd you $10" card in its own chat and a "From Friendbot" line in the wallet history, never a wallet address. This Mac keeps the grants (the relay has no list of them), so it is not shown on a second Mac or after a reinstall.
+- **Open:** the relay still stamps direct hiys in milliseconds; the app converts. Faucet grants could be listed by the relay later.

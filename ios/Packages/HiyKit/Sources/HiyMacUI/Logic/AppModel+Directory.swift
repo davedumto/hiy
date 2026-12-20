@@ -146,6 +146,7 @@ extension AppModel {
             do {
                 let amount = try await directory.requestTestMoney()
                 self?.testMoney = .received(amount)
+                self?.recordFriendbot(amount)
             } catch {
                 self?.testMoney = .unavailable
             }
@@ -155,6 +156,58 @@ extension AppModel {
     }
 
     public func waitForTestMoney() async { await testMoneyTask?.value }
+
+    // MARK: Friendbot
+
+    /// One grant of test money, remembered on this Mac so it shows as "Friendbot hiy'd you $10" and not as a wallet.
+    struct FriendbotGrant: Codable, Equatable {
+        let id: String
+        let baseUnits: Int64
+        let at: Date
+    }
+
+    private var friendbotGrants: [FriendbotGrant] {
+        guard let address, let text = services.preferences.string(PrefKey.friendbot(for: address.string)), let data = text.data(using: .utf8) else { return [] }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .secondsSince1970
+        return (try? decoder.decode([FriendbotGrant].self, from: data)) ?? []
+    }
+
+    func recordFriendbot(_ amount: USDCAmount) {
+        guard let address else { return }
+        let now = services.now()
+        var grants = friendbotGrants
+        grants.append(FriendbotGrant(id: "friendbot-\(Int(now.timeIntervalSince1970 * 1000))", baseUnits: amount.baseUnits, at: now))
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .secondsSince1970
+        if let data = try? encoder.encode(grants), let text = String(data: data, encoding: .utf8) {
+            services.preferences.setString(text, for: PrefKey.friendbot(for: address.string))
+        }
+        applyFriendbot(now: now)
+    }
+
+    /// Puts the remembered grants into the Friendbot chat and the wallet history. Safe to repeat.
+    func applyFriendbot(now: Date) {
+        let grants = friendbotGrants
+        guard !grants.isEmpty else { return }
+        let name = Copy.text("friendbot.chat.name")
+        let person = Person(id: "friendbot", name: name, tintKey: "Cash", address: nil)
+        ensureConversation(person.id, for: person)
+        var items = threads[person.id] ?? []
+        for grant in grants where !items.contains(where: { $0.id == grant.id }) {
+            guard let amount = try? USDCAmount(baseUnits: grant.baseUnits) else { continue }
+            let card = HiyCard(
+                id: grant.id, direction: .received, counterpart: name, amount: amount, reason: "", status: .received, isSample: false,
+                claimID: nil, heldForNonUser: false, createdAt: grant.at, counterpartTag: nil, txHash: nil, voice: nil)
+            items.append(.day(id: "day-\(grant.id)", label: DayLabel.text(for: grant.at, now: now)))
+            items.append(.hiy(card))
+        }
+        threads[person.id] = items
+        friendbotWalletHistory = grants.reversed().map {
+            WalletEntry(id: "wallet-\($0.id)", day: DayLabel.text(for: $0.at, now: now), title: Copy.text("balance.history.from", ["name": name]), detail: "",
+                        amountText: "+\((try? USDCAmount(baseUnits: $0.baseUnits))?.dollarsDisplay ?? "")", tintKey: "Cash")
+        }
+    }
 
     // MARK: Faces
 
@@ -227,7 +280,7 @@ extension AppModel {
             addressChange = AddressChange(face: known, person: changed)
             return
         }
-        beginHiy(to: person)
+        beginHiy(to: person, mode: payeeMode)
     }
 
     /// The person saw the warning and still wants to hiy the new wallet: the face is updated and the hiy goes on.

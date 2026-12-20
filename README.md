@@ -8,7 +8,7 @@ Hiy makes money feel like something you do together: hiy a friend, ask for money
 
 | Platform | How you get Hiy | Wallet key | Status |
 |---|---|---|---|
-| **Mac** | Download the app from GitHub Releases, then approve it with "Open Anyway" (below) | Touch ID key (Secure Enclave), stays on that Mac | Built for testnet. The release zip builds with `ops/release/build-mac.sh` (docs/releasing.md); not yet published on GitHub Releases. |
+| **Mac** | Download the app from GitHub Releases, then approve it with "Open Anyway" (below) | Touch ID key (Secure Enclave), stays on that Mac | Built for testnet. The release disk image builds with `ops/release/build-mac.sh` (docs/releasing.md) and is on GitHub Releases. |
 | **iPhone** | Open the Hiy web app in Safari and add it to your Home Screen | Passkey (iCloud Keychain) | Planned. Not built. |
 | **Android** | Open the Hiy web app in Chrome and install it | Passkey (Google Password Manager) | Planned. Not built. |
 | **Other computers** | Open the Hiy web app in a browser | Passkey | Planned. Not built. |
@@ -19,8 +19,8 @@ There is no native iPhone, iPad or Android app. Mac and web users will share one
 
 The Mac app is not notarized, because that needs the paid Apple Developer Program. macOS will block it the first time. You approve it once:
 
-1. Download the Hiy zip file from the Releases page (link placeholder: `<GitHub Releases URL, to be added once the first release is published>`) and unzip it.
-2. Move `Hiy.app` to Applications and open it. macOS says it cannot verify the app. Close that message.
+1. Download the Hiy disk image (`Hiy-<version>-mac.dmg`) from the [Releases page](https://github.com/davedumto/hiy/releases) and open it.
+2. Drag `Hiy` onto the Applications shortcut in the window, then open Hiy from Applications. macOS says it cannot verify the app. Close that message.
 3. Open System Settings > Privacy & Security and scroll to the Security section.
 4. Find the message that Hiy was blocked and click **Open Anyway**.
 5. Confirm with Touch ID or your Mac password, then open Hiy again and click **Open**.

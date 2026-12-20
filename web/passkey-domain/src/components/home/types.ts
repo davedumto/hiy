@@ -1,6 +1,6 @@
 import type { SheetMode, VoiceClip } from "../../home/controller.ts";
 import type { Key } from "../../home/amount.ts";
-import type { Ask } from "../../wallet/social.ts";
+import type { Ask, Bill } from "../../wallet/social.ts";
 
 /** Everything the home screen can ask for. The page wires these to the controller; tests wire them to spies. */
 export interface HomeActions {
@@ -24,6 +24,25 @@ export interface HomeActions {
   voiceEnd(): void;
   removeVoice(): void;
   playVoice(id: string): void;
+  // hiyves and bills
+  openHiyve(id: string): void;
+  openNewHiyve(): void;
+  closeNewHiyve(): void;
+  setHiyveName(name: string): void;
+  addMember(tag: string): void;
+  removeMember(address: string): void;
+  submitNewHiyve(): void;
+  openBill(hiyveId: string): void;
+  closeBill(): void;
+  setBillTitle(title: string): void;
+  setBillTotal(total: string): void;
+  toggleOwing(address: string): void;
+  setIncludeMe(on: boolean): void;
+  submitBill(): void;
+  payShare(bill: Bill): void;
+  openPicker(hiyveId: string, mode: SheetMode): void;
+  closePicker(): void;
+  pickMember(address: string): void;
 }
 
 export interface VoiceUi {

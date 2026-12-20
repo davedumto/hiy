@@ -7,13 +7,7 @@ import { DESIGN_SCREENS, SAMPLE_NOW, designState, type DesignScreen } from "../.
 import { parse } from "../../home/amount.ts";
 import { t } from "../../lib/copy.ts";
 import { HomeView } from "./HomeView.tsx";
-import type { HomeActions } from "./types.ts";
-
-const noop = (): void => undefined;
-const actions: HomeActions = {
-  select: noop, openSheet: noop, closeSheet: noop, key: noop, setReason: noop, setMode: noop, submit: noop, find: noop, unlock: noop, payAsk: noop, declineAsk: noop, cancelAsk: noop,
-  dismissSuccess: noop, toggleSound: noop, shareTag: noop, voiceStart: noop, voiceEnd: noop, removeVoice: noop, playVoice: noop,
-};
+import { noopActions } from "./noopActions.ts";
 
 export default function DesignPreview() {
   const [screen, setScreen] = useState<DesignScreen>("list");
@@ -28,7 +22,7 @@ export default function DesignPreview() {
   return (
     <>
       <HomeView
-        state={state} faces={faces} nameOf={(a) => state.tags[a] ?? null} now={SAMPLE_NOW} actions={actions}
+        state={state} faces={faces} nameOf={(a) => state.tags[a] ?? null} now={SAMPLE_NOW} actions={noopActions}
         voice={{ recorder: "idle", problem: null, playing: null, loading: null }} soundOn
         sheetAmount={amount} sheetProblem={state.sheet === null ? null : problem({ amount, balance, mode: state.sheet.mode, self: false })}
       />

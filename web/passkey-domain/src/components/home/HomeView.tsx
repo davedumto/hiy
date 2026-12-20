@@ -8,45 +8,17 @@
 import { useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import type { AmountProblem } from "../../home/amount.ts";
 import { type HomeState, type SheetState } from "../../home/controller.ts";
-import { initialOf, previewText, shortTime, tintIndex } from "../../home/preview.ts";
-import { askStatusKey, hiyStatus, type AskItem, type Face, type HiyItem, type ThreadItem } from "../../home/threads.ts";
+import { Avatar, StatusChip, displayName, type HomeViewProps } from "./parts.tsx";
+import { BillSheet, HiyveThread, MemberPicker, NewHiyveSheet } from "./HiyveViews.tsx";
+import { previewText, shortTime } from "../../home/preview.ts";
+import { askStatusKey, hiyStatus, hiyvePreview, type AskItem, type Face, type HiyItem, type ThreadItem } from "../../home/threads.ts";
 import { clock } from "../../home/voice.ts";
 import { t } from "../../lib/copy.ts";
-import { colors } from "../../lib/tokens.ts";
 import { dollars, formatReadAt } from "../../wallet/format.ts";
-import { BackIcon, BackspaceIcon, GearIcon, MicIcon, PlayIcon, StopIcon } from "../icons.tsx";
-import type { HomeActions, VoiceUi } from "./types.ts";
+import { BackIcon, BackspaceIcon, GearIcon, HiyveIcon, MicIcon, PlayIcon, StopIcon } from "../icons.tsx";
+import type { HomeActions } from "./types.ts";
 
-export interface HomeViewProps {
-  state: HomeState;
-  faces: Face[];
-  nameOf(address: string): string | null;
-  now: number;
-  actions: HomeActions;
-  voice: VoiceUi;
-  soundOn: boolean;
-  /** A short line that comes and goes (the link was copied). */
-  notice?: string | null;
-  /** The amount the sheet would send, and why it cannot yet. */
-  sheetAmount: bigint;
-  sheetProblem: AmountProblem;
-}
-
-const TINTS = colors.tints;
-
-export const displayName = (nameOf: HomeViewProps["nameOf"], address: string): string => nameOf(address) ?? t("balance.history.someone");
-
-// --- small parts -------------------------------------------------------------------------------------------------------
-
-export function Avatar({ address, name, size = "md" }: { address: string; name: string | null; size?: "sm" | "md" | "lg" }): ReactNode {
-  const tint = TINTS[tintIndex(address, TINTS.length)]!;
-  return <span className={`hy-avatar ${size}`} style={{ background: tint }} aria-hidden="true">{initialOf(name)}</span>;
-}
-
-/** A capsule with the state in words (StatusChip). */
-export function StatusChip({ children, tone }: { children: ReactNode; tone?: "plain" | "honey" }): ReactNode {
-  return <span className={`hy-chip${tone === "honey" ? " honey" : ""}`}>{children}</span>;
-}
+export { Avatar, StatusChip, displayName, type HomeViewProps };
 
 // --- the balance, always on screen (BalanceHeader) ---------------------------------------------------------------------
 
@@ -128,11 +100,38 @@ function Sidebar({ props }: { props: HomeViewProps }): ReactNode {
       <Finder state={state} actions={actions} />
       {state.listError !== null && <p className="hy-error" role="alert">{t(state.listError)}</p>}
       <h2 className="hy-section">{t("home.list.title")}</h2>
-      {props.faces.length === 0 ? (
+      {state.hiyves.length > 0 && (
+        <ul className="hy-faces hiyves" aria-label={t("hiy.send.section.hiyves")}>
+          {state.hiyves.map((h) => {
+            const bills = state.bills[h.id] ?? [];
+            const p = hiyvePreview(bills);
+            const open = state.selected?.kind === "hiyve" && state.selected.id === h.id;
+            return (
+              <li key={h.id}>
+                <button type="button" className="hy-row" aria-current={open ? "true" : undefined} onClick={() => actions.openHiyve(h.id)}>
+                  <span className="hy-avatar md square" style={{ background: "var(--brand-gold-fill)" }} aria-hidden="true">{h.name.slice(0, 1).toUpperCase() || "H"}</span>
+                  <span className="hy-row-text">
+                    <span className="hy-row-top"><span className="hy-row-name">{h.name}</span></span>
+                    <span className="hy-row-line">{bills.length === 0 ? t("web.hiyve.members", { count: h.members.length }) : t("home.list.preview.hiyve", { settled: dollars(p.settled), total: dollars(p.total) })}</span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {props.faces.length === 0 && state.hiyves.length === 0 ? (
         <p className="hy-empty">{state.loaded ? (state.me.tag === null ? t("home.list.empty") : t("home.empty.title", { tag: state.me.tag })) : t("web.app.loading")}</p>
       ) : (
         <ul className="hy-faces">{props.faces.map((f) => <ConversationRow key={f.address} face={f} props={props} selected={selected === f.address} />)}</ul>
       )}
+      {state.sessionOpen && (
+        <button type="button" className="hy-row start" onClick={actions.openNewHiyve}>
+          <span className="hy-avatar md ring" aria-hidden="true"><HiyveIcon /></span>
+          <span className="hy-row-text"><span className="hy-row-name">{t("home.actions.hiyve")}</span><span className="hy-row-line">{t("home.actions.hiyve.body")}</span></span>
+        </button>
+      )}
+      {state.notMember && <p className="hy-error" role="alert">{t("web.hiyve.notMember")}</p>}
     </aside>
   );
 }
@@ -385,14 +384,18 @@ function SuccessWave({ props }: { props: HomeViewProps }): ReactNode {
 export function HomeView(props: HomeViewProps): ReactNode {
   const { state } = props;
   const sel = state.selected;
+  const hiyve = sel !== null && sel.kind === "hiyve" ? state.hiyves.find((h) => h.id === sel.id) ?? null : null;
   const face = sel !== null && sel.kind === "face" ? props.faces.find((f) => f.address === sel.address) ?? { address: sel.address, items: [], lastAtMs: 0 } : null;
   return (
-    <main id="main" className="hy-home" data-pane={face === null ? "list" : "thread"}>
+    <main id="main" className="hy-home" data-pane={face === null && hiyve === null ? "list" : "thread"}>
       <Sidebar props={props} />
       <div className="hy-main">
-        {face !== null ? <Thread face={face} props={props} /> : <p className="hy-pick">{t("web.home.find.title")}</p>}
+        {face !== null ? <Thread face={face} props={props} /> : hiyve !== null ? <HiyveThread hiyve={hiyve} props={props} /> : <p className="hy-pick">{t("web.home.find.title")}</p>}
       </div>
       {props.notice != null && <p className="hy-toast" role="status">{props.notice}</p>}
+      {state.newHiyve !== null && <NewHiyveSheet draft={state.newHiyve} props={props} />}
+      {state.billSheet !== null && <BillSheet sheet={state.billSheet} state={state} props={props} />}
+      {state.picker !== null && state.hiyves.some((h) => h.id === state.picker!.hiyveId) && <MemberPicker hiyve={state.hiyves.find((h) => h.id === state.picker!.hiyveId)!} props={props} />}
       {state.sheet !== null && <AmountSheet sheet={state.sheet} props={props} />}
       {state.success !== null && <SuccessWave props={props} />}
     </main>

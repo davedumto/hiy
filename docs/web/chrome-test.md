@@ -113,3 +113,21 @@ Other person for every step: the dev friend `@hiy_friend` (the founder's Mac, or
 |------|--------|-------|--------|
 | 2026-12-20 | Claude in Chrome, local static export | D.1 (desktop shape only; the window would not go narrower than 500 px), sheet rendering | looks right |
 | not run | | D.2 to D.12 (passkey, microphone, second person) | UNVERIFIED |
+
+## Part E: hiyves and bills
+
+Design page: `/design?screen=hiyve|hiyve-new|bill-sheet|picker` (sample data).
+
+| # | URL | Do | Expected |
+|---|-----|----|----------|
+| E.1 | `/app`, after turning on asks and voice notes (D.6) | Look at the bottom of the list | "Start a hiyve · Pay a bill together." (only after the day's session is on). |
+| E.2 | same | Tap it, name it, add `hiy_friend` by @tag, "Open the hiyve". **[FOUNDER: Face ID if the session is not on yet]** | The hiyve opens: a honeycomb of 2 cells, "2 in the hiyve", "Share a bill". Unknown tag: "No one has @..."; your own tag: "That's your own Hiy". |
+| E.3 | same | Share a bill: "Internet", 10, who shares: the friend ticked, "I'm sharing it too" ticked, Share it | A bill card: $10.00, honeycomb of the people who owe, "$0.00 of $5.00 settled" (the share of everyone who owes; your own share is yours to settle with yourself). |
+| E.4 | friend's Mac | Open the hiyve, "Pay my $5.00" | Within 8 s the web shows the friend's cell turn honey, "$5.00 of $5.00 settled", and "Sweet. Everyone's in." Honey appears only once the relay has the transaction. |
+| E.5 | friend's Mac | Create a hiyve with you and a bill | Within 8 s it appears in your list; "Pay my $N" opens a locked amount sheet; **[FOUNDER: Face ID]** pay; the card shows "Paid ✓" and both Macs and web show your cell honey. |
+| E.6 | inside a hiyve | Hiy or Ask | "Who in {name}?" lists the other members only; choosing one opens the amount sheet. |
+| E.7 | `/h/<a hiyve id you are in>`, "Continue on the web" | Open | After the passkey and the day's session, that hiyve opens. A hiyve you are not in: "You're not in this hiyve yet. Ask whoever made it to add your @tag." |
+
+| Date | Chrome | Steps | Result |
+|------|--------|-------|--------|
+| not run | | E.1 to E.7 (passkey, second person) | UNVERIFIED |

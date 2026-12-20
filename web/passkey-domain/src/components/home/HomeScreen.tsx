@@ -101,10 +101,11 @@ export default function HomeScreen({ wallet, tag, invite }: { wallet: StoredWall
 
   // A person's invite link opens their thread once, after the lists are first read.
   useEffect(() => {
-    if (invite.kind !== "person" || invited.current || !state.loaded) return;
-    invited.current = true;
-    void home.find(invite.tag);
-  }, [invite, state.loaded, home]);
+    if (invited.current || !state.loaded || invite.kind === "invalid") return;
+    if (invite.kind === "person") { invited.current = true; void home.find(invite.tag); return; }
+    // A hiyve's link needs the day's session to read hiyves; it waits until the person has turned that on.
+    if (state.sessionOpen) { invited.current = true; home.openHiyve(invite.id); }
+  }, [invite, state.loaded, state.sessionOpen, home]);
 
   // The success screen leaves by itself.
   useEffect(() => {
@@ -167,6 +168,24 @@ export default function HomeScreen({ wallet, tag, invite }: { wallet: StoredWall
       );
     },
     removeVoice: () => home.setVoice(null),
+    openHiyve: (id) => { stopAudio(); home.openHiyve(id); },
+    openNewHiyve: () => home.openNewHiyve(),
+    closeNewHiyve: () => home.closeNewHiyve(),
+    setHiyveName: (name) => home.setHiyveName(name),
+    addMember: (tag) => void home.addMember(tag),
+    removeMember: (address) => home.removeMember(address),
+    submitNewHiyve: () => void home.submitNewHiyve(),
+    openBill: (id) => home.openBill(id),
+    closeBill: () => home.closeBill(),
+    setBillTitle: (v) => home.setBillTitle(v),
+    setBillTotal: (v) => home.setBillTotal(v),
+    toggleOwing: (a) => home.toggleOwing(a),
+    setIncludeMe: (on) => home.setIncludeMe(on),
+    submitBill: () => void home.submitBill(),
+    payShare: (bill) => home.payShare(bill),
+    openPicker: (id, mode) => home.openPicker(id, mode),
+    closePicker: () => home.closePicker(),
+    pickMember: (a) => home.pickMember(a),
     playVoice: (id) => {
       if (audio.current !== null) {
         const same = voice.playing === id;

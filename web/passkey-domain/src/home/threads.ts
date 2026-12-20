@@ -80,9 +80,13 @@ export interface BillProgress {
   settled: boolean;
 }
 
-/** Progress of one bill. Honey is only for a share with a confirmed on-chain payment (a `paidTxHash`), never for a claim alone. */
+/**
+ * Progress of one bill. Honey is only for a share with a confirmed on-chain payment (a `paidTxHash`), never for a claim alone,
+ * with one exception: the person who made the bill paid all of it up front, so their own share is paid from the start and has no
+ * hiy to confirm (the relay marks it paid when the bill is made).
+ */
 export function billProgress(bill: Bill): BillProgress {
-  const confirmed = bill.shares.filter((s) => s.state === "paid" && s.paidTxHash !== null);
+  const confirmed = bill.shares.filter((s) => s.state === "paid" && (s.paidTxHash !== null || s.address === bill.creator));
   return {
     collected: confirmed.reduce((sum, s) => sum + s.amount, 0n),
     total: bill.shares.reduce((sum, s) => sum + s.amount, 0n),

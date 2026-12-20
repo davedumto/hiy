@@ -7,6 +7,11 @@ export function dollars(base: bigint): string {
   return text.includes(".") ? text : `${text}.00`;
 }
 
+/** A share of a bill, as cents: "$3.33" for 3.3333333 (rounded down; the exact amount is what is paid). A whole bill shows as "$10.00". */
+export function dollarsToCents(base: bigint): string {
+  return dollars(base - (base % 100_000n));
+}
+
 /** When a balance was read: the time today, the date and time on another day. `timeZone` is for tests. */
 export function formatReadAt(readAt: number, now: number, locale?: string, timeZone?: string): string {
   const zone = timeZone === undefined ? {} : { timeZone };

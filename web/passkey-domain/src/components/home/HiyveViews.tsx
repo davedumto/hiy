@@ -6,7 +6,7 @@ import type { BillSheetState, HomeState, NewHiyveState } from "../../home/contro
 import { billProgress, hiyveMembersExcept, myShare } from "../../home/threads.ts";
 import { shortTime } from "../../home/preview.ts";
 import { t } from "../../lib/copy.ts";
-import { dollars } from "../../wallet/format.ts";
+import { dollars, dollarsToCents } from "../../wallet/format.ts";
 import type { Bill, Hiyve } from "../../wallet/social.ts";
 import { BackIcon } from "../icons.tsx";
 import { Avatar, StatusChip, displayName, type HomeViewProps } from "./parts.tsx";
@@ -51,12 +51,12 @@ function BillCardView({ bill, props }: { bill: Bill; props: HomeViewProps }): Re
       <p className="hy-card-amount">{dollars(bill.total)}</p>
       <p className="hy-card-title">{bill.title}</p>
       <Honeycomb people={p.owing} paid={paidSet} />
-      <div className="hy-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-label={t("hiyve.card.progress", { settled: dollars(p.collected), total: dollars(p.total) })}><i style={{ width: `${percent}%` }} /></div>
-      <p className="hy-card-note">{t("hiyve.card.progress", { settled: dollars(p.collected), total: dollars(p.total) })}</p>
+      <div className="hy-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-label={t("hiyve.card.progress", { settled: dollarsToCents(p.collected), total: dollarsToCents(p.total) })}><i style={{ width: `${percent}%` }} /></div>
+      <p className="hy-card-note">{t("hiyve.card.progress", { settled: dollarsToCents(p.collected), total: dollarsToCents(p.total) })}</p>
       {p.settled && <><p className="hy-card-title">{t("hiyve.settled.title")}</p><p className="hy-card-note">{t("hiyve.settled.body", { title: bill.title })}</p></>}
       <footer className="hy-card-foot">
         {mine !== null && bill.creator !== me
-          ? <button type="button" className="hy-pill primary" onClick={() => props.actions.payShare(bill)}>{t("hiyve.card.pay", { amount: dollars(mine) })}</button>
+          ? <button type="button" className="hy-pill primary" onClick={() => props.actions.payShare(bill)}>{t("hiyve.card.pay", { amount: dollarsToCents(mine) })}</button>
           : iPaid ? <StatusChip>{t("hiyve.card.paid")}</StatusChip> : <StatusChip>{p.settled ? t("hiyve.card.paid") : t("hiyve.live.waiting", { count: p.owing.length - p.paid.length })}</StatusChip>}
         <time>{shortTime(bill.createdAt * 1000, props.now)}</time>
       </footer>

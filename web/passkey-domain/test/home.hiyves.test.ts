@@ -9,10 +9,11 @@ import { HomeView } from "../src/components/home/HomeView.tsx";
 import { noopActions } from "../src/components/home/noopActions.ts";
 import { HomeController, hiyveFailureKey } from "../src/home/controller.ts";
 import { DESIGN_SCREENS, SAMPLE_NOW, designState } from "../src/home/fixtures.ts";
-import { buildFaces } from "../src/home/threads.ts";
+import { billProgress, buildFaces, myShare } from "../src/home/threads.ts";
 import type { AuthDigestVectors } from "../src/selfcheck/selfcheck.ts";
 import { ActionError, VALIDITY_LEDGERS, WalletActions } from "../src/wallet/actions.ts";
 import { memoryTextStore } from "../src/wallet/balance.ts";
+import { dollarsToCents } from "../src/wallet/format.ts";
 import { USDC_ID, VERIFIER_ID } from "../src/wallet/config.ts";
 import { RelayError } from "../src/wallet/relayClient.ts";
 import type { Bill, Hiyve } from "../src/wallet/social.ts";
@@ -301,5 +302,48 @@ describe("hiyve screens", () => {
       assert.deepEqual(bannedWordsIn(x), [], `${name}: ${x}`);
       assert.equal(/\{[a-z]+\}/i.test(x), false, x);
     }
+  });
+});
+
+describe("the person who made the bill (a bug found in testing)", () => {
+  const CREATOR = "CCREATOR";
+  const bill = (shares: Bill["shares"], state: Bill["state"] = "open"): Bill => ({ id: "b1", hiyveId: "h1", creator: CREATOR, title: "nepa", total: 10_0000000n, state, createdAt: 1, settledAt: null, shares });
+  const third = 3_3333333n;
+
+  it("their own share counts as paid from the start, even with no hiy to point to: 1 of 3 paid is $3.33 of $10.00", () => {
+    const b = bill([
+      { address: CREATOR, amount: 3_3333334n, state: "paid", paidTxHash: null },
+      { address: "CA", amount: third, state: "unpaid", paidTxHash: null },
+      { address: "CB", amount: third, state: "unpaid", paidTxHash: null },
+    ]);
+    const p = billProgress(b);
+    assert.equal(p.collected, 3_3333334n);
+    assert.deepEqual(p.paid, [CREATOR]);
+    assert.equal(p.total, 10_0000000n);
+  });
+
+  it("the screenshot's bill: creator's share plus one member's paid share is two thirds, and the last member is still owed", () => {
+    const b = bill([
+      { address: CREATOR, amount: 3_3333334n, state: "paid", paidTxHash: null },
+      { address: "CA", amount: third, state: "paid", paidTxHash: "aa".repeat(32) },
+      { address: "CB", amount: third, state: "unpaid", paidTxHash: null },
+    ]);
+    const p = billProgress(b);
+    assert.equal(p.collected, 6_6666667n);
+    assert.deepEqual(p.paid.sort(), [CREATOR, "CA"].sort());
+    assert.equal(myShare(b, CREATOR), null, "the creator owes nothing: there is no button to pay");
+    assert.equal(myShare(b, "CB"), third);
+  });
+
+  it("someone else's 'paid' with no transaction is still not counted (honey needs the chain)", () => {
+    const p = billProgress(bill([{ address: CREATOR, amount: 5_0000000n, state: "paid", paidTxHash: null }, { address: "CA", amount: 5_0000000n, state: "paid", paidTxHash: null }]));
+    assert.equal(p.collected, 5_0000000n);
+  });
+
+  it("amounts in progress lines show cents: $3.33, never $3.3333333; a whole bill shows $10.00", () => {
+    assert.equal(dollarsToCents(3_3333333n), "$3.33");
+    assert.equal(dollarsToCents(6_6666667n), "$6.66");
+    assert.equal(dollarsToCents(10_0000000n), "$10.00");
+    assert.equal(dollarsToCents(0n), "$0.00");
   });
 });

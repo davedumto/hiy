@@ -15,7 +15,7 @@ import { previewText, shortTime } from "../../home/preview.ts";
 import { askStatusKey, hiyStatus, hiyvePreview, type AskItem, type Face, type HiyItem, type ThreadItem } from "../../home/threads.ts";
 import { clock } from "../../home/voice.ts";
 import { t } from "../../lib/copy.ts";
-import { dollars, formatReadAt } from "../../wallet/format.ts";
+import { dollars, dollarsToCents, formatReadAt } from "../../wallet/format.ts";
 import { BackIcon, BackspaceIcon, GearIcon, HiyveIcon, MicIcon, PlayIcon, StopIcon } from "../icons.tsx";
 import type { HomeActions } from "./types.ts";
 
@@ -120,7 +120,7 @@ function Sidebar({ props }: { props: HomeViewProps }): ReactNode {
                   <span className="hy-avatar md square" style={{ background: "var(--brand-gold-fill)" }} aria-hidden="true">{h.name.slice(0, 1).toUpperCase() || "H"}</span>
                   <span className="hy-row-text">
                     <span className="hy-row-top"><span className="hy-row-name">{h.name}</span></span>
-                    <span className="hy-row-line">{bills.length === 0 ? t("web.hiyve.members", { count: h.members.length }) : t("home.list.preview.hiyve", { settled: dollars(p.settled), total: dollars(p.total) })}</span>
+                    <span className="hy-row-line">{bills.length === 0 ? t("web.hiyve.members", { count: h.members.length }) : t("home.list.preview.hiyve", { settled: dollarsToCents(p.settled), total: dollarsToCents(p.total) })}</span>
                   </span>
                 </button>
               </li>

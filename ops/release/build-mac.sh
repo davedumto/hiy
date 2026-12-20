@@ -23,6 +23,8 @@ version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$app/C
 codesign --verify --deep --strict "$app"
 sig=$(codesign -dv "$app" 2>&1 | sed -n 's/^Signature=//p')
 [ "$sig" = "adhoc" ] || { echo "expected an ad hoc signature, got: $sig" >&2; exit 1; }
+# The code identity must match the last published release, or a wallet made by that version may not open (docs/ops/upgrade-safety.md).
+"$here/check-identity.sh" "$app"
 # Nothing in the bundle may point back at this machine or this account.
 if grep -rIl "$HOME" "$app" >/dev/null 2>&1; then echo "the bundle mentions $HOME" >&2; exit 1; fi
 

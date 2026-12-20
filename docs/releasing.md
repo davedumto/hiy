@@ -12,6 +12,17 @@ What was checked on 2026-12-20 for `Hiy-0.1.1-mac.dmg` (14 MB): both architectur
 
 **Not verified:** running the disk image on a second Mac (that is `docs/second-mac-test.md`), a Mac without Touch ID or without the Secure Enclave, and macOS versions other than this one.
 
+## Upgrade test (required for every release)
+
+A release must open the wallet the previous release made (`docs/ops/upgrade-safety.md` says why). Nothing is published until this passes, and the result goes in the release record at the bottom of that file.
+
+1. `ops/release/check-identity.sh <new Hiy.app>` passes (the build script already ran it). If it fails, stop: read upgrade-safety.md.
+2. Keep the previous release's app (download it from the Releases page, never from a build folder) and back up the container: copy `~/Library/Containers/app.hiy.mac/Data/Library/Application Support/hiy` and `Preferences/app.hiy.mac.plist` to a private folder.
+3. Quit Hiy. Open the **previous** release. Note the wallet address, the balance and the tag (`cd relay && npm run wallet:status -- <C address> <relay url>`) and that the history shows.
+4. Quit it. Open the **new** build from the disk image, the way a tester would. Check: same address, same balance, tag `@name` still reserved, history intact, no macOS message about accessing data from other apps, the relay log shows the deploy and the polling for the same address.
+5. In the new build make a hiy to the dev friend (`docs/dev-friend.md`) with Touch ID. It must send, and `npm run dev:friend -- status` must show it arrived.
+6. Compare the three container files (descriptor, key file, faces) with the backup: unchanged except for what the new build wrote on purpose.
+
 ## Publish (you do this; nothing here publishes)
 
     cd build/release

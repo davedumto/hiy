@@ -22,7 +22,7 @@ There is no screen in Part A, so there is no real-browser step yet. What runs no
 |---|---------|----------|
 | A.1 | `cd shared/core && npm test` | every test passes; the last line before the summary reads `vector assertions byte-equal in shared/core: N/N` |
 | A.2 | `cd shared/core && npm run typecheck` | no output |
-| A.3 | `cd relay && npm run lint:copy` | copy, glossary, key, sync, spray all `0` |
+| A.3 | `cd relay && npm run lint:copy` | every line of the report ends in `0` |
 
 What only a real browser can prove, and where it is scheduled:
 

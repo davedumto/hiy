@@ -247,6 +247,11 @@ public final class AppModel {
     /// Told when the person asks "Check for Updates…".
     public var onCheckForUpdates: (@MainActor () -> Void)?
 
+    /// True when the app can look for updates (a running app; not tests or previews).
+    public var canCheckForUpdates: Bool { onCheckForUpdates != nil }
+    /// "0.1.4", from the app's own Info.plist; nil where there is none (tests).
+    public var appVersion: String? { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String }
+
     public func updateIsReady(version: String) { updateReady = version }
     public func installUpdate() { onInstallUpdate?() }
 

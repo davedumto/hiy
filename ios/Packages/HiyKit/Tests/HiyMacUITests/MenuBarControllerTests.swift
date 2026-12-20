@@ -256,6 +256,7 @@ final class MenuBarControllerTests: XCTestCase {
         let updater = FakeUpdater()
         let model = try await controllerWithUpdater(updater)
         XCTAssertNil(model.updateReady, "nothing is announced before an update is downloaded")
+        XCTAssertTrue(model.canCheckForUpdates, "Settings offers Check for Updates when there is an updater")
         updater.onUpdateReady?("0.1.5")
         XCTAssertEqual(model.updateReady, "0.1.5")
         model.installUpdate()
@@ -274,6 +275,7 @@ final class MenuBarControllerTests: XCTestCase {
         model.installUpdate()
         model.onCheckForUpdates?()
         XCTAssertNil(model.updateReady)
+        XCTAssertFalse(model.canCheckForUpdates, "no updater, no row in Settings")
     }
 
     func testOnboardingTakesTheFullHeightEvenAfterAShortScreen() async throws {

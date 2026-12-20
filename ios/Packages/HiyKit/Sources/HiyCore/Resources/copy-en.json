@@ -321,5 +321,8 @@
   "update.banner.title": "Hiy {version} is ready",
   "update.banner.restart": "Restart to update",
   "menu.item.checkUpdates": "Check for Updates…",
-  "menu.item.updateReady": "Restart to Update to {version}"
+  "menu.item.updateReady": "Restart to Update to {version}",
+  "settings.list.checkUpdates": "Check for Updates",
+  "settings.list.updateReady": "Restart to update to {version}",
+  "settings.about.version": "Version {version}"
 }

@@ -132,6 +132,14 @@ final class SnapshotTests: XCTestCase {
         try render(PopoverRootView(model: m), size: PopoverRootView.size, name: "popover-thread-real-no-note-box")
     }
 
+    /// Settings with the update row (an updater is running).
+    func testSettingsShowsCheckForUpdates() async throws {
+        let m = try await ModelFixture.model(balance: ScriptedBalance([.value("29")]))
+        m.onCheckForUpdates = {}
+        m.push(.settings)
+        try render(PopoverRootView(model: m), size: PopoverRootView.size, name: "popover-settings-updates")
+    }
+
     /// A thread longer than the screen: the messages fade out under the balance card instead of meeting it in a hard line.
     func testLongThreadFadesUnderTheBalanceCard() async throws {
         let m = try await ModelFixture.model(balance: ScriptedBalance([.value("24.5")]))

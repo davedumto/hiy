@@ -32,6 +32,12 @@ record "$sha" pass "identity_check=fail";        expect_refuse "a failed identit
 record "$sha" pass "container_files=fail";       expect_refuse "changed wallet files"
 record "$sha" pass "owner_record=";              expect_refuse "an empty owner record"
 record "$sha" pass "version=9.9.8";              expect_refuse "a record for another version"
+# A waiver needs a named person and a reason, never covers the identity or signature checks, and always warns.
+record "$sha" waived;                            expect_refuse "a waived check with nobody named"
+record "$sha" waived "waived_by=x";              expect_refuse "a waiver with no reason"
+record "$sha" waived; printf 'waived_by=CTO\nwaived_reason=because\n' >> "$t/9.9.9.txt"
+"$here/check-record.sh" 9.9.9 "$t/Hiy-9.9.9-mac.dmg" "$t" >"$t/out" 2>&1; grep -q "WAIVED by CTO" "$t/out" || { echo "FAIL: a waiver passed without a warning"; exit 1; }; passed=$((passed + 1))
+sed -i '' "s/^signature=.*/signature=waived/" "$t/9.9.9.txt";      expect_refuse "a waived signature check"
 printf 'changed' >> "$t/Hiy-9.9.9-mac.dmg"; record "$sha" pass; expect_refuse "an image changed after its test"
 
 # The publish script stops before touching anything when there is no image.

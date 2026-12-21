@@ -1,0 +1,12 @@
+version=0.1.6
+dmg_sha256=132da66305d6d6191c86d7faaf141bc83a1adcf71ca8c1355affa40f2ec5c031
+date_utc=2026-12-21T02:35:45Z
+git_head=2e3720a
+identity_check=pass
+signature=pass
+container_files=waived
+owner_record=waived
+wallet_status=waived
+touch_id_sent=waived
+waived_by=David (CTO), by instruction in chat
+waived_reason=CTO instructed publishing 0.1.6 without the person-run upgrade test

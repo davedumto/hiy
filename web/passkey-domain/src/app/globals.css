@@ -17,6 +17,8 @@ body {
   font: 400 1.0625rem/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
+  /* A short page still reaches the bottom of the screen: the footer takes the leftover space above it. */
+  min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column;
 }
 a { color: inherit; }
 h1, h2, h3, p, ul, ol, figure { margin: 0; }
@@ -67,7 +69,7 @@ h3 { font-size: 1.1875rem; font-weight: var(--type-weight-button); letter-spacin
 .note { margin-top: 1.5rem; color: var(--text-secondary); max-width: 32rem; }
 
 /* ---- footer ---- */
-.foot { border-top: 1px solid var(--surface-divider); background: var(--deep); }
+.foot { margin-top: auto; border-top: 1px solid var(--surface-divider); background: var(--deep); }
 .foot-inner { width: min(100% - 2.5rem, var(--measure)); margin-inline: auto; padding-block: 2.5rem 3rem; display: grid; gap: 0.6rem; color: var(--text-secondary); font-size: var(--type-size-small); }
 .foot-brand { display: inline-flex; align-items: center; gap: 0.5rem; color: var(--text-primary); font-weight: var(--type-weight-button); font-size: 1rem; }
 .foot-links { display: flex; gap: 1.25rem; flex-wrap: wrap; }

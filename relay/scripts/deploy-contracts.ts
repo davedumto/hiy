@@ -12,78 +12,15 @@
  * Run:    cd relay && npm run deploy:contracts
  * Redo:   npm run deploy:contracts -- --force   (otherwise an intact deployment is left alone)
  */
-import { createHash, randomBytes } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { Address, Keypair, Operation, scValToNative, xdr } from "@stellar/stellar-sdk";
-import {
-  DEPLOYMENTS_PATH,
-  WASM_DIR,
-  readDeployments,
-  type DeployedContract,
-  type DeployedWasm,
-  type Deployments,
-} from "../src/deployments.js";
-import {
-  connect,
-  contractInstanceExists,
-  describeError,
-  invokeSoroban,
-  loadEnv,
-  relayKeypair,
-  type Network,
-} from "../src/stellar.js";
+import { randomBytes } from "node:crypto";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { Address, xdr } from "@stellar/stellar-sdk";
+import { DEPLOYMENTS_PATH, WASM_DIR, readDeployments, type Deployments } from "../src/deployments.js";
+import { connect, contractInstanceExists, describeError, loadEnv, relayKeypair, type Network } from "../src/stellar.js";
+import { OZ, deployContract as deploy, loadWasmFrom, uploadWasm as upload, type WasmFile } from "./lib/deploy.js";
 
-const OZ = {
-  repository: "https://github.com/OpenZeppelin/stellar-contracts",
-  tag: "v0.8.0",
-  commit: "ddc327eb92d63709436da3a8455f641c2d5476c5",
-} as const;
-
-interface WasmFile {
-  file: string;
-  bytes: Buffer;
-  hash: string;
-}
-
-function loadWasm(file: string): WasmFile {
-  const path = join(WASM_DIR, file);
-  if (!existsSync(path)) throw new Error(`missing ${path}. Build first: cd contracts && stellar contract build`);
-  const bytes = readFileSync(path);
-  return { file, bytes, hash: createHash("sha256").update(bytes).digest("hex") };
-}
-
-async function uploadWasm(net: Network, relay: Keypair, wasm: WasmFile): Promise<DeployedWasm> {
-  const sent = await invokeSoroban(net, relay, Operation.uploadContractWasm({ wasm: wasm.bytes }));
-  const returned = sent.returnValue ? Buffer.from(scValToNative(sent.returnValue) as Uint8Array).toString("hex") : undefined;
-  if (returned !== wasm.hash) {
-    throw new Error(`upload of ${wasm.file} returned hash ${returned}, expected local sha256 ${wasm.hash}`);
-  }
-  console.log(`uploaded ${wasm.file} hash=${wasm.hash} tx=${sent.hash}`);
-  return { wasmHash: wasm.hash, wasmFile: wasm.file, wasmBytes: wasm.bytes.length, uploadTx: sent.hash };
-}
-
-async function deployContract(
-  net: Network,
-  relay: Keypair,
-  uploaded: DeployedWasm,
-  constructorArgs: xdr.ScVal[],
-): Promise<DeployedContract> {
-  const sent = await invokeSoroban(
-    net,
-    relay,
-    Operation.createCustomContract({
-      address: new Address(relay.publicKey()),
-      wasmHash: Buffer.from(uploaded.wasmHash, "hex"),
-      salt: randomBytes(32),
-      constructorArgs,
-    }),
-  );
-  if (!sent.returnValue) throw new Error("deploy returned no value");
-  const id = Address.fromScVal(sent.returnValue).toString();
-  console.log(`deployed ${uploaded.wasmFile} id=${id} tx=${sent.hash}`);
-  return { ...uploaded, id, deployTx: sent.hash };
-}
+const loadWasm = (file: string): WasmFile => loadWasmFrom(WASM_DIR, file, "Build first: cd contracts && stellar contract build");
 
 /** True if the recorded deployment still matches the local wasm and both contracts are live. */
 async function deploymentIsIntact(net: Network, wasm: Record<string, WasmFile>): Promise<boolean> {
@@ -124,11 +61,9 @@ async function main(): Promise<void> {
   }
 
   console.log(`deployer (relay): ${relay.publicKey()}`);
-  const account = await uploadWasm(net, relay, wasm.account);
-  const verifier = await deployContract(net, relay, await uploadWasm(net, relay, wasm.verifier), []);
-  const factory = await deployContract(net, relay, await uploadWasm(net, relay, wasm.factory), [
-    xdr.ScVal.scvBytes(Buffer.from(account.wasmHash, "hex")),
-  ]);
+  const account = await upload(net, relay, wasm.account);
+  const verifier = await deploy(net, relay, await upload(net, relay, wasm.verifier), [], randomBytes(32));
+  const factory = await deploy(net, relay, await upload(net, relay, wasm.factory), [xdr.ScVal.scvBytes(Buffer.from(account.wasmHash, "hex"))], randomBytes(32));
 
   // A forced redeploy of the account contracts leaves a deployed escrow alone (it is independent of them).
   let escrow: Deployments["contracts"]["escrow"];

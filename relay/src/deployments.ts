@@ -6,6 +6,9 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 export const DEPLOYMENTS_PATH = fileURLToPath(new URL("../../contracts/deployments/testnet.json", import.meta.url));
+export const MAINNET_DEPLOYMENTS_PATH = fileURLToPath(new URL("../../contracts/deployments/mainnet.json", import.meta.url));
+/** The content-addressed wasm copies that were deployed, named by hash (what mainnet is deployed from). */
+export const RECORDED_WASM_DIR = fileURLToPath(new URL("../../contracts/deployments/wasm/", import.meta.url));
 export const WASM_DIR = fileURLToPath(new URL("../../contracts/target/wasm32v1-none/release/", import.meta.url));
 
 export interface DeployedWasm {
@@ -23,7 +26,7 @@ export interface DeployedContract extends DeployedWasm {
 }
 
 export interface Deployments {
-  network: "testnet";
+  network: "testnet" | "mainnet";
   networkPassphrase: string;
   deployedAt: string;
   /** Public key of the relay account that uploaded and deployed everything. */
@@ -43,19 +46,20 @@ const HEX64 = /^[0-9a-f]{64}$/;
 const CONTRACT_ID = /^C[A-Z2-7]{55}$/;
 
 /** Reads and validates the deployments file. Throws a specific message for anything malformed. */
-export function readDeployments(path: string = DEPLOYMENTS_PATH): Deployments {
+export function readDeployments(path: string = DEPLOYMENTS_PATH, network: Deployments["network"] = "testnet"): Deployments {
   let parsed: unknown;
   try {
     parsed = JSON.parse(readFileSync(path, "utf8"));
   } catch (e) {
     throw new Error(`cannot read ${path}: ${(e as Error).message}. Run \`npm run deploy:contracts\`.`);
   }
-  return validateDeployments(parsed);
+  return validateDeployments(parsed, network);
 }
 
-export function validateDeployments(value: unknown): Deployments {
+export function validateDeployments(value: unknown, network: Deployments["network"] = "testnet"): Deployments {
   const d = value as Partial<Deployments> | null;
-  if (!d || typeof d !== "object" || d.network !== "testnet") throw new Error("deployments: network must be testnet");
+  if (!d || typeof d !== "object" || d.network !== network) throw new Error(`deployments: network must be ${network}`);
+  if (network === "mainnet" && d.contracts?.escrow !== undefined) throw new Error("deployments: mainnet has no claim escrow (D-123)");
   const c = d.contracts;
   if (!c) throw new Error("deployments: missing contracts");
   for (const [name, contract] of [

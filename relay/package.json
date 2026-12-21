@@ -26,7 +26,10 @@
     "e2e": "tsx scripts/e2e-smart-account.ts",
     "vectors:address": "tsx scripts/address-vectors.ts",
     "fund:wallet": "tsx scripts/fund-wallet.ts",
-    "ramp:inbox:testnet": "tsx scripts/ramp-inbox-testnet.ts"
+    "ramp:inbox:testnet": "tsx scripts/ramp-inbox-testnet.ts",
+    "budget:mainnet": "tsx scripts/mainnet-budget.ts",
+    "deploy:contracts:mainnet": "tsx scripts/deploy-contracts-mainnet.ts",
+    "keys:mainnet": "tsx scripts/mainnet-keys.ts"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "^17.5.0",

@@ -990,3 +990,13 @@
   - **K3** `LINQ_API_KEY`, `LINQ_WEBHOOK_SECRET`, the inbox secret key and every mainnet relay key live only in Railway or a local gitignored `.env`. They are never printed, logged or committed. The founder sets them; the repo lists variable names only.
   - **K5** The NIN is passed to Linq for KYC and is never stored by Hiy: only the KYC status is. Bank details are stored as a masked label only. The customer email must be the user's real email (Linq requires it) and is stored only for the `customerRef` mapping.
 
+
+## D-127: Mainnet contract deployment is gated and reproducible
+
+- **Date:** 2026-12-21
+- **Decision:** CTO (Part C of the Linq and mainnet brief).
+  - The WebAuthn verifier and the account factory go to mainnet from the exact wasm already on testnet: `scripts/deploy-contracts-mainnet.ts` reads the hash-named copies in `contracts/deployments/wasm/` and refuses unless every hash equals the one in `testnet.json`. The account wasm is uploaded only. The claim escrow is not deployed (D-123); `readDeployments(path, "mainnet")` rejects a mainnet record that has one.
+  - The script is a dry run unless given `--confirm-mainnet`. It also refuses to run twice (`mainnet.json` exists) and refuses when the deployer holds under 96 XLM. It is only run after the founder has funded the deployer and said go.
+  - The mainnet accounts (deployer, relay source, ramp inbox) are created by `scripts/mainnet-keys.ts` into `relay/.env.mainnet` (gitignored, mode 600). Only public addresses are printed.
+  - The mainnet USDC issuer in `relay/src/stellar.ts` was checked against Circle's published list (`GA5ZSEJY…4KZVN`).
+  - `npm run budget:mainnet` itemises the XLM needed (read-only simulation against a mainnet RPC; figures carry a 25% margin, and the instance and wallet-deploy costs are measured on testnet, so they are estimates).

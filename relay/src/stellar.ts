@@ -66,6 +66,14 @@ export function connect(env: NodeJS.ProcessEnv = process.env): Network {
   };
 }
 
+/** Stellar mainnet (D-122). Only the gated mainnet scripts call this; there is no faucet. */
+export function connectMainnet(env: NodeJS.ProcessEnv = process.env): Network {
+  const horizonUrl = env.MAINNET_HORIZON_URL ?? "https://horizon.stellar.org";
+  const rpcUrl = env.MAINNET_SOROBAN_RPC_URL ?? "https://mainnet.sorobanrpc.com";
+  const net: Network = { horizonUrl, rpcUrl, friendbotUrl: "", passphrase: Networks.PUBLIC, horizon: new Horizon.Server(horizonUrl), rpc: new rpc.Server(rpcUrl) };
+  return net;
+}
+
 /** The relay's source account. Reads `RELAY_SOURCE_SECRET`; throws without echoing it. */
 export function relayKeypair(env: NodeJS.ProcessEnv = process.env): Keypair {
   const secret = env.RELAY_SOURCE_SECRET;

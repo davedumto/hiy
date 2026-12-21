@@ -8,7 +8,7 @@
 import { useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import type { AmountProblem } from "../../home/amount.ts";
 import { type HomeState, type SheetState } from "../../home/controller.ts";
-import { Avatar, StatusChip, displayName, type HomeViewProps } from "./parts.tsx";
+import { Avatar, PicturesContext, StatusChip, displayName, type HomeViewProps } from "./parts.tsx";
 import { MoneyPanel } from "./MoneyViews.tsx";
 import { BillSheet, HiyveThread, MemberPicker, NewHiyveSheet } from "./HiyveViews.tsx";
 import { paidForLine, previewText, shortTime } from "../../home/preview.ts";
@@ -395,6 +395,7 @@ export function HomeView(props: HomeViewProps): ReactNode {
   const hiyve = sel !== null && sel.kind === "hiyve" ? state.hiyves.find((h) => h.id === sel.id) ?? null : null;
   const face = sel !== null && sel.kind === "face" ? props.faces.find((f) => f.address === sel.address) ?? { address: sel.address, items: [], lastAtMs: 0 } : null;
   return (
+    <PicturesContext.Provider value={state.pictures}>
     <main id="main" className="hy-home" data-pane={face === null && hiyve === null ? "list" : "thread"}>
       <Sidebar props={props} />
       <div className="hy-main">
@@ -408,6 +409,7 @@ export function HomeView(props: HomeViewProps): ReactNode {
       {state.sheet !== null && <AmountSheet sheet={state.sheet} props={props} />}
       {state.success !== null && <SuccessWave props={props} />}
     </main>
+    </PicturesContext.Provider>
   );
 }
 

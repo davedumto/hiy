@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 import type { AmountProblem } from "../../home/amount.ts";
 import type { HomeState } from "../../home/controller.ts";
 import { initialOf, tintIndex } from "../../home/preview.ts";
@@ -28,8 +28,13 @@ export const displayName = (nameOf: HomeViewProps["nameOf"], address: string): s
 
 // --- small parts -------------------------------------------------------------------------------------------------------
 
+/** The pictures people shared, by address (data: URLs). The home view provides them; without them an avatar is its letter. */
+export const PicturesContext = createContext<Readonly<Record<string, string>>>({});
+
 export function Avatar({ address, name, size = "md" }: { address: string; name: string | null; size?: "sm" | "md" | "lg" }): ReactNode {
   const tint = TINTS[tintIndex(address, TINTS.length)]!;
+  const picture = useContext(PicturesContext)[address];
+  if (picture !== undefined) return <img className={`hy-avatar ${size} photo`} src={picture} alt="" width={48} height={48} />;
   return <span className={`hy-avatar ${size}`} style={{ background: tint }} aria-hidden="true">{initialOf(name)}</span>;
 }
 

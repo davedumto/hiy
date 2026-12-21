@@ -82,7 +82,7 @@ struct ChoosePayeeView: View {
                     if index > 0 { RowDivider() }
                     Button { Task { await model.chooseRecipient(person) } } label: {
                         HStack(spacing: 12) {
-                            AvatarView(initial: person.initial, tintKey: person.tintKey, size: 34)
+                            AvatarView(initial: person.initial, tintKey: person.tintKey, size: 34, image: model.picture(for: person.address))
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(person.name).font(Theme.font(Theme.Size.body + 3)).foregroundStyle(Theme.Text.primary)
                                 if let tag = person.tag, person.name != "@\(tag)" {

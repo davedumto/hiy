@@ -181,7 +181,7 @@ describe("Store", () => {
       const path = join(tmp(), "fresh.sqlite");
       open(path).close();
       const raw = new Database(path);
-      assert.equal(raw.pragma("user_version", { simple: true }), 9);
+      assert.equal(raw.pragma("user_version", { simple: true }), 10);
       raw.close();
       const s = open(path);
       assert.doesNotThrow(() => s.insertHiy(transfer({ state: "rejected", strikes: MAX_STRIKES })));
@@ -233,9 +233,9 @@ describe("Store", () => {
         s.close();
 
         const raw = new Database(path);
-        assert.equal(raw.pragma("user_version", { simple: true }), 9);
+        assert.equal(raw.pragma("user_version", { simple: true }), 10);
         const tables = (raw.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all() as Array<{ name: string }>).map((r) => r.name);
-        assert.deepEqual(tables, ["accounts", "asks", "bill_events", "bill_shares", "bills", "claim_calls", "claims", "deploy_requests", "faucet_grants", "hiyve_members", "hiyves", "phone_codes", "prepared_hiys", "released_tags", "sessions", "signed_nonces", "sponsored_txs", "tags", "voice_notes"], "no leftover temporary table");
+        assert.deepEqual(tables, ["accounts", "asks", "avatars", "bill_events", "bill_shares", "bills", "claim_calls", "claims", "deploy_requests", "faucet_grants", "hiyve_members", "hiyves", "phone_codes", "prepared_hiys", "released_tags", "sessions", "signed_nonces", "sponsored_txs", "tags", "voice_notes"], "no leftover temporary table");
         raw.close();
       });
 
@@ -345,7 +345,7 @@ describe("Store", () => {
       s.close();
 
       const after = new Database(path);
-      assert.equal(after.pragma("user_version", { simple: true }), 9);
+      assert.equal(after.pragma("user_version", { simple: true }), 10);
       const names = (after.prepare("SELECT name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name").all() as Array<{ name: string }>).map((r) => r.name);
       assert.deepEqual(names.filter((n) => /drop|transfer/.test(n)), [], "no retired name is left in the schema");
       after.close();
@@ -439,7 +439,7 @@ describe("Store", () => {
       assert.equal(s.beginFaucetGrant("C1", 5n, 100), false);
       s.close();
       const after = new Database(path);
-      assert.equal(after.pragma("user_version", { simple: true }), 9);
+      assert.equal(after.pragma("user_version", { simple: true }), 10);
       after.close();
       open(path).close();
     });
@@ -471,7 +471,7 @@ describe("Store", () => {
       assert.equal(s.getSession("h1")?.address, "C1");
       s.close();
       const after = new Database(path);
-      assert.equal(after.pragma("user_version", { simple: true }), 9);
+      assert.equal(after.pragma("user_version", { simple: true }), 10);
       after.close();
       open(path).close();
     });
@@ -501,7 +501,7 @@ describe("Store", () => {
       assert.equal(s.countVoiceSince("C1", 51), 0);
       s.close();
       const after = new Database(path);
-      assert.equal(after.pragma("user_version", { simple: true }), 9);
+      assert.equal(after.pragma("user_version", { simple: true }), 10);
       after.close();
       open(path).close();
     });
@@ -533,9 +533,32 @@ describe("Store", () => {
       assert.equal(s.settledEventCount("d".repeat(32)), 1);
       s.close();
       const after = new Database(path);
-      assert.equal(after.pragma("user_version", { simple: true }), 9);
+      assert.equal(after.pragma("user_version", { simple: true }), 10);
       after.close();
       open(path).close();
+    });
+
+    it("migrates a v9 file to v10 (profile pictures) and keeps every row, hiyves included", () => {
+      const path = join(tmp(), "v9.sqlite");
+      const first = open(path);
+      first.putAccount({ address: "C1", credentialId: "c", publicKey: "p", deployTxHash: null, createdAt: 1 });
+      first.insertHiyve({ id: "h".repeat(32), idempotencyKey: "k", creator: "C1", name: "Flat", createdAt: 5 }, ["C1", "C2"]);
+      first.close();
+      const raw = new Database(path);
+      raw.exec("DROP TABLE avatars");
+      raw.pragma("user_version = 9");
+      raw.close();
+
+      const s = open(path);
+      assert.equal(s.getAccount("C1")?.address, "C1");
+      assert.equal(s.getHiyve("h".repeat(32))?.members.length, 2);
+      assert.equal(s.getAvatar("C1"), undefined);
+      s.putAvatar("C1", Buffer.from([9, 9]), 3);
+      assert.deepEqual(s.getAvatar("C1")?.bytes, Buffer.from([9, 9]));
+      s.close();
+      const after = new Database(path);
+      assert.equal(after.pragma("user_version", { simple: true }), 10);
+      after.close();
     });
 
 ;    it("refuses a database written by a newer schema", () => {
@@ -632,5 +655,32 @@ describe("Store", () => {
       s.recordSponsored({ txHash: hash(2), kind: "refund", account: null, claimId: "d", createdAt: 20 });
       assert.deepEqual(s.listSponsored(10).map((r) => r.kind), ["refund", "create"]);
     });
+  });
+});
+
+describe("profile pictures: who has dealt with whom", () => {
+  it("a sent or pending hiy counts, either way round; one that is only prepared, failed or rejected does not", () => {
+    const s = new Store(":memory:");
+    s.insertHiy(transfer({ preparedId: "p1", idempotencyKey: "k1", from: "CA", to: "CB", state: "success" }));
+    assert.equal(s.haveDealings("CA", "CB"), true);
+    assert.equal(s.haveDealings("CB", "CA"), true);
+    assert.equal(s.haveDealings("CA", "CC"), false);
+    s.insertHiy(transfer({ preparedId: "p2", idempotencyKey: "k2", from: "CC", to: "CD", state: "pending" }));
+    assert.equal(s.haveDealings("CD", "CC"), true);
+    for (const [i, state] of (["prepared", "failed", "rejected"] as const).entries()) {
+      s.insertHiy(transfer({ preparedId: `q${i}`, idempotencyKey: `kq${i}`, from: "CE", to: "CF", state }));
+    }
+    assert.equal(s.haveDealings("CE", "CF"), false, "money that did not move is no dealing");
+  });
+
+  it("keeps one picture per wallet, replaces it, and deletes it", () => {
+    const s = new Store(":memory:");
+    assert.equal(s.getAvatar("CA"), undefined);
+    s.putAvatar("CA", Buffer.from([1, 2, 3]), 10);
+    s.putAvatar("CA", Buffer.from([4, 5]), 20);
+    assert.deepEqual(s.getAvatar("CA"), { bytes: Buffer.from([4, 5]), updatedAt: 20 });
+    assert.equal(s.deleteAvatar("CA"), true);
+    assert.equal(s.deleteAvatar("CA"), false);
+    assert.equal(s.getAvatar("CA"), undefined);
   });
 });

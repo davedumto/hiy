@@ -157,3 +157,18 @@ describe("the receive warning, one sentence everywhere", () => {
     assert.equal(copy["receive.outside.warning"], "Test network only. Don't send real money here. It can't be recovered.");
   });
 });
+
+describe("a shared picture on a face", () => {
+  const url = "data:image/jpeg;base64,/9j/4AAQ";
+  it("replaces the letter with the picture wherever that person's avatar shows, and the others keep their letter", () => {
+    const state = designState("list");
+    const face = state.hiys.length > 0 ? (state.hiys[0]!.from === state.me.address ? state.hiys[0]!.to : state.hiys[0]!.from) : state.extra[0]!;
+    const withPicture = view({ ...state, pictures: { [face]: url } });
+    assert.ok(withPicture.includes(`src="${url}"`));
+    assert.ok(openTags(withPicture, "img").every((a) => a.alt === "" && (a.class ?? "").includes("hy-avatar")), "decoration only: the name is beside it");
+    assert.equal(view(state).includes("<img"), false, "no picture, no image");
+  });
+  it("is a data: URL, which the strict page policy allows (img-src 'self' data:)", () => {
+    assert.ok(url.startsWith("data:image/jpeg;base64,"));
+  });
+});

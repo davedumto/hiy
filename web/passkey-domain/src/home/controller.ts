@@ -101,6 +101,8 @@ export interface HomeState {
   notMember: boolean;
   panel: Panel | null;
   faucet: FaucetState;
+  /** Pictures people chose to share, as data: URLs by address. Only the ones that exist. */
+  pictures: Record<string, string>;
   sessionOpen: boolean;
   online: boolean;
   loaded: boolean;
@@ -127,7 +129,12 @@ export interface HomeDeps {
   texts: TextStore;
   me: { address: string; tag: string | null };
   online(): boolean;
+  /** Milliseconds now; for when to look at a picture again. */
+  now?: () => number;
 }
+
+/** How long a picture (or the answer "none") is trusted before it is looked at again. */
+export const PICTURE_REFRESH_MS = 10 * 60 * 1000;
 
 const initialSheet = (to: string, mode: SheetMode, actions: WalletActions): SheetState => ({
   to, mode, text: "", reason: "", voice: null, askId: null, billId: null, lockedAmount: null, busy: "idle", error: null, idempotencyKey: actions.newIdempotencyKey(),
@@ -160,7 +167,7 @@ export class HomeController {
 
   constructor(private readonly d: HomeDeps) {
     this.s = {
-      me: d.me, balance: { kind: "loading" }, hiys: [], asks: [], tags: { [d.me.address]: d.me.tag }, extra: [], hiyves: [], bills: {}, newHiyve: null, billSheet: null, picker: null, notMember: false, panel: null, faucet: { kind: "idle" },
+      me: d.me, balance: { kind: "loading" }, hiys: [], asks: [], tags: { [d.me.address]: d.me.tag }, extra: [], hiyves: [], bills: {}, newHiyve: null, billSheet: null, picker: null, notMember: false, panel: null, faucet: { kind: "idle" }, pictures: {},
       sessionOpen: false, online: d.online(), loaded: false, selected: null, sheet: null, success: null, listError: null,
       finder: { busy: false, error: null }, working: [],
     };
@@ -265,7 +272,39 @@ export class HomeController {
     patch.sessionOpen = this.d.actions.hasSession();
     if (patch.sessionOpen) Object.assign(patch, await this.readHiyves());
     this.set(patch);
+    if (patch.sessionOpen) await this.readPictures();
     await this.resolveNames();
+  }
+
+  private readonly pictureLooked = new Map<string, number>();
+
+  /** The people on screen: faces and hiyve members, other than me. */
+  private peopleOnScreen(): string[] {
+    const set = new Set<string>([this.s.me.address, ...this.faces().map((f) => f.address), ...this.s.hiyves.flatMap((h) => h.members.map((m) => m.address))]);
+    return [...set];
+  }
+
+  /** Looks for the picture of each person on screen, once every PICTURE_REFRESH_MS. A failure keeps what was there. */
+  private async readPictures(): Promise<void> {
+    const now = (this.d.now ?? Date.now)();
+    const due = this.peopleOnScreen().filter((a) => now - (this.pictureLooked.get(a) ?? -Infinity) >= PICTURE_REFRESH_MS);
+    if (due.length === 0) return;
+    for (const a of due) this.pictureLooked.set(a, now);
+    const pictures = { ...this.s.pictures };
+    let changed = false;
+    await Promise.all(due.map(async (address) => {
+      try {
+        const bytes = await this.d.actions.downloadAvatar(address);
+        if (bytes === null) { if (address in pictures) { delete pictures[address]; changed = true; } return; }
+        let binary = "";
+        for (const b of bytes) binary += String.fromCharCode(b);
+        pictures[address] = `data:image/jpeg;base64,${btoa(binary)}`;
+        changed = true;
+      } catch {
+        this.pictureLooked.delete(address); // try again on the next read
+      }
+    }));
+    if (changed) this.set({ pictures });
   }
 
   /** A hiy that was not in the first read and was sent to me is "received": the page plays the wave. */

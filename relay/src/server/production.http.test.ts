@@ -30,7 +30,7 @@ describe("route audit (production)", () => {
     h = production();
     const routes = routesOf(h);
     assert.ok(routes.length > 20, `the audit saw ${routes.length} routes`);
-    const allowed = /^(GET|POST|DELETE) (\/health|\/v1\/(accounts|hiys|claims|phone|tags|session|asks|hiyves|voice|faucet)(\/.*)?)$/;
+    const allowed = /^(GET|POST|PUT|DELETE) (\/health|\/v1\/(accounts|hiys|claims|phone|tags|session|asks|hiyves|voice|avatar|faucet)(\/.*)?)$/;
     for (const r of routes) assert.match(r, allowed, `unexpected route ${r}`);
     for (const r of routes) assert.doesNotMatch(r, /debug|admin|dev|test|metrics|internal|__|reset|seed|otp\/log/i, r);
   });

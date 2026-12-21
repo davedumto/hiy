@@ -921,3 +921,13 @@
   - **Web push is not built.** It needs a relay route to keep subscriptions, a signing key (a secret), a send path on each hiy or ask, and a real iPhone (iOS 16.4+, installed to the Home Screen) and an Android to test on. None of it can be checked here, and an unchecked push path is worse than none. The apps check every 8 seconds while open. It stays UNVERIFIED and unbuilt; the documents say so.
   - **PWA colours are the brand's black** (`#000000`) for the splash and the status area, matching the landing page and the web home. The offline shell was already built in Part C: the app page and its scripts are kept, the balance is the last one read and marked "Last known balance", and an unreadable balance says "Balance unavailable", never `$0.00`.
 - **Consequences:** README and PLATFORMS.md carry the web links and the real-versus-mocked table. `docs/web/device-test.md` lists the steps to run on a real iPhone and Android.
+
+## D-120: Profile pictures: shared by choice, seen by the people you have dealt with
+
+- **Context:** The Mac drew its own account picture on its own screen only; nobody else saw it.
+- **Decision:** CTO (answered in chat).
+  - **Off by default, a choice in Settings** ("Share my picture"). The picture is the Mac account picture, cropped to a square and shrunk to at most 256 by 256, as a JPEG of at most 64 KB. Turning it on sends it (one Touch ID if the day's session is closed) and stays off when that fails. Turning it off deletes it on the relay; if the delete fails the switch stays on, so the setting matches the relay.
+  - **Seen only by people who have dealt with this wallet:** a hiy (pending or succeeded), an ask, or a hiyve in common. Anyone else gets the same `404` as for no picture. The relay itself can read the pictures it stores (test network only).
+  - **Reading** is a background read: the Mac and the web look at the people on screen once every ten minutes and keep what they show when a look fails. Nobody's picture is fetched twice inside that window.
+  - **Not built:** a later change of the Mac account picture is not noticed; switch sharing off and on to send the new one. The web shows pictures but cannot send one yet.
+- **Consequences:** relay schema version 10 (`avatars`), three routes in `docs/relay-v1.md`. CORS is unchanged (`PUT` is not allowed from the web, which is why the web cannot send a picture yet). The relay must be deployed before the Mac or web can use it.

@@ -424,5 +424,9 @@
   "receive.outside.copy": "Copy address",
   "receive.outside.qr": "QR code for your wallet address",
   "hiyve.card.paidFor": "You hiy'd {name} for {title}",
-  "hiyve.card.paidForYou": "{name} hiy'd you for {title}"
+  "hiyve.card.paidForYou": "{name} hiy'd you for {title}",
+  "settings.picture.share": "Share my picture",
+  "settings.picture.caption": "People you have hiy'd, asked or shared a hiyve with can see it. Turn it off and it is deleted.",
+  "settings.picture.none": "There is no picture to share. Set one in System Settings.",
+  "settings.picture.failed": "Couldn't change this right now. Try again."
 }

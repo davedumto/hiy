@@ -98,7 +98,7 @@ export interface SponsoredRecord {
 /** Rejected submits one prepared transfer survives (D-028). */
 export const MAX_STRIKES = 3;
 
-const SCHEMA_VERSION = 9;
+const SCHEMA_VERSION = 10;
 
 // legacy-names:begin (older relays' databases; these statements keep the retired names on purpose)
 /** The prepared-transfers table. A function of the name so the v1 -> v2 migration can build the new table beside the old one. */
@@ -318,6 +318,14 @@ CREATE TABLE IF NOT EXISTS bill_events (
 );
 `;
 
+const MIGRATE_V9_TO_V10 = `
+CREATE TABLE IF NOT EXISTS avatars (
+  account     TEXT PRIMARY KEY,
+  bytes       BLOB NOT NULL,
+  updated_at  INTEGER NOT NULL
+);
+`;
+
 const MIGRATE_V7_TO_V8 = `
 CREATE TABLE IF NOT EXISTS voice_notes (
   id           TEXT PRIMARY KEY,
@@ -521,6 +529,7 @@ export class Store {
       if (from < 7) this.db.exec(MIGRATE_V6_TO_V7);
       if (from < 8) this.db.exec(MIGRATE_V7_TO_V8);
       if (from < 9) this.db.exec(MIGRATE_V8_TO_V9);
+      if (from < 10) this.db.exec(MIGRATE_V9_TO_V10);
       this.db.pragma(`user_version = ${SCHEMA_VERSION}`);
     })();
   }
@@ -847,6 +856,34 @@ export class Store {
 
   countLiveSessions(address: string, now: number): number {
     return (this.db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE address = ? AND revoked_at IS NULL AND expires_at > ?").get(address, now) as { n: number }).n;
+  }
+
+  // profile pictures --------------------------------------------------------------------
+
+  putAvatar(account: string, bytes: Buffer, now: number): void {
+    this.db.prepare("INSERT INTO avatars (account, bytes, updated_at) VALUES (?, ?, ?) ON CONFLICT (account) DO UPDATE SET bytes = excluded.bytes, updated_at = excluded.updated_at")
+      .run(account, bytes, now);
+  }
+
+  deleteAvatar(account: string): boolean {
+    return this.db.prepare("DELETE FROM avatars WHERE account = ?").run(account).changes === 1;
+  }
+
+  getAvatar(account: string): { bytes: Buffer; updatedAt: number } | undefined {
+    const r = this.db.prepare("SELECT bytes, updated_at FROM avatars WHERE account = ?").get(account) as { bytes: Buffer; updated_at: number } | undefined;
+    return r && { bytes: r.bytes, updatedAt: r.updated_at };
+  }
+
+  /** Whether two wallets have dealt with each other: a hiy either way, an ask either way, or a hiyve they are both in. */
+  haveDealings(a: string, b: string): boolean {
+    const row = this.db.prepare(`
+      SELECT 1 FROM prepared_hiys WHERE kind = 'hiy' AND state IN ('pending', 'success') AND ((from_address = @a AND to_address = @b) OR (from_address = @b AND to_address = @a))
+      UNION ALL
+      SELECT 1 FROM asks WHERE (asker = @a AND payer = @b) OR (asker = @b AND payer = @a)
+      UNION ALL
+      SELECT 1 FROM hiyve_members x JOIN hiyve_members y ON x.hiyve_id = y.hiyve_id WHERE x.address = @a AND y.address = @b
+      LIMIT 1`).get({ a, b });
+    return row !== undefined;
   }
 
   // voice notes -----------------------------------------------------------------------

@@ -207,7 +207,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 0.1.5;
+				MARKETING_VERSION = 0.1.6;
 				PRODUCT_BUNDLE_IDENTIFIER = app.hiy.mac;
 				PRODUCT_NAME = Hiy;
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -233,7 +233,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 0.1.5;
+				MARKETING_VERSION = 0.1.6;
 				PRODUCT_BUNDLE_IDENTIFIER = app.hiy.mac;
 				PRODUCT_NAME = Hiy;
 				PROVISIONING_PROFILE_SPECIFIER = "";

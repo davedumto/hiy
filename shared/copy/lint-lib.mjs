@@ -173,6 +173,7 @@ const CHAIN_LAYER_FILES = [
   /^contracts\//,
   /^relay\/src\/(stellar|server\/chain)\.ts$/,
   /^relay\/scripts\//,
+  /^relay\/src\/server\/ramp\//, // the partners' own words on the wire (Linq's status "awaiting payment")
   /^docs\//,
 ];
 const RETIRED_WHOLE_TOKENS = new Set(["perpersonamount"]);

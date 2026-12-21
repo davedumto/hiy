@@ -941,3 +941,51 @@
   - **Relay CORS now allows `PUT`**, for this one route; the allow-list of origins is unchanged.
   - **Avatars are circles everywhere on the web:** a hiyve with no picture shows its first letter in a circle, like a person. (The landing page's animated phone mock-up still draws a hiyve as a rounded square; it is a picture of the old design, left as it is.)
 - **Consequences:** Needs the relay deployed before the web (the browser's preflight for `PUT` fails otherwise). `docs/relay-v1.md` notes the method. The picture is made in the browser from `createImageBitmap` and a canvas, which the unit tests cannot run: only the maths (crop, quality ladder, limits) is tested in Node.
+
+## D-122: Two networks, fully separate; the toggle is for internal builds only (N1 to N5)
+
+- **Date:** 2026-12-21
+- **Context:** The founder wants to use Hiy with real money, in small amounts, alone. Public builds and the public web app stay testnet-only. Hackathon demos stay on testnet with mocked ramps.
+- **Decision:** CTO.
+  - **N1 Two networks, nothing shared.** Testnet and mainnet each have their own relay service on Railway (the mainnet one is "relay-mainnet" with its own volume, database and secrets), their own contract deployments, and their own descriptors, faces, tags, history and caches in the apps. No data and no keys are shared between the relays.
+  - **N2 The toggle is internal.** Settings > Developer > Network exists only in internal builds. Public GitHub releases and the public web app are compiled testnet-only, and a build check proves that the mainnet option and the mainnet relay URL are absent from them.
+  - **N3 Switching needs Touch ID and a confirmation screen** that names the network being entered. The default is testnet.
+  - **N4 Mainnet is unmistakable.** An amber "Real money" banner on every screen on mainnet; testnet keeps the "Test mode" badge. Copy lives in `shared/copy`.
+  - **N5 Same wallet key, a different address per network** (the network is part of address derivation and of signatures). One descriptor per network. A hiy cannot cross networks: invite links and tags carry their network, and a mismatch is refused with a clear message.
+- **Consequences:** Built in Parts D and E. Nothing here changes the testnet relay or the public builds.
+
+## D-123: Mainnet limits, no escrow, funding through a G account (N6 to N8)
+
+- **Date:** 2026-12-21
+- **Decision:** CTO.
+  - **N6 Limits while internal:** $5 per hiy, ask payment, share or ramp order, and $20 per day in total, enforced in the app and in the mainnet relay. Only the founder's wallets may use the mainnet relay (an allowlist).
+  - **N7 On mainnet** there is no claim escrow (it is unaudited), so sending to a phone number is off. There is no faucet. Ramps go only through Linq.
+  - **N8 Funding:** exchanges usually cannot send to a C address, so mainnet funding arrives at a G account (the ramp inbox, or the founder's own Stellar wallet such as Lobstr) and is forwarded to the Hiy wallet. "Receive from outside Hiy" on mainnet explains this and shows the G funding address, not the C address.
+
+## D-124: The Linq adapter (K1, K4, K6)
+
+- **Date:** 2026-12-21
+- **Context:** Linq pays naira to Nigerian banks for USDC on Stellar (off-ramp) and delivers USDC for naira (on-ramp). Its API is mainnet only: there is no sandbox and every order moves real money. The reference used is `https://switch.uselinq.xyz/llms-full.txt` (fetched 2026-12-21).
+- **Decision:** CTO, with the details below taken from that reference.
+  - **K1 Linq runs only on the mainnet relay**, inside the D-123 limits and allowlist. On testnet the ramps stay mocked and labelled "Test mode" (D-069).
+  - **K4 Webhooks:** the signature is `X-Linq-Signature: sha256=<hex>`, an HMAC-SHA256 of the raw body with the webhook secret, compared in constant time. Linq sends each event once, so a reconcile job polls `GET /b2b/status` and `GET /b2b/onramp/status` for every order that is not final.
+  - **K6 Orders:** every order gets a fresh `idempotencyKey`, reused only when that same order is retried. `refundAddress` is always sent (the ramp inbox). `POST /b2b/verifybank` runs before every off-ramp. The 10-minute deposit window and the limit of 10 orders a minute per key are respected; a 429 is retried with a growing wait.
+  - **Our choices** (not in the brief): off-ramp orders send `manualDeposit: true`, so a short deposit pays out less rather than costing us the shortfall (Linq pays the full locked amount otherwise). The adapter checks that the order's `chain` is `stellar`, that `coinType` is the USDC of the Circle issuer, and that `walletAddress` is a G address before anything is sent to it. A status it does not know is kept as the order's raw text and never moves the order. The on-ramp create call has no documented idempotency key, so it is retried only after a 429 (the request was refused), never after a timeout or a 5xx.
+- **Consequences:** `relay/src/server/ramp/`. Money amounts are integers of 1/10,000,000 inside Hiy; Linq's JSON numbers are converted at the edge from their printed decimal form, never through float arithmetic.
+
+## D-125: The ramp inbox (K2), a temporary custody exception
+
+- **Date:** 2026-12-21
+- **Decision:** CTO.
+  - Linq accepts only classic G addresses for on-ramp delivery and for refunds, and only G addresses pass its trustline check. So a G account controlled by relay-mainnet, with a USDC trustline, **receives** on-ramp USDC and refunds, and forwards them to the user's C wallet by a SAC transfer in the same job.
+  - **Off-ramp:** the user's C wallet sends to the inbox (a SAC transfer the user signs with Touch ID), and the inbox sends a classic payment to the Linq deposit address.
+  - **Every hop is logged** with its transaction hash. Any balance left in the inbox for more than 15 minutes raises an alert.
+  - **This is custody by the relay for a few minutes**, which Hiy otherwise does not do. It is recorded here as an exception to be removed if Linq confirms C-address support and detection of Soroban token transfers.
+
+## D-126: Secrets and personal data for the ramps (K3, K5)
+
+- **Date:** 2026-12-21
+- **Decision:** CTO.
+  - **K3** `LINQ_API_KEY`, `LINQ_WEBHOOK_SECRET`, the inbox secret key and every mainnet relay key live only in Railway or a local gitignored `.env`. They are never printed, logged or committed. The founder sets them; the repo lists variable names only.
+  - **K5** The NIN is passed to Linq for KYC and is never stored by Hiy: only the KYC status is. Bank details are stored as a masked label only. The customer email must be the user's real email (Linq requires it) and is stored only for the `customerRef` mapping.
+

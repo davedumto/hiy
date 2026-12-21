@@ -181,7 +181,7 @@ describe("Store", () => {
       const path = join(tmp(), "fresh.sqlite");
       open(path).close();
       const raw = new Database(path);
-      assert.equal(raw.pragma("user_version", { simple: true }), 10);
+      assert.equal(raw.pragma("user_version", { simple: true }), 11);
       raw.close();
       const s = open(path);
       assert.doesNotThrow(() => s.insertHiy(transfer({ state: "rejected", strikes: MAX_STRIKES })));
@@ -233,9 +233,9 @@ describe("Store", () => {
         s.close();
 
         const raw = new Database(path);
-        assert.equal(raw.pragma("user_version", { simple: true }), 10);
+        assert.equal(raw.pragma("user_version", { simple: true }), 11);
         const tables = (raw.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all() as Array<{ name: string }>).map((r) => r.name);
-        assert.deepEqual(tables, ["accounts", "asks", "avatars", "bill_events", "bill_shares", "bills", "claim_calls", "claims", "deploy_requests", "faucet_grants", "hiyve_members", "hiyves", "phone_codes", "prepared_hiys", "released_tags", "sessions", "signed_nonces", "sponsored_txs", "tags", "voice_notes"], "no leftover temporary table");
+        assert.deepEqual(tables, ["accounts", "asks", "avatars", "bill_events", "bill_shares", "bills", "claim_calls", "claims", "deploy_requests", "faucet_grants", "hiyve_members", "hiyves", "phone_codes", "prepared_hiys", "ramp_hops", "ramp_inbox_watch", "ramp_orders", "released_tags", "sessions", "signed_nonces", "sponsored_txs", "tags", "voice_notes"], "no leftover temporary table");
         raw.close();
       });
 
@@ -345,7 +345,7 @@ describe("Store", () => {
       s.close();
 
       const after = new Database(path);
-      assert.equal(after.pragma("user_version", { simple: true }), 10);
+      assert.equal(after.pragma("user_version", { simple: true }), 11);
       const names = (after.prepare("SELECT name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name").all() as Array<{ name: string }>).map((r) => r.name);
       assert.deepEqual(names.filter((n) => /drop|transfer/.test(n)), [], "no retired name is left in the schema");
       after.close();
@@ -439,7 +439,7 @@ describe("Store", () => {
       assert.equal(s.beginFaucetGrant("C1", 5n, 100), false);
       s.close();
       const after = new Database(path);
-      assert.equal(after.pragma("user_version", { simple: true }), 10);
+      assert.equal(after.pragma("user_version", { simple: true }), 11);
       after.close();
       open(path).close();
     });
@@ -471,7 +471,7 @@ describe("Store", () => {
       assert.equal(s.getSession("h1")?.address, "C1");
       s.close();
       const after = new Database(path);
-      assert.equal(after.pragma("user_version", { simple: true }), 10);
+      assert.equal(after.pragma("user_version", { simple: true }), 11);
       after.close();
       open(path).close();
     });
@@ -501,7 +501,7 @@ describe("Store", () => {
       assert.equal(s.countVoiceSince("C1", 51), 0);
       s.close();
       const after = new Database(path);
-      assert.equal(after.pragma("user_version", { simple: true }), 10);
+      assert.equal(after.pragma("user_version", { simple: true }), 11);
       after.close();
       open(path).close();
     });
@@ -533,7 +533,7 @@ describe("Store", () => {
       assert.equal(s.settledEventCount("d".repeat(32)), 1);
       s.close();
       const after = new Database(path);
-      assert.equal(after.pragma("user_version", { simple: true }), 10);
+      assert.equal(after.pragma("user_version", { simple: true }), 11);
       after.close();
       open(path).close();
     });
@@ -557,11 +557,29 @@ describe("Store", () => {
       assert.deepEqual(s.getAvatar("C1")?.bytes, Buffer.from([9, 9]));
       s.close();
       const after = new Database(path);
-      assert.equal(after.pragma("user_version", { simple: true }), 10);
+      assert.equal(after.pragma("user_version", { simple: true }), 11);
       after.close();
     });
 
-;    it("refuses a database written by a newer schema", () => {
+    it("migrates a v10 file to v11 (ramp orders) and keeps every row, pictures included", () => {
+      const path = join(tmp(), "v10.sqlite");
+      const first = open(path);
+      first.putAccount({ address: "C1", credentialId: "c", publicKey: "p", deployTxHash: null, createdAt: 1 });
+      first.putAvatar("C1", Buffer.from([7]), 2);
+      first.close();
+      const raw = new Database(path);
+      raw.exec("DROP TABLE ramp_hops; DROP TABLE ramp_orders; DROP TABLE ramp_inbox_watch");
+      raw.pragma("user_version = 10");
+      raw.close();
+
+      const s = open(path);
+      assert.equal(s.getAccount("C1")?.address, "C1");
+      assert.deepEqual(s.getAvatar("C1")?.bytes, Buffer.from([7]));
+      assert.deepEqual(s.ramp().inStates(["awaiting"]), []);
+      s.close();
+    });
+
+    it("refuses a database written by a newer schema", () => {
       const path = join(tmp(), "future.sqlite");
       const raw = new Database(path);
       raw.pragma("user_version = 99");

@@ -9,7 +9,8 @@ import { HomeView } from "../src/components/home/HomeView.tsx";
 import { noopActions } from "../src/components/home/noopActions.ts";
 import { HomeController, hiyveFailureKey } from "../src/home/controller.ts";
 import { DESIGN_SCREENS, SAMPLE_NOW, designState } from "../src/home/fixtures.ts";
-import { billProgress, buildFaces, myShare } from "../src/home/threads.ts";
+import { billPaymentOf, billProgress, buildFaces, myShare } from "../src/home/threads.ts";
+import { paidForLine } from "../src/home/preview.ts";
 import type { AuthDigestVectors } from "../src/selfcheck/selfcheck.ts";
 import { ActionError, VALIDITY_LEDGERS, WalletActions } from "../src/wallet/actions.ts";
 import { memoryTextStore } from "../src/wallet/balance.ts";
@@ -345,5 +346,24 @@ describe("the person who made the bill (a bug found in testing)", () => {
     assert.equal(dollarsToCents(6_6666667n), "$6.66");
     assert.equal(dollarsToCents(10_0000000n), "$10.00");
     assert.equal(dollarsToCents(0n), "$0.00");
+  });
+});
+
+describe("a hiy that pays a share says what it was for", () => {
+  const hv = { id: "h1", name: "money", creator: "CC", createdAt: 1, members: [] } as unknown as Hiyve;
+  const b = { id: "b1", hiyveId: "h1", creator: "CC", title: "nepa", total: 10_0000000n, state: "open", createdAt: 1, settledAt: null, shares: [{ address: "CA", amount: 3_0000000n, state: "paid", paidTxHash: "aa".repeat(32) }] } as Bill;
+
+  it("finds the bill by the transaction both the hiy and the share carry", () => {
+    assert.deepEqual(billPaymentOf("aa".repeat(32), [hv], { h1: [b] }), { hiyveName: "money", title: "nepa" });
+  });
+  it("an ordinary hiy, a missing hash and an empty hash are not a bill payment", () => {
+    assert.equal(billPaymentOf("bb".repeat(32), [hv], { h1: [b] }), null);
+    assert.equal(billPaymentOf(null, [hv], { h1: [b] }), null);
+    assert.equal(billPaymentOf("", [hv], { h1: [b] }), null);
+    assert.equal(billPaymentOf("aa".repeat(32), [], {}), null);
+  });
+  it("the words: You hiy'd money for nepa; and mawuli hiy'd you for nepa", () => {
+    assert.equal(paidForLine(true, "mawuli", { hiyveName: "money", title: "nepa" }), "You hiy'd money for nepa");
+    assert.equal(paidForLine(false, "mawuli", { hiyveName: "money", title: "nepa" }), "mawuli hiy'd you for nepa");
   });
 });

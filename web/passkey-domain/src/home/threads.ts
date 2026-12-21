@@ -96,6 +96,25 @@ export function billProgress(bill: Bill): BillProgress {
   };
 }
 
+/** A hiy that paid a share of a bill: which hiyve and what the bill was for. */
+export interface BillPayment {
+  hiyveName: string;
+  title: string;
+}
+
+/**
+ * The bill a hiy paid, found by its transaction: the relay marks a share paid with the transaction of the hiy that paid it, so the
+ * same transaction on a hiy and on a share means "this hiy paid that share". Null for an ordinary hiy.
+ */
+export function billPaymentOf(txHash: string | null, hiyves: readonly Hiyve[], bills: Readonly<Record<string, readonly Bill[]>>): BillPayment | null {
+  if (txHash === null || txHash === "") return null;
+  for (const hiyve of hiyves) {
+    const bill = (bills[hiyve.id] ?? []).find((b) => b.shares.some((s) => s.paidTxHash === txHash));
+    if (bill !== undefined) return { hiyveName: hiyve.name, title: bill.title };
+  }
+  return null;
+}
+
 /** A member's unpaid share of a bill, or null when they owe nothing or have paid. */
 export function myShare(bill: Bill, me: string): bigint | null {
   const share = bill.shares.find((s) => s.address === me);

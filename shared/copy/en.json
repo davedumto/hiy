@@ -422,5 +422,7 @@
   "web.hiyve.members": "{count} in the hiyve",
   "receive.outside.warning": "Test network only. Don't send real money here. It can't be recovered.",
   "receive.outside.copy": "Copy address",
-  "receive.outside.qr": "QR code for your wallet address"
+  "receive.outside.qr": "QR code for your wallet address",
+  "hiyve.card.paidFor": "You hiy'd {name} for {title}",
+  "hiyve.card.paidForYou": "{name} hiy'd you for {title}"
 }

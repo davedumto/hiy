@@ -6,6 +6,7 @@ import Database from "better-sqlite3";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import type { HiyState } from "./schemas.js";
+import { RampStore } from "./ramp/rampStore.js";
 
 export interface AccountRecord {
   address: string;
@@ -98,7 +99,7 @@ export interface SponsoredRecord {
 /** Rejected submits one prepared transfer survives (D-028). */
 export const MAX_STRIKES = 3;
 
-const SCHEMA_VERSION = 10;
+const SCHEMA_VERSION = 11;
 
 // legacy-names:begin (older relays' databases; these statements keep the retired names on purpose)
 /** The prepared-transfers table. A function of the name so the v1 -> v2 migration can build the new table beside the old one. */
@@ -318,6 +319,47 @@ CREATE TABLE IF NOT EXISTS bill_events (
 );
 `;
 
+/** Ramp orders and the hops of their money through the inbox (D-124, D-125). */
+const MIGRATE_V10_TO_V11 = `
+CREATE TABLE IF NOT EXISTS ramp_orders (
+  id                 TEXT PRIMARY KEY,
+  direction          TEXT NOT NULL CHECK (direction IN ('offramp', 'onramp')),
+  provider           TEXT NOT NULL,
+  account            TEXT NOT NULL,
+  state              TEXT NOT NULL,
+  raw_status         TEXT NOT NULL DEFAULT '',
+  amount_units       TEXT NOT NULL,
+  amount_ngn         TEXT,
+  provider_order_id  TEXT,
+  provider_key       TEXT NOT NULL UNIQUE,
+  client_key         TEXT NOT NULL,
+  customer_ref       TEXT NOT NULL,
+  deposit_address    TEXT,
+  bank_label         TEXT,
+  expires_at         INTEGER,
+  deposit_state      TEXT,
+  forward_state      TEXT,
+  alert              TEXT,
+  created_at         INTEGER NOT NULL,
+  updated_at         INTEGER NOT NULL,
+  UNIQUE (account, client_key)
+);
+CREATE INDEX IF NOT EXISTS ramp_orders_state ON ramp_orders (state);
+CREATE TABLE IF NOT EXISTS ramp_hops (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  order_id      TEXT NOT NULL REFERENCES ramp_orders (id),
+  hop           TEXT NOT NULL,
+  tx_hash       TEXT,
+  amount_units  TEXT,
+  at            INTEGER NOT NULL,
+  detail        TEXT
+);
+CREATE TABLE IF NOT EXISTS ramp_inbox_watch (
+  id             INTEGER PRIMARY KEY CHECK (id = 1),
+  nonzero_since  INTEGER
+);
+`;
+
 const MIGRATE_V9_TO_V10 = `
 CREATE TABLE IF NOT EXISTS avatars (
   account     TEXT PRIMARY KEY,
@@ -500,6 +542,12 @@ interface SessionRow { token_hash: string; address: string; created_at: number; 
 export class Store {
   private readonly db: Database.Database;
 
+  /** The ramp orders and their hops (D-124). Same database, same transactions. */
+  ramp(): RampStore {
+    return (this.rampStore ??= new RampStore(this.db));
+  }
+  private rampStore: RampStore | undefined;
+
   /** True when the database answers a read. Used by the readiness check. */
   ping(): boolean {
     return this.db.prepare("SELECT 1 AS ok").get() !== undefined;
@@ -530,6 +578,7 @@ export class Store {
       if (from < 8) this.db.exec(MIGRATE_V7_TO_V8);
       if (from < 9) this.db.exec(MIGRATE_V8_TO_V9);
       if (from < 10) this.db.exec(MIGRATE_V9_TO_V10);
+      if (from < 11) this.db.exec(MIGRATE_V10_TO_V11);
       this.db.pragma(`user_version = ${SCHEMA_VERSION}`);
     })();
   }

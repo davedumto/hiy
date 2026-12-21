@@ -25,7 +25,8 @@
     "e2e:voice": "tsx scripts/e2e-voice.ts",
     "e2e": "tsx scripts/e2e-smart-account.ts",
     "vectors:address": "tsx scripts/address-vectors.ts",
-    "fund:wallet": "tsx scripts/fund-wallet.ts"
+    "fund:wallet": "tsx scripts/fund-wallet.ts",
+    "ramp:inbox:testnet": "tsx scripts/ramp-inbox-testnet.ts"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "^17.5.0",

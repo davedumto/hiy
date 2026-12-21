@@ -980,6 +980,7 @@
   - Linq accepts only classic G addresses for on-ramp delivery and for refunds, and only G addresses pass its trustline check. So a G account controlled by relay-mainnet, with a USDC trustline, **receives** on-ramp USDC and refunds, and forwards them to the user's C wallet by a SAC transfer in the same job.
   - **Off-ramp:** the user's C wallet sends to the inbox (a SAC transfer the user signs with Touch ID), and the inbox sends a classic payment to the Linq deposit address.
   - **Every hop is logged** with its transaction hash. Any balance left in the inbox for more than 15 minutes raises an alert.
+  - **Built (Part B, tested on testnet with a mock partner):** orders and hops are in `ramp_orders` and `ramp_hops` (relay schema v11). A hop that may have been sent is never sent again by itself: its claim stays at "sending", the order is flagged and an alert goes out. An off-ramp deposit is paid to Linq only inside the 10-minute window (with 30 seconds to spare); a deposit that comes later, or an order Linq times out, is sent back from the inbox to the wallet. The 15-minute alert counts from the first time the inbox held any USDC without being empty since.
   - **This is custody by the relay for a few minutes**, which Hiy otherwise does not do. It is recorded here as an exception to be removed if Linq confirms C-address support and detection of Soroban token transfers.
 
 ## D-126: Secrets and personal data for the ramps (K3, K5)

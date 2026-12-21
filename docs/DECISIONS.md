@@ -929,5 +929,15 @@
   - **Off by default, a choice in Settings** ("Share my picture"). The picture is the Mac account picture, cropped to a square and shrunk to at most 256 by 256, as a JPEG of at most 64 KB. Turning it on sends it (one Touch ID if the day's session is closed) and stays off when that fails. Turning it off deletes it on the relay; if the delete fails the switch stays on, so the setting matches the relay.
   - **Seen only by people who have dealt with this wallet:** a hiy (pending or succeeded), an ask, or a hiyve in common. Anyone else gets the same `404` as for no picture. The relay itself can read the pictures it stores (test network only).
   - **Reading** is a background read: the Mac and the web look at the people on screen once every ten minutes and keep what they show when a look fails. Nobody's picture is fetched twice inside that window.
-  - **Not built:** a later change of the Mac account picture is not noticed; switch sharing off and on to send the new one. The web shows pictures but cannot send one yet.
-- **Consequences:** relay schema version 10 (`avatars`), three routes in `docs/relay-v1.md`. CORS is unchanged (`PUT` is not allowed from the web, which is why the web cannot send a picture yet). The relay must be deployed before the Mac or web can use it.
+  - **Not built:** a later change of the Mac account picture is not noticed; switch sharing off and on to send the new one. The web shows pictures (D-121 adds sending one).
+- **Consequences:** relay schema version 10 (`avatars`), three routes in `docs/relay-v1.md`. CORS is unchanged here; D-121 adds `PUT` for the web. The relay must be deployed before the Mac or web can use it.
+
+## D-121: Web profile pictures; hiyve and person avatars are all circles
+
+- **Context:** The web showed other people's pictures (D-120) but could not send its own, and a hiyve's initial sat in a rounded square while a person's sat in a circle.
+- **Decision:** CTO (answered in chat).
+  - **Web upload:** the menu has "Your picture". The person chooses an image file (any type the browser reads, at most 20 MB). The browser crops the middle square, shrinks it to at most 256 by 256 (never enlarged) and saves a JPEG of at most 64 KB, trying qualities 0.85, 0.7, 0.55, 0.4; the relay enforces the same limits again. It is sent with `PUT /v1/avatar` and shown at once. "Remove picture" calls `DELETE /v1/avatar`. Choosing a picture is the act of sharing: there is no separate switch on the web. A failed change keeps what was there and shows one sentence.
+  - **Same rules as D-120:** only the people with a hiy, ask or hiyve in common see it; the relay can read it; testnet only.
+  - **Relay CORS now allows `PUT`**, for this one route; the allow-list of origins is unchanged.
+  - **Avatars are circles everywhere on the web:** a hiyve with no picture shows its first letter in a circle, like a person. (The landing page's animated phone mock-up still draws a hiyve as a rounded square; it is a picture of the old design, left as it is.)
+- **Consequences:** Needs the relay deployed before the web (the browser's preflight for `PUT` fails otherwise). `docs/relay-v1.md` notes the method. The picture is made in the browser from `createImageBitmap` and a canvas, which the unit tests cannot run: only the maths (crop, quality ladder, limits) is tested in Node.

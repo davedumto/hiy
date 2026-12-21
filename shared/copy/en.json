@@ -428,5 +428,16 @@
   "settings.picture.share": "Share my picture",
   "settings.picture.caption": "People you have hiy'd, asked or shared a hiyve with can see it. Turn it off and it is deleted.",
   "settings.picture.none": "There is no picture to share. Set one in System Settings.",
-  "settings.picture.failed": "Couldn't change this right now. Try again."
+  "settings.picture.failed": "Couldn't change this right now. Try again.",
+  "settings.picture.title": "Your picture",
+  "settings.picture.choose": "Choose a picture",
+  "settings.picture.change": "Change picture",
+  "settings.picture.remove": "Remove picture",
+  "settings.picture.saving": "Saving…",
+  "settings.picture.caption.web": "People you have hiy'd, asked or shared a hiyve with can see it. Remove it and it is deleted.",
+  "settings.picture.notPicture": "That file is not a picture. Choose a photo.",
+  "settings.picture.tooLarge": "That picture is too large. Choose one under 20 MB.",
+  "settings.picture.unreadable": "Couldn't read that picture. Try another.",
+  "settings.picture.wontFit": "That picture can't be made small enough. Try another.",
+  "web.home.menu.picture": "Your picture"
 }

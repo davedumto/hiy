@@ -172,3 +172,50 @@ describe("a shared picture on a face", () => {
     assert.ok(url.startsWith("data:image/jpeg;base64,"));
   });
 });
+
+describe("my picture screen", () => {
+  const withPicture = { ...designState("list"), panel: "picture" as const, pictures: { [designState("list").me.address]: "data:image/jpeg;base64,AA==" } };
+  const without = { ...designState("list"), panel: "picture" as const };
+
+  it("the menu opens it, and it is a labelled dialog", () => {
+    const opened: string[] = [];
+    const html = view(designState("list"), { openPanel: (p) => opened.push(p) });
+    assert.ok(elements(html, "button").some((b) => b.text === "Your picture"));
+    assert.ok(openTags(view(without), "div").some((a) => a.role === "dialog" && a["aria-label"] === "Your picture"));
+  });
+
+  it("with no picture it offers Choose a picture and shows the letter, in a circle", () => {
+    const html = dialog(view(without));
+    const lines = visibleText(html);
+    assert.ok(lines.includes("Choose a picture"));
+    assert.equal(lines.includes("Remove picture"), false);
+    assert.ok(openTags(html, "span").some((a) => String(a["class"]).includes("hy-avatar") && String(a["class"]).includes("xl")));
+    assert.ok(openTags(html, "input").some((a) => a["type"] === "file" && a["accept"] === "image/*"));
+  });
+
+  it("with a picture it shows it and offers Change and Remove", () => {
+    const html = dialog(view(withPicture));
+    const lines = visibleText(html);
+    assert.ok(lines.includes("Change picture") && lines.includes("Remove picture"));
+    assert.ok(openTags(html, "img").some((a) => String(a["class"]).includes("photo") && a["src"] === "data:image/jpeg;base64,AA=="));
+  });
+
+  it("while saving the buttons are off, and a problem is one sentence in an alert", () => {
+    const saving = dialog(view({ ...withPicture, picture: { kind: "saving" } }));
+    assert.ok(visibleText(saving).includes("Saving…"));
+    assert.ok(openTags(saving, "input").every((a) => "disabled" in a));
+    const failed = dialog(view({ ...without, picture: { kind: "failed", key: "settings.picture.notPicture" } }));
+    assert.ok(visibleText(failed).includes("That file is not a picture. Choose a photo."));
+    assert.ok(openTags(failed, "p").some((a) => a["role"] === "alert"));
+  });
+
+  it("Remove is a button of its own", () => {
+    assert.ok(elements(dialog(view(withPicture)), "button").some((b) => b.text === "Remove picture"));
+  });
+
+  it("a hiyve and a person with no picture both show their initial in a circle (no square avatars)", () => {
+    const html = view(designState("hiyve"));
+    assert.equal(html.includes("square"), false);
+    assert.ok(openTags(html, "span").some((a) => String(a["class"]).includes("hy-avatar")));
+  });
+});

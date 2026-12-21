@@ -50,7 +50,7 @@ export function sampleState(over: Partial<HomeState> = {}): HomeState {
   return {
     me: { address: ME, tag: "kemi" }, balance: { kind: "fresh", balance: 112_0000000n, readAt: SAMPLE_NOW }, hiys: SAMPLE_HIYS, asks: SAMPLE_ASKS,
     tags: { [ME]: "kemi", [TOBI]: "tobi", [KEMI]: "kemi", [AMA]: "ama", [FLAT]: "flat4b" }, extra: [], hiyves: SAMPLE_HIYVES, bills: { [hex("1")]: SAMPLE_BILLS },
-    newHiyve: null, billSheet: null, picker: null, notMember: false, panel: null, faucet: { kind: "idle" }, pictures: {}, sessionOpen: true, online: true, loaded: true, selected: null, sheet: null, success: null, listError: null, finder: { busy: false, error: null }, working: [], ...over,
+    newHiyve: null, billSheet: null, picker: null, notMember: false, panel: null, faucet: { kind: "idle" }, pictures: {}, picture: { kind: "idle" }, sessionOpen: true, online: true, loaded: true, selected: null, sheet: null, success: null, listError: null, finder: { busy: false, error: null }, working: [], ...over,
   };
 }
 

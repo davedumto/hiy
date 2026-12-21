@@ -38,7 +38,7 @@ async function setup() {
   const home = new HomeController({ actions, relay, social, texts: memoryTextStore(), me: { address: ME, tag: "dumto" }, online: () => online, now: () => clock.t });
   const events: HomeEvent[] = [];
   home.onEvent((e) => events.push(e));
-  return { home, social, relay, passkeys, events, clock, setOnline: (v: boolean) => { online = v; } };
+  return { home, actions, social, relay, passkeys, events, clock, setOnline: (v: boolean) => { online = v; } };
 }
 
 const hiy = (over: Partial<DirectHiy>): DirectHiy => ({ preparedId: "h1", from: ME, to: FRIEND, amount: 25_000_000n, reason: "", state: "success", txHash: "ab", createdAt: 1_700_000_000_000, askId: null, voice: null, ...over });
@@ -332,6 +332,99 @@ describe("failure sentences", () => {
     assert.equal(failureKey(new ActionError("relay", "x", new RelayError(429, "rate_limited", "x"))), "error.generic");
     assert.equal(failureKey(new ActionError("relay", "x", new RelayError(400, "other", "x")), "ask"), "error.ask.failed");
     assert.equal(failureKey(new Error("surprise")), "error.generic");
+  });
+});
+
+describe("my own picture", () => {
+  const made = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 9, 9, 0xff, 0xd9]);
+  const madeUrl = "data:image/jpeg;base64," + Buffer.from(made).toString("base64");
+  const file = new Blob([new Uint8Array([1, 2, 3])], { type: "image/png" });
+
+  async function mine(encode: (f: Blob) => Promise<Uint8Array> = async () => made) {
+    const s = await setup();
+    s.social.self = ME;
+    const home = new HomeController({ actions: s.actions, relay: s.relay, social: s.social, texts: memoryTextStore(), me: { address: ME, tag: "dumto" }, online: () => true, now: () => s.clock.t, encodePicture: encode });
+    return { ...s, home };
+  }
+
+  it("a chosen picture is made small, sent, and on my face at once", async () => {
+    const seen: Blob[] = [];
+    const { home, social } = await mine(async (f) => { seen.push(f); return made; });
+    await home.choosePicture(file);
+    assert.equal(seen[0], file);
+    assert.deepEqual([...social.avatars.get(ME)!], [...made]);
+    assert.equal(home.state.pictures[ME], madeUrl);
+    assert.deepEqual(home.state.picture, { kind: "idle" });
+  });
+
+  it("is not asked for again from the relay straight after it was sent", async () => {
+    const { home, social } = await mine();
+    await home.unlock();
+    await home.choosePicture(file);
+    social.avatars.delete(ME);
+    await home.refresh();
+    assert.equal(home.state.pictures[ME], madeUrl, "set a moment ago, so the next read leaves it");
+  });
+
+  it("removing it deletes it on the relay and the face goes back to the letter", async () => {
+    const { home, social } = await mine();
+    await home.choosePicture(file);
+    await home.removePicture();
+    assert.equal(social.avatars.has(ME), false);
+    assert.equal(ME in home.state.pictures, false);
+    assert.deepEqual(home.state.picture, { kind: "idle" });
+  });
+
+  it("a file the browser cannot use says so in one sentence and sends nothing", async () => {
+    const { PictureError } = await import("../src/wallet/picture.ts");
+    const { home, social } = await mine(async () => { throw new PictureError("notPicture"); });
+    await home.choosePicture(file);
+    assert.deepEqual(home.state.picture, { kind: "failed", key: "settings.picture.notPicture" });
+    assert.equal(social.calls.includes("uploadAvatar"), false);
+    assert.equal(ME in home.state.pictures, false);
+  });
+
+  it("a refused upload keeps the old picture and says it could not be changed", async () => {
+    const { home, social } = await mine();
+    await home.choosePicture(file);
+    social.failWith = new RelayError(500, "internal", "down");
+    await home.choosePicture(new Blob([new Uint8Array([9])], { type: "image/png" }));
+    assert.deepEqual(home.state.picture, { kind: "failed", key: "settings.picture.failed" });
+    assert.equal(home.state.pictures[ME], madeUrl);
+  });
+
+  it("a failed delete keeps the picture", async () => {
+    const { home, social } = await mine();
+    await home.choosePicture(file);
+    await home.unlock();
+    social.failWith = new RelayError(500, "internal", "down");
+    await home.removePicture();
+    assert.equal(home.state.picture.kind, "failed");
+    assert.equal(home.state.pictures[ME], madeUrl);
+    assert.equal(social.avatars.has(ME), true);
+  });
+
+  it("one change at a time", async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((r) => { release = r; });
+    let encoded = 0;
+    const { home } = await mine(async () => { encoded++; await gate; return made; });
+    const first = home.choosePicture(file);
+    await home.choosePicture(file);
+    assert.equal(home.state.picture.kind, "saving");
+    release();
+    await first;
+    assert.equal(encoded, 1);
+  });
+
+  it("closing the screen clears an old problem, but not while saving", async () => {
+    const { PictureError } = await import("../src/wallet/picture.ts");
+    const { home } = await mine(async () => { throw new PictureError("tooLarge"); });
+    home.openPanel("picture");
+    await home.choosePicture(file);
+    assert.equal(home.state.picture.kind, "failed");
+    home.closePanel();
+    assert.deepEqual(home.state.picture, { kind: "idle" });
   });
 });
 

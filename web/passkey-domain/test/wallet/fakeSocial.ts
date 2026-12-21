@@ -64,6 +64,10 @@ export class FakeSocial implements SocialClient {
     return { id, durationMs: 1200, size: audio.length };
   }
   avatars = new Map<string, Uint8Array>();
+  /** Whose picture `uploadAvatar` and `deleteAvatar` change: the account the fake session belongs to. */
+  self = "ME";
+  async uploadAvatar(token: string, jpeg: Uint8Array) { this.auth(token, "uploadAvatar"); this.avatars.set(this.self, jpeg); }
+  async deleteAvatar(token: string) { this.auth(token, "deleteAvatar"); this.avatars.delete(this.self); }
   async downloadAvatar(token: string, address: string) { this.auth(token, "downloadAvatar"); return this.avatars.get(address) ?? null; }
   async downloadVoice(token: string, id: string) { this.auth(token, "downloadVoice"); return this.voices.get(id) ?? new Uint8Array(); }
   hiyveList: Hiyve[] = [];

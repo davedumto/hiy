@@ -8,5 +8,5 @@ export const noopActions: HomeActions = {
   dismissSuccess: noop, toggleSound: noop, shareTag: noop, openPanel: noop, closePanel: noop, getTestMoney: noop, copyAddress: noop, voiceStart: noop, voiceEnd: noop, removeVoice: noop, playVoice: noop,
   openHiyve: noop, openNewHiyve: noop, closeNewHiyve: noop, setHiyveName: noop, addMember: noop, removeMember: noop, submitNewHiyve: noop,
   openBill: noop, closeBill: noop, setBillTitle: noop, setBillTotal: noop, toggleOwing: noop, setIncludeMe: noop, submitBill: noop, payShare: noop,
-  openPicker: noop, closePicker: noop, pickMember: noop,
+  openPicker: noop, closePicker: noop, pickMember: noop, choosePicture: noop, removePicture: noop,
 };

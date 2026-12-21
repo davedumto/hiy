@@ -239,7 +239,7 @@ struct ConversationRow: View {
                         Spacer()
                         Text(Self.time(conversation)).font(Theme.font(Theme.Size.small)).foregroundStyle(Theme.Text.timeLabel)
                     }
-                    Text(Self.preview(model.threads[conversation.id] ?? [], conversation: conversation, payment: { model.billPayment(forTx: $0) })).font(Theme.font(Theme.Size.small + 1)).foregroundStyle(Theme.Text.secondary)
+                    Text(Self.preview(model.threads[conversation.id] ?? [], conversation: conversation, forBill: { model.billOfHiy(forTx: $0) })).font(Theme.font(Theme.Size.small + 1)).foregroundStyle(Theme.Text.secondary)
                         .lineLimit(1)
                 }
             }
@@ -250,8 +250,8 @@ struct ConversationRow: View {
     }
 
     /// The last money event, in the words the card uses: "You hiy'd Tobi $12.00", "Tobi hiy'd you $12.00", "$12.00 is waiting for Tobi".
-    static func hiyPreview(_ card: HiyCard, payment: (hiyve: String, title: String)? = nil) -> String {
-        if let payment { return AppModel.billPaymentText(sent: card.direction == .sent, counterpart: card.counterpart, payment: payment) + " " + card.amount.dollarsDisplay }
+    static func hiyPreview(_ card: HiyCard, forBill: (hiyve: String, title: String)? = nil) -> String {
+        if let forBill { return AppModel.billHiyText(sent: card.direction == .sent, counterpart: card.counterpart, forBill: forBill) + " " + card.amount.dollarsDisplay }
         if card.direction == .sent {
             if case .waiting = card.status, card.heldForNonUser { return Copy.text("hiy.card.waitingTitle", ["amount": card.amount.dollarsDisplay, "name": card.counterpart]) }
             return Copy.text("hiy.card.sentTitle", ["name": card.counterpart]) + " " + card.amount.dollarsDisplay
@@ -263,13 +263,13 @@ struct ConversationRow: View {
         ["me": "9:14", "flat4b": "08:30", "sunday": "1d", "tobi": "Mon", "ama": "Sun"][conversation.id] ?? ""
     }
 
-    static func preview(_ items: [ThreadItem], conversation: Conversation, payment: (String?) -> (hiyve: String, title: String)? = { _ in nil }) -> String {
+    static func preview(_ items: [ThreadItem], conversation: Conversation, forBill: (String?) -> (hiyve: String, title: String)? = { _ in nil }) -> String {
         if conversation.id == "sunday" { return Copy.text("home.list.preview.hiyve", ["settled": "$36", "total": "$120"]) }
         for item in items.reversed() {
             switch item {
             case .text(_, _, let text): return text
             case .voice(_, _, let seconds): return Copy.text("home.list.preview.voice", ["duration": String(format: "0:%02d", seconds)])
-            case .hiy(let card): return hiyPreview(card, payment: payment(card.txHash))
+            case .hiy(let card): return hiyPreview(card, forBill: forBill(card.txHash))
             case .ask(let card):
                 let amount = card.ask.amount.dollarsDisplay
                 return card.ask.role == .asker ? Copy.text("ask.preview.mine", ["amount": amount]) : Copy.text("ask.preview.theirs", ["name": card.counterpart, "amount": amount])

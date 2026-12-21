@@ -81,7 +81,7 @@ export interface BillProgress {
 }
 
 /**
- * Progress of one bill. Honey is only for a share with a confirmed on-chain payment (a `paidTxHash`), never for a claim alone,
+ * Progress of one bill. Honey is only for a share with a confirmed on-chain hiy (a `paidTxHash`), never for a claim alone,
  * with one exception: the person who made the bill paid all of it up front, so their own share is paid from the start and has no
  * hiy to confirm (the relay marks it paid when the bill is made).
  */
@@ -97,7 +97,7 @@ export function billProgress(bill: Bill): BillProgress {
 }
 
 /** A hiy that paid a share of a bill: which hiyve and what the bill was for. */
-export interface BillPayment {
+export interface BillOfHiy {
   hiyveName: string;
   title: string;
 }
@@ -106,7 +106,7 @@ export interface BillPayment {
  * The bill a hiy paid, found by its transaction: the relay marks a share paid with the transaction of the hiy that paid it, so the
  * same transaction on a hiy and on a share means "this hiy paid that share". Null for an ordinary hiy.
  */
-export function billPaymentOf(txHash: string | null, hiyves: readonly Hiyve[], bills: Readonly<Record<string, readonly Bill[]>>): BillPayment | null {
+export function billOfHiy(txHash: string | null, hiyves: readonly Hiyve[], bills: Readonly<Record<string, readonly Bill[]>>): BillOfHiy | null {
   if (txHash === null || txHash === "") return null;
   for (const hiyve of hiyves) {
     const bill = (bills[hiyve.id] ?? []).find((b) => b.shares.some((s) => s.paidTxHash === txHash));

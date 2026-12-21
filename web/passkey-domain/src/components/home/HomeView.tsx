@@ -12,7 +12,7 @@ import { Avatar, StatusChip, displayName, type HomeViewProps } from "./parts.tsx
 import { MoneyPanel } from "./MoneyViews.tsx";
 import { BillSheet, HiyveThread, MemberPicker, NewHiyveSheet } from "./HiyveViews.tsx";
 import { paidForLine, previewText, shortTime } from "../../home/preview.ts";
-import { askStatusKey, billPaymentOf, hiyStatus, hiyvePreview, type AskItem, type Face, type HiyItem, type ThreadItem } from "../../home/threads.ts";
+import { askStatusKey, billOfHiy, hiyStatus, hiyvePreview, type AskItem, type Face, type HiyItem, type ThreadItem } from "../../home/threads.ts";
 import { clock } from "../../home/voice.ts";
 import { t } from "../../lib/copy.ts";
 import { dollars, dollarsToCents, formatReadAt } from "../../wallet/format.ts";
@@ -54,7 +54,7 @@ function ConversationRow({ face, props, selected }: { face: Face; props: HomeVie
         <Avatar address={face.address} name={props.nameOf(face.address)} />
         <span className="hy-row-text">
           <span className="hy-row-top"><span className="hy-row-name">{name}</span><span className="hy-row-time">{shortTime(face.lastAtMs, props.now)}</span></span>
-          <span className="hy-row-line">{previewText(face, name, (tx) => billPaymentOf(tx, props.state.hiyves, props.state.bills))}</span>
+          <span className="hy-row-line">{previewText(face, name, (tx) => billOfHiy(tx, props.state.hiyves, props.state.bills))}</span>
         </span>
       </button>
     </li>
@@ -177,12 +177,12 @@ export function CardDetails({ txHash, tag }: { txHash: string | null; tag: strin
 function HiyCardView({ item, face, props }: { item: HiyItem; face: Face; props: HomeViewProps }): ReactNode {
   const name = displayName(props.nameOf, face.address);
   const status = hiyStatus(item);
-  const payment = billPaymentOf(item.hiy.txHash, props.state.hiyves, props.state.bills);
+  const forBill = billOfHiy(item.hiy.txHash, props.state.hiyves, props.state.bills);
   const statusText = status === "sending" ? t("common.sending") : status === "sent" ? t("hiy.card.sent") : t("hiy.card.received");
   return (
     <article className={`hy-card hiy${item.mine ? " mine" : ""}`}>
       <p className="hy-card-amount">{dollars(item.hiy.amount)}</p>
-      <p className="hy-card-title">{payment !== null ? paidForLine(item.mine, name, payment) : item.mine ? t("hiy.card.sentTitle", { name }) : t("hiy.card.receivedTitle", { name })}</p>
+      <p className="hy-card-title">{forBill !== null ? paidForLine(item.mine, name, forBill) : item.mine ? t("hiy.card.sentTitle", { name }) : t("hiy.card.receivedTitle", { name })}</p>
       {item.hiy.reason !== "" && <p className="hy-card-note">{item.hiy.reason}</p>}
       {item.hiy.voice !== null && <VoiceNoteCard id={item.hiy.voice.id} durationMs={item.hiy.voice.durationMs} props={props} />}
       <footer className="hy-card-foot"><StatusChip>{statusText}</StatusChip><time>{shortTime(item.atMs, props.now)}</time></footer>

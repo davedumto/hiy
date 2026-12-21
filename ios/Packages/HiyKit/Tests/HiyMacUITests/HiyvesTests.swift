@@ -347,14 +347,14 @@ final class HiyvesModelTests: XCTestCase {
         let shares = Bill.divide(usdc("90"), among: [me, tobi, ama]).map { BillShare(address: $0.address, amount: $0.amount, isPaid: $0.address == me || $0.address == tobi, paidTxHash: $0.address == tobi ? tx : nil) }
         let paid = Bill(id: billID, hiyveID: hiyveID, creator: me, title: "Dinner", total: usdc("90"), isSettled: false, createdAt: t0, shares: shares)
         r.model.applyHiyves([hiyve()], bills: [hiyveID: [paid]], now: t0)
-        let payment = try XCTUnwrap(r.model.billPayment(forTx: tx))
-        XCTAssertEqual(payment.hiyve, "Flat 4B")
-        XCTAssertEqual(payment.title, "Dinner")
-        XCTAssertEqual(AppModel.billPaymentText(sent: true, counterpart: "Kemi", payment: payment), "You hiy'd Flat 4B for Dinner")
-        XCTAssertEqual(AppModel.billPaymentText(sent: false, counterpart: "Tobi", payment: payment), "Tobi hiy'd you for Dinner")
-        XCTAssertNil(r.model.billPayment(forTx: String(repeating: "cd", count: 32)), "an ordinary hiy is not a bill payment")
-        XCTAssertNil(r.model.billPayment(forTx: nil))
-        XCTAssertNil(r.model.billPayment(forTx: ""))
+        let forBill = try XCTUnwrap(r.model.billOfHiy(forTx: tx))
+        XCTAssertEqual(forBill.hiyve, "Flat 4B")
+        XCTAssertEqual(forBill.title, "Dinner")
+        XCTAssertEqual(AppModel.billHiyText(sent: true, counterpart: "Kemi", forBill: forBill), "You hiy'd Flat 4B for Dinner")
+        XCTAssertEqual(AppModel.billHiyText(sent: false, counterpart: "Tobi", forBill: forBill), "Tobi hiy'd you for Dinner")
+        XCTAssertNil(r.model.billOfHiy(forTx: String(repeating: "cd", count: 32)), "an ordinary hiy is not a bill forBill")
+        XCTAssertNil(r.model.billOfHiy(forTx: nil))
+        XCTAssertNil(r.model.billOfHiy(forTx: ""))
     }
 
     func testEveryHiyveHasAColourTheDesignKnowsWhateverItIsCalled() async throws {

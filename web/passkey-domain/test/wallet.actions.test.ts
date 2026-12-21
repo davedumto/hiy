@@ -5,7 +5,8 @@ import { describe, it } from "node:test";
 import { randomBytes } from "node:crypto";
 import { derToRawLowS, fromBase64, toHex, xdr } from "../../../shared/core/src/index.ts";
 import type { AuthDigestVectors } from "../src/selfcheck/selfcheck.ts";
-import { ActionError, VALIDITY_LEDGERS, WalletActions, derFromRaw } from "../src/wallet/actions.ts";
+import { ActionError, VALIDITY_LEDGERS, WalletActions, derFromRaw, readStoredSession } from "../src/wallet/actions.ts";
+import { memoryTextStore } from "../src/wallet/balance.ts";
 import { USDC_ID, VERIFIER_ID } from "../src/wallet/config.ts";
 import { RelayError } from "../src/wallet/relayClient.ts";
 import { verifyAssertion } from "../src/wallet/verifyAssertion.ts";
@@ -182,6 +183,57 @@ describe("sessions", () => {
     social.rejectTokens = 5;
     await assert.rejects(() => actions.asks(), (e: ActionError) => e.kind === "relay");
     assert.equal(social.calls.filter((c) => c === "openSession").length, 3);
+  });
+
+  describe("across a page reload", () => {
+    type Deps = ConstructorParameters<typeof WalletActions>[0];
+    const reload = (first: WalletActions, store: ReturnType<typeof memoryTextStore>, clock: () => number) =>
+      new WalletActions({ ...(first as unknown as { d: Deps }).d, sessionStore: store, now: clock });
+
+    it("a session that is still open is picked up again, so nobody is asked twice", async () => {
+      const store = memoryTextStore();
+      const { actions, passkeys, social, advance } = await setup();
+      const first = new WalletActions({ ...(actions as unknown as { d: Deps }).d, sessionStore: store });
+      await first.asks();
+      advance(3600);
+      const second = reload(first, store, (first as unknown as { d: Deps }).d.now);
+      assert.equal(second.hasSession(), true);
+      await second.asks();
+      assert.equal(social.calls.filter((c) => c === "openSession").length, 1);
+      assert.equal(passkeys.calls.filter((c) => c.startsWith("assert:")).length, 1);
+    });
+
+    it("a session that is over, or nearly over, is not picked up", async () => {
+      const store = memoryTextStore();
+      const { actions, advance } = await setup();
+      const first = new WalletActions({ ...(actions as unknown as { d: Deps }).d, sessionStore: store });
+      await first.asks();
+      advance(86_400 - 30);
+      assert.equal(reload(first, store, (first as unknown as { d: Deps }).d.now).hasSession(), false);
+    });
+
+    it("a token the relay refuses is forgotten, not offered again after the next reload", async () => {
+      const store = memoryTextStore();
+      const { actions, social } = await setup();
+      const first = new WalletActions({ ...(actions as unknown as { d: Deps }).d, sessionStore: store });
+      await first.asks();
+      first.forgetSession();
+      assert.equal(reload(first, store, (first as unknown as { d: Deps }).d.now).hasSession(), false);
+    });
+
+    it("another wallet's session is never used", async () => {
+      const store = memoryTextStore();
+      store.set(`hiy.session.${"C" + "X".repeat(55)}`, JSON.stringify({ token: "t", expiresAt: 4_000_000_000 }));
+      assert.equal(readStoredSession(store, t.from, 1_700_000_000), null);
+    });
+
+    it("anything malformed counts as no session", () => {
+      for (const raw of ["", "not json", "{}", '{"token":"","expiresAt":4000000000}', '{"token":"a","expiresAt":"soon"}', '{"token":5,"expiresAt":4000000000}', "null"]) {
+        const store = memoryTextStore();
+        store.set(`hiy.session.${t.from}`, raw);
+        assert.equal(readStoredSession(store, t.from, 1_700_000_000), null, raw);
+      }
+    });
   });
 
   it("cancelling the session prompt fails the call with `cancelled` and does not store a token", async () => {

@@ -10,6 +10,7 @@ import {
   SIGNED_LIFETIME_SECONDS, xdr, completeEntry, concat, externalSignerScVal, fromBase64, fromHex, newNonce, signedChallenge, signedFields,
   signedMessage, signingRequest, toBase64, verifyTransferEntry, fromBase64Url,
 } from "../../../../shared/core/src/index.ts";
+import type { TextStore } from "./balance.ts";
 import { RelayError } from "./relayClient.ts";
 import type { Ask, Bill, DirectHiy, Hiyve, SocialClient, VoiceUpload } from "./social.ts";
 import type { StoredWallet } from "./walletStore.ts";
@@ -54,6 +55,24 @@ export interface ActionsDeps {
   verifierId: string;
   now(): number;
   random?(bytes: Uint8Array): Uint8Array;
+  /** Where an open session is kept so a reload does not ask again. Without it a session lives only as long as the page. */
+  sessionStore?: TextStore;
+}
+
+const sessionKey = (address: string): string => `hiy.session.${address}`;
+
+/** A stored session, or null for anything missing, malformed or already over. A session token only reads and writes asks and voice notes; money still needs the passkey every time. */
+export function readStoredSession(store: TextStore, address: string, nowSeconds: number): { token: string; expiresAt: number } | null {
+  const raw = store.get(sessionKey(address));
+  if (raw === null || raw === "") return null;
+  try {
+    const parsed = JSON.parse(raw) as { token?: unknown; expiresAt?: unknown };
+    if (typeof parsed.token !== "string" || parsed.token === "" || typeof parsed.expiresAt !== "number" || !Number.isFinite(parsed.expiresAt)) return null;
+    if (parsed.expiresAt - RENEW_MARGIN_SECONDS <= nowSeconds) return null;
+    return { token: parsed.token, expiresAt: parsed.expiresAt };
+  } catch {
+    return null;
+  }
 }
 
 export interface SendHiyInput {
@@ -83,7 +102,9 @@ export class WalletActions {
   private session: { token: string; expiresAt: number } | null = null;
   private opening: Promise<string> | null = null;
 
-  constructor(private readonly d: ActionsDeps) {}
+  constructor(private readonly d: ActionsDeps) {
+    if (d.sessionStore) this.session = readStoredSession(d.sessionStore, d.wallet.cAddress, Math.floor(d.now() / 1000));
+  }
 
   get address(): string {
     return this.d.wallet.cAddress;
@@ -130,6 +151,7 @@ export class WalletActions {
   /** Forget the token (the relay said 401, or the person signed out). The next call opens a fresh session. */
   forgetSession(): void {
     this.session = null;
+    this.d.sessionStore?.set(sessionKey(this.d.wallet.cAddress), "");
   }
 
   private async openSession(): Promise<string> {
@@ -144,6 +166,7 @@ export class WalletActions {
     });
     try {
       this.session = await this.d.social.openSession(fields);
+      this.d.sessionStore?.set(sessionKey(w.cAddress), JSON.stringify(this.session));
       return this.session.token;
     } catch (e) {
       throw this.relayFailure(e);

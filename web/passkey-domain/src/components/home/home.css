@@ -50,7 +50,7 @@
 /* ---- BalanceHeader ---- */
 .hy-balance { position: relative; display: grid; gap: 0.2rem; padding: 1rem 1.1rem; border-radius: var(--brand-radius-card); background: var(--goldfill); border: 1px solid var(--gold); }
 .hy-balance-label { color: var(--soft); font-size: 14px; }
-.hy-balance-amount { font-size: clamp(2.2rem, 9vw, 2.9rem); font-weight: 700; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; min-height: 1.2em; }
+.hy-balance-amount { font-size: clamp(2.2rem, 9vw, 2.9rem); font-weight: 700; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; min-height: 1.2em; max-width: 100%; overflow-wrap: anywhere; }
 .hy-balance-note { color: var(--soft); font-size: 13px; }
 .hy-balance .hy-badge { position: absolute; right: 1rem; top: 1rem; }
 .hy-skeleton { display: inline-block; width: 8ch; height: 0.9em; border-radius: 8px; background: var(--surface-fill3); animation: hy-pulse 1.4s ease-in-out infinite; }

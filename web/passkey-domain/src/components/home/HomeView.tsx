@@ -28,8 +28,8 @@ export function BalanceHeader({ state, now, actions }: { state: HomeState; now: 
   return (
     <section className="hy-balance" aria-label={t("balance.header.label")}>
       <p className="hy-balance-label">{t("balance.header.label")}</p>
-      <p className="hy-balance-amount" aria-live="polite">
-        {b.kind === "loading" ? <span className="hy-skeleton" aria-label={t("balance.header.updating")} /> : b.kind === "unavailable" ? t("web.app.balance.unavailable") : dollars(b.balance)}
+      <p className="hy-balance-amount" aria-live="polite" title={b.kind === "loading" || b.kind === "unavailable" ? undefined : dollars(b.balance)}>
+        {b.kind === "loading" ? <span className="hy-skeleton" aria-label={t("balance.header.updating")} /> : b.kind === "unavailable" ? t("web.app.balance.unavailable") : dollarsToCents(b.balance)}
       </p>
       {b.kind === "stale" && <p className="hy-balance-note">{t("web.app.balance.stale")} · {t("balance.header.asOf", { time: formatReadAt(b.readAt, now) })}</p>}
       {!state.online && <p className="hy-balance-note" role="status">{t("web.app.offline")}</p>}

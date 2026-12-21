@@ -46,6 +46,12 @@ describe("the balance header", () => {
     assert.ok(text(render(base())).includes("$112.00"));
     assert.ok(text(render(base({ balance: { kind: "fresh", balance: 0n, readAt: NOW } }))).includes("$0.00"));
   });
+  it("a balance with a sub-cent remainder shows cents, rounded down, so it fits the card; the exact amount is the hover text", () => {
+    const html = render(base({ balance: { kind: "fresh", balance: 25_6666666n, readAt: NOW } }));
+    assert.ok(text(html).includes("$25.66"));
+    assert.ok(!text(html).includes("$25.6666666"));
+    assert.ok(html.includes('title="$25.6666666"'));
+  });
   it("an old balance is marked as the last known one with when it was read", () => {
     const html = render(base({ balance: { kind: "stale", balance: 7_0000000n, readAt: NOW - 3 * 3_600_000 }, online: false }));
     assert.ok(text(html).includes("$7.00"));

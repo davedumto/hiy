@@ -28,7 +28,7 @@ export function createBrowserPasskeys(): PasskeyApi {
 /** Everything a signed-in wallet does (hiys, asks, voice notes, hiyves), wired to the real passkeys and relay. */
 export function createBrowserActions(wallet: StoredWallet): { actions: WalletActions; social: SocialClient } {
   const social = createSocialClient(RELAY_URL);
-  const actions = new WalletActions({ wallet, passkeys: createBrowserPasskeys(), social, verify: verifyAssertion, usdc: USDC_ID, verifierId: VERIFIER_ID, now: () => Date.now() });
+  const actions = new WalletActions({ wallet, passkeys: createBrowserPasskeys(), social, verify: verifyAssertion, usdc: USDC_ID, verifierId: VERIFIER_ID, now: () => Date.now(), sessionStore: browserTextStore() });
   return { actions, social };
 }
 

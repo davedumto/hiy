@@ -239,6 +239,8 @@ export class WalletActions {
 
   uploadVoice(to: string, audio: Uint8Array): Promise<VoiceUpload> { return this.withSession((token) => this.d.social.uploadVoice(token, to, audio)); }
   downloadAvatar(address: string): Promise<Uint8Array | null> { return this.withSession((token) => this.d.social.downloadAvatar(token, address)); }
+  uploadAvatar(jpeg: Uint8Array): Promise<void> { return this.withSession((token) => this.d.social.uploadAvatar(token, jpeg)); }
+  deleteAvatar(): Promise<void> { return this.withSession((token) => this.d.social.deleteAvatar(token)); }
   downloadVoice(id: string): Promise<Uint8Array> { return this.withSession((token) => this.d.social.downloadVoice(token, id)); }
 
   // --- hiyves and bills ------------------------------------------------------------------------------------------------

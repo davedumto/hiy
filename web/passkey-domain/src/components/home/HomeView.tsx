@@ -99,6 +99,7 @@ function Sidebar({ props }: { props: HomeViewProps }): ReactNode {
             <button type="button" role="menuitem" onClick={actions.toggleSound}>{props.soundOn ? t("web.home.sounds.on") : t("web.home.sounds.off")}</button>
             <button type="button" role="menuitem" onClick={actions.shareTag}>{t("home.actions.share")}</button>
             <button type="button" role="menuitem" onClick={() => actions.openPanel("receive")}>{t("receive.outside.title")}</button>
+            <button type="button" role="menuitem" onClick={() => actions.openPanel("picture")}>{t("web.home.menu.picture")}</button>
           </div>
         </details>
         <span className="hy-me" title={state.me.tag === null ? "" : `@${state.me.tag}`}><Avatar address={state.me.address} name={state.me.tag} size="sm" /></span>
@@ -117,7 +118,7 @@ function Sidebar({ props }: { props: HomeViewProps }): ReactNode {
             return (
               <li key={h.id}>
                 <button type="button" className="hy-row" aria-current={open ? "true" : undefined} onClick={() => actions.openHiyve(h.id)}>
-                  <span className="hy-avatar md square" style={{ background: "var(--brand-gold-fill)" }} aria-hidden="true">{h.name.slice(0, 1).toUpperCase() || "H"}</span>
+                  <span className="hy-avatar md" style={{ background: "var(--brand-gold-fill)" }} aria-hidden="true">{h.name.slice(0, 1).toUpperCase() || "H"}</span>
                   <span className="hy-row-text">
                     <span className="hy-row-top"><span className="hy-row-name">{h.name}</span></span>
                     <span className="hy-row-line">{bills.length === 0 ? t("web.hiyve.members", { count: h.members.length }) : t("home.list.preview.hiyve", { settled: dollarsToCents(p.settled), total: dollarsToCents(p.total) })}</span>

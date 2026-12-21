@@ -22,6 +22,9 @@ export interface HomeActions {
   openPanel(panel: Panel): void;
   closePanel(): void;
   getTestMoney(): void;
+  /** Shares a picture the person chose (D-121), or stops sharing it. */
+  choosePicture(file: File): void;
+  removePicture(): void;
   copyAddress(): void;
   /** Press to record, release to keep. */
   voiceStart(): void;

@@ -146,6 +146,8 @@ export default function HomeScreen({ wallet, tag, invite }: { wallet: StoredWall
     openPanel: (panel) => home.openPanel(panel),
     closePanel: () => home.closePanel(),
     getTestMoney: () => void home.getTestMoney(),
+    choosePicture: (file) => void home.choosePicture(file),
+    removePicture: () => void home.removePicture(),
     copyAddress: () => { void navigator.clipboard?.writeText(wallet.cAddress).then(() => undefined, () => undefined); },
     voiceStart: () => {
       holding.current = true;

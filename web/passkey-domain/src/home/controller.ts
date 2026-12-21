@@ -6,6 +6,7 @@
 import { loadBalance, type BalanceView, type TextStore } from "../wallet/balance.ts";
 import { ActionError, type WalletActions } from "../wallet/actions.ts";
 import type { BalanceState } from "../wallet/format.ts";
+import { encodePicture, PictureError, type PictureFailure } from "../wallet/picture.ts";
 import type { RelayClient } from "../wallet/relayClient.ts";
 import type { Ask, Bill, DirectHiy, Hiyve, SocialClient } from "../wallet/social.ts";
 import { parse, press, problem, type AmountProblem, type Key } from "./amount.ts";
@@ -75,10 +76,26 @@ export interface BillSheetState {
 export const MAX_HIYVE_OTHERS = 11;
 
 /** The money screens: where outside money comes in (Add money and Receive are one screen, as on the Mac) and Cash out. */
-export type Panel = "receive" | "cashOut";
+export type Panel = "receive" | "cashOut" | "picture";
 
 /** Test money from the faucet, as the Mac shows it. */
 export type FaucetState = { kind: "idle" } | { kind: "asking" } | { kind: "received"; amount: bigint } | { kind: "unavailable" };
+
+/** Choosing or removing my own picture (D-121). `failed` carries the copy key of the one sentence to show. */
+export type PictureState = { kind: "idle" } | { kind: "saving" } | { kind: "failed"; key: string };
+
+const PICTURE_FAILURE_KEY: Record<PictureFailure, string> = {
+  notPicture: "settings.picture.notPicture",
+  tooLarge: "settings.picture.tooLarge",
+  unreadable: "settings.picture.unreadable",
+  wontFit: "settings.picture.wontFit",
+};
+
+const dataUrlOf = (bytes: Uint8Array): string => {
+  let binary = "";
+  for (const b of bytes) binary += String.fromCharCode(b);
+  return `data:image/jpeg;base64,${btoa(binary)}`;
+};
 
 export type Selected = { kind: "face"; address: string } | { kind: "hiyve"; id: string } | null;
 
@@ -103,6 +120,8 @@ export interface HomeState {
   faucet: FaucetState;
   /** Pictures people chose to share, as data: URLs by address. Only the ones that exist. */
   pictures: Record<string, string>;
+  /** My own picture: being saved, or why it could not be. */
+  picture: PictureState;
   sessionOpen: boolean;
   online: boolean;
   loaded: boolean;
@@ -131,6 +150,8 @@ export interface HomeDeps {
   online(): boolean;
   /** Milliseconds now; for when to look at a picture again. */
   now?: () => number;
+  /** Makes the JPEG that is shared from a chosen file. The browser's by default; a test may give its own. */
+  encodePicture?: (file: Blob) => Promise<Uint8Array>;
 }
 
 /** How long a picture (or the answer "none") is trusted before it is looked at again. */
@@ -167,7 +188,7 @@ export class HomeController {
 
   constructor(private readonly d: HomeDeps) {
     this.s = {
-      me: d.me, balance: { kind: "loading" }, hiys: [], asks: [], tags: { [d.me.address]: d.me.tag }, extra: [], hiyves: [], bills: {}, newHiyve: null, billSheet: null, picker: null, notMember: false, panel: null, faucet: { kind: "idle" }, pictures: {},
+      me: d.me, balance: { kind: "loading" }, hiys: [], asks: [], tags: { [d.me.address]: d.me.tag }, extra: [], hiyves: [], bills: {}, newHiyve: null, billSheet: null, picker: null, notMember: false, panel: null, faucet: { kind: "idle" }, pictures: {}, picture: { kind: "idle" },
       sessionOpen: false, online: d.online(), loaded: false, selected: null, sheet: null, success: null, listError: null,
       finder: { busy: false, error: null }, working: [],
     };
@@ -220,7 +241,7 @@ export class HomeController {
   }
 
   closePanel(): void {
-    this.set({ panel: null });
+    this.set({ panel: null, ...(this.s.picture.kind === "saving" ? {} : { picture: { kind: "idle" } as const }) });
   }
 
   /** Asks the relay for test money, once at a time. A refusal (already got it, faucet off or empty, offline) shows one sentence. */
@@ -234,6 +255,40 @@ export class HomeController {
     } catch {
       this.set({ faucet: { kind: "unavailable" } });
     }
+  }
+
+  // --- my picture (D-121) -------------------------------------------------------------------------------------------
+
+  /** Shares a chosen picture: made small in the browser, sent, and shown at once. One change at a time. */
+  async choosePicture(file: Blob): Promise<void> {
+    if (this.s.picture.kind === "saving") return;
+    this.set({ picture: { kind: "saving" } });
+    try {
+      const jpeg = await (this.d.encodePicture ?? encodePicture)(file);
+      await this.d.actions.uploadAvatar(jpeg);
+      this.pictureLooked.set(this.s.me.address, (this.d.now ?? Date.now)());
+      this.set({ picture: { kind: "idle" }, pictures: { ...this.s.pictures, [this.s.me.address]: dataUrlOf(jpeg) } });
+    } catch (e) {
+      this.set({ picture: { kind: "failed", key: this.pictureFailureKey(e) } });
+    }
+  }
+
+  /** Stops sharing: the relay deletes it, and the face goes back to the letter. A failed delete keeps the picture. */
+  async removePicture(): Promise<void> {
+    if (this.s.picture.kind === "saving") return;
+    this.set({ picture: { kind: "saving" } });
+    try {
+      await this.d.actions.deleteAvatar();
+      const { [this.s.me.address]: _gone, ...rest } = this.s.pictures;
+      this.set({ picture: { kind: "idle" }, pictures: rest });
+    } catch (e) {
+      this.set({ picture: { kind: "failed", key: this.pictureFailureKey(e) } });
+    }
+  }
+
+  private pictureFailureKey(e: unknown): string {
+    if (e instanceof PictureError) return PICTURE_FAILURE_KEY[e.failure];
+    return e instanceof ActionError && e.kind === "offline" ? "error.offline" : "settings.picture.failed";
   }
 
   // --- reading -----------------------------------------------------------------------------------------------------
@@ -296,9 +351,7 @@ export class HomeController {
       try {
         const bytes = await this.d.actions.downloadAvatar(address);
         if (bytes === null) { if (address in pictures) { delete pictures[address]; changed = true; } return; }
-        let binary = "";
-        for (const b of bytes) binary += String.fromCharCode(b);
-        pictures[address] = `data:image/jpeg;base64,${btoa(binary)}`;
+        pictures[address] = dataUrlOf(bytes);
         changed = true;
       } catch {
         this.pictureLooked.delete(address); // try again on the next read

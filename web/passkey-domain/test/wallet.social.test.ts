@@ -94,6 +94,33 @@ describe("the social relay client", () => {
     assert.deepEqual([...(await api.downloadVoice(TOKEN, ID))], [9, 8, 7]);
   });
 
+  it("a picture is sent as an image/jpeg PUT with the session, and removed with a DELETE", async () => {
+    const calls: Array<{ url: string; init: RequestInit }> = [];
+    const binary = (async (url: string, init: RequestInit) => {
+      calls.push({ url, init });
+      return new Response(JSON.stringify({ updatedAt: 1, size: 3 }), { status: 200 });
+    }) as unknown as typeof fetch;
+    const { api: _unused, seen } = client(() => ({ body: {} }));
+    const fetchImpl: FetchLike = async (url, init) => { seen.push({ url, init }); return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({}) } as never; };
+    const api = createSocialClient("https://relay.example", fetchImpl, binary);
+    await api.uploadAvatar(TOKEN, new Uint8Array([0xff, 0xd8, 0xff]));
+    assert.equal(calls[0]!.url, "https://relay.example/v1/avatar");
+    assert.equal(calls[0]!.init.method, "PUT");
+    assert.deepEqual(calls[0]!.init.headers, { "Content-Type": "image/jpeg", Authorization: `Bearer ${TOKEN}` });
+    await api.deleteAvatar(TOKEN);
+    assert.equal(seen.at(-1)!.url, "https://relay.example/v1/avatar");
+    assert.equal(seen.at(-1)!.init!.method, "DELETE");
+    assert.equal(seen.at(-1)!.init!.headers!["Authorization"], `Bearer ${TOKEN}`);
+  });
+
+  it("a refused picture keeps the relay's code, and a dropped connection is network_error", async () => {
+    const tooBig = (async () => new Response(JSON.stringify({ error: { code: "too_large", message: "64 KB" } }), { status: 413 })) as unknown as typeof fetch;
+    const down = (async () => { throw new TypeError("fetch failed"); }) as unknown as typeof fetch;
+    const f: FetchLike = async () => { throw new Error("unused"); };
+    await assert.rejects(() => createSocialClient("https://r.example", f, tooBig).uploadAvatar(TOKEN, new Uint8Array(2)), (e: RelayError) => e.status === 413 && e.code === "too_large");
+    await assert.rejects(() => createSocialClient("https://r.example", f, down).uploadAvatar(TOKEN, new Uint8Array(2)), (e: RelayError) => e.code === "network_error");
+  });
+
   it("voice failures keep the relay's code (too large) and a dropped connection is network_error", async () => {
     const tooBig = (async () => new Response(JSON.stringify({ error: { code: "too_large", message: "1 MB" } }), { status: 413 })) as unknown as typeof fetch;
     const down = (async () => { throw new TypeError("fetch failed"); }) as unknown as typeof fetch;

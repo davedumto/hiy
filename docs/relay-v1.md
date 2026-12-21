@@ -146,7 +146,7 @@ A hiyve is a shared space of 2 to 12 Hiy accounts. Only members can see it; anyo
 
 ## Profile pictures (D-120)
 
-- `PUT /v1/avatar` (session): the body is a JPEG (`content-type: image/jpeg`), at most 64 KB and 512 by 512 pixels. The relay reads the JPEG frame header to check the size; it never decodes the picture. `200 { updatedAt, size }` on success, `413` when too large, `400` when it is not a JPEG or too wide. At most 20 changes a day per account (`429`).
+- `PUT /v1/avatar` (session; allowed from the web origins, D-121): the body is a JPEG (`content-type: image/jpeg`), at most 64 KB and 512 by 512 pixels. The relay reads the JPEG frame header to check the size; it never decodes the picture. `200 { updatedAt, size }` on success, `413` when too large, `400` when it is not a JPEG or too wide. At most 20 changes a day per account (`429`).
 - `DELETE /v1/avatar` (session): removes the picture. `200 {}`, also when there was none.
 - `GET /v1/avatar/:address` (session): the picture of that account as `image/jpeg`, with `cache-control: private, no-cache` and an `ETag` (the time it was set). Allowed for the account itself and for an account that has a hiy (pending or succeeded), an ask or a hiyve in common with it. Anyone else gets `404`, the same as when there is no picture, so the route does not say who has one.
 - Stored in the `avatars` table (schema version 10). The relay can read the pictures it holds (test network only).
@@ -237,5 +237,5 @@ After every rejected case no balance moved. The transfer is still `prepared` unt
 
 ## Web access (D-114)
 
-- **CORS.** Answers to an origin in `WEB_ORIGINS` carry `Access-Control-Allow-Origin` (that origin, never `*`), `Vary: Origin` and `Access-Control-Expose-Headers: Retry-After`, including errors and 429s. Preflights (`OPTIONS`) from a listed origin get 204 with methods `GET, POST, OPTIONS`, header `Content-Type`, max age 600; from any other origin 403. Credentials are never allowed.
+- **CORS.** Answers to an origin in `WEB_ORIGINS` carry `Access-Control-Allow-Origin` (that origin, never `*`), `Vary: Origin` and `Access-Control-Expose-Headers: Retry-After`, including errors and 429s. Preflights (`OPTIONS`) from a listed origin get 204 with methods `GET, POST, PUT, DELETE, OPTIONS`, headers `Content-Type, Authorization`, max age 600; from any other origin 403. Credentials are never allowed.
 - **`GET /v1/accounts/by-credential/{credentialId}`.** Recovery on a new browser: finds the wallet whose passkey has this id. Returns only `{address, credentialId, publicKey}`; unknown id is 404 `not_found`; a malformed id is 400. Rate limited per client by `CREDENTIAL_LOOKUP_PER_IP`. The public key and address are already public on the network; the lookup adds nothing that is secret.

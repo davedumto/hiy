@@ -41,6 +41,7 @@
 .hy-avatar.sm { width: 32px; height: 32px; font-size: 13px; }
 .hy-avatar.md { width: 44px; height: 44px; font-size: 18px; }
 .hy-avatar.lg { width: 48px; height: 48px; font-size: 20px; }
+.hy-avatar.xl { width: 96px; height: 96px; font-size: 38px; }
 .hy-chip { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.25rem 0.7rem; border-radius: 999px; background: var(--surface-fill3); color: var(--soft); font-size: 13px; }
 .hy-chip.honey { background: var(--brand-honey-soft); color: var(--ink); }
 .hy-chip-x { background: none; border: 0; padding: 0 0.25rem; font-size: 1.1rem; line-height: 1; min-width: 28px; min-height: 28px; }
@@ -160,7 +161,6 @@
 .hy-sample { position: fixed; left: 1rem; bottom: calc(0.75rem + env(safe-area-inset-bottom)); z-index: 50; margin: 0; padding: 0.2rem 0.7rem; border-radius: 999px; background: var(--brand-fill); color: var(--brand-mute); font: 12px var(--brand-font-sans); pointer-events: none; }
 
 /* ---- hiyves ---- */
-.hy-avatar.square { border-radius: 14px; }
 .hy-avatar.ring { background: none; border: 1.5px solid var(--mute); color: var(--brand-honey); }
 .hy-row.start { margin-top: 0.5rem; }
 .hy-honeycomb { display: block; margin: 0.35rem 0; max-width: 100%; height: auto; }
@@ -184,3 +184,10 @@
 .hy-note { color: var(--soft); font-size: 14px; }
 
 .hy-avatar.photo { object-fit: cover; background: var(--fill); }
+
+/* ---- my picture (D-121) ---- */
+.hy-picture { display: grid; justify-items: center; gap: 0.9rem; }
+.hy-picture-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.6rem; }
+.hy-file { position: relative; cursor: pointer; }
+.hy-file input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.hy-file:focus-within { outline: 2px solid var(--brand-honey); outline-offset: 2px; }

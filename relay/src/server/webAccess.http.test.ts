@@ -40,7 +40,7 @@ describe("CORS: the web app's origin, and only that", () => {
     const r = await options(WEB, { "access-control-request-headers": "content-type" });
     assert.equal(r.statusCode, 204);
     assert.equal(r.headers["access-control-allow-origin"], WEB);
-    assert.equal(r.headers["access-control-allow-methods"], "GET, POST, DELETE, OPTIONS");
+    assert.equal(r.headers["access-control-allow-methods"], "GET, POST, PUT, DELETE, OPTIONS");
     assert.equal(r.headers["access-control-allow-headers"], "Content-Type, Authorization");
     assert.equal(r.headers["access-control-max-age"], "600");
     assert.equal(r.body, "");
@@ -119,7 +119,7 @@ describe("WEB_ORIGINS is checked when the relay starts", () => {
     assert.deepEqual(corsHeaders(undefined, [WEB], false), {});
     assert.deepEqual(corsHeaders("https://x.example", [WEB], true), {});
     assert.equal(corsHeaders(WEB, [WEB], false)["Access-Control-Allow-Methods"], undefined);
-    assert.equal(corsHeaders(WEB, [WEB], true)["Access-Control-Allow-Methods"], "GET, POST, DELETE, OPTIONS");
+    assert.equal(corsHeaders(WEB, [WEB], true)["Access-Control-Allow-Methods"], "GET, POST, PUT, DELETE, OPTIONS");
   });
 });
 

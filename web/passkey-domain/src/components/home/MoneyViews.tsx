@@ -6,6 +6,7 @@
 import { useState, type ReactNode } from "react";
 import type { FaucetState, HomeState, Panel } from "../../home/controller.ts";
 import { t } from "../../lib/copy.ts";
+import { Avatar } from "./parts.tsx";
 import { qrMatrix, qrPath } from "../../wallet/qr.ts";
 import { dollars } from "../../wallet/format.ts";
 import type { HomeActions } from "./types.ts";
@@ -65,7 +66,30 @@ function CashOutPanel(): ReactNode {
   );
 }
 
-const TITLES: Record<Panel, string> = { receive: "receive.outside.title", cashOut: "balance.actions.cashOut" };
+/** My picture (D-121): shown on my face, chosen from a file, removed again. Pure: the file work happens behind `actions`. */
+function PicturePanel({ state, actions }: { state: HomeState; actions: HomeActions }): ReactNode {
+  const has = state.me.address in state.pictures;
+  const saving = state.picture.kind === "saving";
+  return (
+    <div className="hy-picture">
+      <Avatar address={state.me.address} name={state.me.tag} size="xl" />
+      <div className="hy-picture-actions">
+        <label className="hy-pill hy-file" aria-disabled={saving}>
+          {saving ? t("settings.picture.saving") : has ? t("settings.picture.change") : t("settings.picture.choose")}
+          <input
+            type="file" accept="image/*" disabled={saving}
+            onChange={(e) => { const file = e.currentTarget.files?.[0]; e.currentTarget.value = ""; if (file !== undefined) actions.choosePicture(file); }}
+          />
+        </label>
+        {has && <button type="button" className="hy-pill" disabled={saving} onClick={actions.removePicture}>{t("settings.picture.remove")}</button>}
+      </div>
+      {state.picture.kind === "failed" && <p className="hy-note" role="alert">{t(state.picture.key)}</p>}
+      <p className="hy-note">{t("settings.picture.caption.web")}</p>
+    </div>
+  );
+}
+
+const TITLES: Record<Panel, string> = { receive: "receive.outside.title", cashOut: "balance.actions.cashOut", picture: "settings.picture.title" };
 
 export function MoneyPanel({ panel, state, actions }: { panel: Panel; state: HomeState; actions: HomeActions }): ReactNode {
   return (
@@ -76,7 +100,7 @@ export function MoneyPanel({ panel, state, actions }: { panel: Panel; state: Hom
           <h2>{t(TITLES[panel])}</h2>
           <span aria-hidden="true" />
         </header>
-        <div className="hy-money">{panel === "receive" ? <ReceivePanel state={state} actions={actions} /> : <CashOutPanel />}</div>
+        <div className="hy-money">{panel === "receive" ? <ReceivePanel state={state} actions={actions} /> : panel === "picture" ? <PicturePanel state={state} actions={actions} /> : <CashOutPanel />}</div>
       </div>
     </div>
   );

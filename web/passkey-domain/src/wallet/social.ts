@@ -106,6 +106,10 @@ export interface SocialClient {
   downloadVoice(token: string, id: string): Promise<Uint8Array>;
   /** The picture a person shares with people they have dealt with, as JPEG bytes; null when they share none (or you have not dealt with them). */
   downloadAvatar(token: string, address: string): Promise<Uint8Array | null>;
+  /** Shares this account's picture (a JPEG of at most 64 KB and 512 by 512). */
+  uploadAvatar(token: string, jpeg: Uint8Array): Promise<void>;
+  /** Stops sharing: the relay deletes the picture. */
+  deleteAvatar(token: string): Promise<void>;
   createHiyve(token: string, request: { name?: string; members: string[]; idempotencyKey: string }): Promise<Hiyve>;
   hiyves(token: string): Promise<Hiyve[]>;
   hiyve(token: string, id: string): Promise<Hiyve>;
@@ -249,6 +253,23 @@ export function createSocialClient(baseUrl: string, fetchImpl: FetchLike = (url,
       if (!response.ok) throw refusal(response.status, response.headers.get("retry-after"), payload);
       const o = obj(payload, "voice note");
       return { id: str(o["id"], "voice id"), durationMs: int(o["durationMs"], "voice length"), size: int(o["size"], "voice size") };
+    },
+    async uploadAvatar(token, jpeg) {
+      let response: Response;
+      try {
+        response = await binaryFetch(`${base}/v1/avatar`, {
+          method: "PUT",
+          headers: { "Content-Type": "image/jpeg", ...bearer(token) },
+          body: jpeg as Uint8Array<ArrayBuffer>,
+          signal: AbortSignal.timeout(VOICE_TIMEOUT_MS),
+        });
+      } catch {
+        throw new RelayError(0, "network_error", "the relay could not be reached");
+      }
+      if (!response.ok) throw refusal(response.status, response.headers.get("retry-after"), await response.json().catch(() => undefined));
+    },
+    async deleteAvatar(token) {
+      await call("DELETE", "/v1/avatar", undefined, { headers: bearer(token) });
     },
     async downloadAvatar(token, address) {
       let response: Response;

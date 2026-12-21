@@ -31,7 +31,7 @@ export const displayName = (nameOf: HomeViewProps["nameOf"], address: string): s
 /** The pictures people shared, by address (data: URLs). The home view provides them; without them an avatar is its letter. */
 export const PicturesContext = createContext<Readonly<Record<string, string>>>({});
 
-export function Avatar({ address, name, size = "md" }: { address: string; name: string | null; size?: "sm" | "md" | "lg" }): ReactNode {
+export function Avatar({ address, name, size = "md" }: { address: string; name: string | null; size?: "sm" | "md" | "lg" | "xl" }): ReactNode {
   const tint = TINTS[tintIndex(address, TINTS.length)]!;
   const picture = useContext(PicturesContext)[address];
   if (picture !== undefined) return <img className={`hy-avatar ${size} photo`} src={picture} alt="" width={48} height={48} />;

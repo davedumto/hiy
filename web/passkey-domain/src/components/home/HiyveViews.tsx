@@ -71,7 +71,7 @@ export function HiyveThread({ hiyve, props }: { hiyve: Hiyve; props: HomeViewPro
     <section className="hy-thread" aria-label={hiyve.name}>
       <header className="hy-thread-head">
         <button type="button" className="hy-icon back" onClick={() => props.actions.select(null)} aria-label={t("web.home.thread.back")}><BackIcon /></button>
-        <span className="hy-avatar lg square" style={{ background: "var(--brand-gold-fill)" }} aria-hidden="true">{hiyve.name.slice(0, 1).toUpperCase() || "H"}</span>
+        <span className="hy-avatar lg" style={{ background: "var(--brand-gold-fill)" }} aria-hidden="true">{hiyve.name.slice(0, 1).toUpperCase() || "H"}</span>
         <div className="hy-thread-who"><h1>{hiyve.name}</h1><p>{t("web.hiyve.members", { count: hiyve.members.length })}</p></div>
         <div className="hy-thread-actions">
           <button type="button" className="hy-pill primary" onClick={() => props.actions.openPicker(hiyve.id, "hiy")}>{t("home.actions.hiy")}</button>

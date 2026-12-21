@@ -26,6 +26,12 @@ describe("copy and tokens", () => {
 describe("the landing stylesheet", () => {
   const rootRule = /\.lp\{([^}]*)\}/.exec(lpCss)![1]!;
   const defined = new Map([...rootRule.matchAll(/(--[a-z-]+):([^;]+)/g)].map((m) => [m[1]!, m[2]!.trim()]));
+  it("a short page still puts the footer at the bottom of the screen", () => {
+    const body = /\nbody \{[^}]*\}/.exec(css)?.[0] ?? "";
+    assert.match(body, /min-height: 100dvh/);
+    assert.match(body, /display: flex; flex-direction: column/);
+    assert.match(css, /\.foot \{ margin-top: auto;/);
+  });
   it("has balanced braces, so one slip cannot switch off every rule after it", () => {
     const code = lpCss.replace(/\/\*[\s\S]*?\*\//g, "");
     assert.equal(code.split("{").length, code.split("}").length);

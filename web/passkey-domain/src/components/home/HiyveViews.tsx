@@ -44,7 +44,7 @@ function BillCardView({ bill, props }: { bill: Bill; props: HomeViewProps }): Re
   const mine = myShare(bill, me);
   const paidSet = new Set(p.paid);
   const percent = p.total === 0n ? 0 : Number((p.collected * 100n) / p.total);
-  const title = displayName(props.nameOf, bill.creator);
+  const hiyveName = props.state.hiyves.find((h) => h.id === bill.hiyveId)?.name ?? "";
   const iPaid = bill.shares.some((s) => s.address === me && s.state === "paid");
   return (
     <article className={`hy-card bill${p.settled ? " settled" : ""}`}>
@@ -60,7 +60,7 @@ function BillCardView({ bill, props }: { bill: Bill; props: HomeViewProps }): Re
           : iPaid ? <StatusChip>{t("hiyve.card.paid")}</StatusChip> : <StatusChip>{p.settled ? t("hiyve.card.paid") : t("hiyve.live.waiting", { count: p.owing.length - p.paid.length })}</StatusChip>}
         <time>{shortTime(bill.createdAt * 1000, props.now)}</time>
       </footer>
-      <p className="hy-card-note small">{t("hiy.card.sentTitle", { name: title })}</p>
+      {iPaid && bill.creator !== me && <p className="hy-card-note small">{t("hiyve.card.paidFor", { name: hiyveName, title: bill.title })}</p>}
     </article>
   );
 }

@@ -340,6 +340,23 @@ final class HiyvesModelTests: XCTestCase {
         if case .hiyve = r.model.threads["hiyve-\(hiyveID)"]?.first {} else { XCTFail("the people come first") }
     }
 
+    /// The words for a hiy that paid a share name the hiyve and the bill ("You hiy'd Flat 4B for Dinner"), never the person who made it.
+    func testAHiyThatPaidAShareSaysWhatItWasFor() async throws {
+        let r = try await rig(faces: faces)
+        let tx = String(repeating: "ab", count: 32)
+        let shares = Bill.divide(usdc("90"), among: [me, tobi, ama]).map { BillShare(address: $0.address, amount: $0.amount, isPaid: $0.address == me || $0.address == tobi, paidTxHash: $0.address == tobi ? tx : nil) }
+        let paid = Bill(id: billID, hiyveID: hiyveID, creator: me, title: "Dinner", total: usdc("90"), isSettled: false, createdAt: t0, shares: shares)
+        r.model.applyHiyves([hiyve()], bills: [hiyveID: [paid]], now: t0)
+        let payment = try XCTUnwrap(r.model.billPayment(forTx: tx))
+        XCTAssertEqual(payment.hiyve, "Flat 4B")
+        XCTAssertEqual(payment.title, "Dinner")
+        XCTAssertEqual(AppModel.billPaymentText(sent: true, counterpart: "Kemi", payment: payment), "You hiy'd Flat 4B for Dinner")
+        XCTAssertEqual(AppModel.billPaymentText(sent: false, counterpart: "Tobi", payment: payment), "Tobi hiy'd you for Dinner")
+        XCTAssertNil(r.model.billPayment(forTx: String(repeating: "cd", count: 32)), "an ordinary hiy is not a bill payment")
+        XCTAssertNil(r.model.billPayment(forTx: nil))
+        XCTAssertNil(r.model.billPayment(forTx: ""))
+    }
+
     func testEveryHiyveHasAColourTheDesignKnowsWhateverItIsCalled() async throws {
         for name in ["Tobi and me", "🍯", "", String(repeating: "x", count: 40)] {
             let h = Hiyve(id: String(repeating: "7f", count: 16), name: name, creator: me, members: [me, tobi], createdAt: t0)

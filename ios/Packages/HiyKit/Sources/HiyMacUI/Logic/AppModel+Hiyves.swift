@@ -32,6 +32,22 @@ extension AppModel {
     /// The hiyve the open conversation is, if it is one.
     public var selectedHiyve: Hiyve? { knownHiyves.first { $0.conversationID == selectedConversationID } }
 
+    /// The bill a hiy paid, found by its transaction: the relay marks a share paid with the transaction of the hiy that paid it.
+    /// `nil` for an ordinary hiy. The words for it are "You hiy'd {hiyve} for {bill}", not "You hiy'd {the person who made the bill}".
+    public func billPayment(forTx txHash: String?) -> (hiyve: String, title: String)? {
+        guard let txHash, !txHash.isEmpty else { return nil }
+        for hiyve in knownHiyves {
+            if let bill = knownBills[hiyve.id]?.first(where: { $0.shares.contains { $0.paidTxHash == txHash } }) { return (hiyve.name, bill.title) }
+        }
+        return nil
+    }
+
+    /// The sentence for a hiy, from this side: a bill payment says what it was for.
+    public static func billPaymentText(sent: Bool, counterpart: String, payment: (hiyve: String, title: String)) -> String {
+        sent ? Copy.text("hiyve.card.paidFor", ["name": payment.hiyve, "title": payment.title])
+             : Copy.text("hiyve.card.paidForYou", ["name": counterpart, "title": payment.title])
+    }
+
     // MARK: Reading
 
     /// Reads the wallet's hiyves and their bills from the relay and shows them. A failed read leaves everything as it was.

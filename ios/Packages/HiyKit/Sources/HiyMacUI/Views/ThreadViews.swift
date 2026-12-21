@@ -296,6 +296,9 @@ struct HiyCardView: View {
 
     /// The sentence under the amount. A hiy held for someone not on Hiy says it is waiting until they accept (P9).
     private var deck: String {
+        if let payment = model.billPayment(forTx: card.txHash) {
+            return AppModel.billPaymentText(sent: card.direction == .sent, counterpart: card.counterpart, payment: payment)
+        }
         if card.direction == .sent {
             if case .waiting = card.status, card.heldForNonUser {
                 return Copy.text("hiy.card.waitingTitle", ["amount": card.amount.dollarsDisplay, "name": card.counterpart])

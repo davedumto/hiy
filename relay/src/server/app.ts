@@ -20,6 +20,7 @@ import { FaucetService } from "./faucet.js";
 import { RateLimiter, enforceLimit } from "./rateLimit.js";
 import { AskService, SessionService } from "./asks.js";
 import { HiyveService } from "./hiyves.js";
+import { AvatarService, MAX_AVATAR_BYTES } from "./avatars.js";
 import { MAX_VOICE_BYTES, VoiceService } from "./voice.js";
 import { TagService } from "./tags.js";
 import { CredentialService } from "./credentials.js";
@@ -106,6 +107,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   const asks = new AskService({ store, chain, now, limitAccount });
   const hiyves = new HiyveService({ store, now, limitAccount });
   const voice = new VoiceService({ store, now, limitAccount });
+  const avatars = new AvatarService({ store, now, limitAccount });
 
   // Claims (D-041): present only when an escrow is deployed.
   const escrow = deps.escrow;
@@ -302,6 +304,23 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     const found = voice.fetch(me, voiceId);
     return reply.header("content-type", "audio/mp4").header("cache-control", "private, no-store").send(found.bytes);
   });
+  // Profile pictures (D-120): a JPEG the person chose to share, seen only by wallets they have dealt with.
+  app.addContentTypeParser("image/jpeg", { parseAs: "buffer", bodyLimit: MAX_AVATAR_BYTES + 1 }, (_request, body, done) => done(null, body));
+  app.put("/v1/avatar", { bodyLimit: MAX_AVATAR_BYTES + 1 }, async (request) => {
+    const me = sessions.authenticate(request.headers.authorization);
+    return schemas.avatarView.parse(avatars.put(me, request.body));
+  });
+  app.delete("/v1/avatar", async (request) => {
+    const me = sessions.authenticate(request.headers.authorization);
+    avatars.remove(me);
+    return {};
+  });
+  app.get("/v1/avatar/:address", async (request, reply) => {
+    const me = sessions.authenticate(request.headers.authorization);
+    const { address } = parseWith(schemas.addressParams, request.params);
+    const found = avatars.fetch(me, address);
+    return reply.header("content-type", "image/jpeg").header("cache-control", "private, no-cache").header("etag", `"${found.updatedAt}"`).send(found.bytes);
+  });
   // Testnet only: the route does not exist (404, like any unknown path) unless the relay was told it runs on a test network.
   if (config.faucet.enabled) {
     app.post("/v1/faucet", async (request) => {
@@ -326,7 +345,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     }
     // Framework-level client errors: malformed JSON, wrong content type, body too large.
     if (typeof error.statusCode === "number" && error.statusCode >= 400 && error.statusCode < 500) {
-      const apiError = new ApiError(error.statusCode === 413 && request.url.startsWith("/v1/voice") ? "too_large" : "invalid_request", error.message);
+      const apiError = new ApiError(error.statusCode === 413 && (request.url.startsWith("/v1/voice") || request.url.startsWith("/v1/avatar")) ? "too_large" : "invalid_request", error.message);
       return reply.code(apiError.status).send(apiError.toBody());
     }
     request.log.error({ err: error }, "unhandled error");

@@ -242,6 +242,7 @@ export type BillView = z.infer<typeof billView>;
 export type BillCreateRequest = z.infer<typeof billCreateRequest>;
 
 export const voiceUploadQuery = z.object({ to: contractAddress }).strict();
+export const avatarView = z.object({ updatedAt: z.number().int().min(0), size: z.number().int().min(1) }).strict();
 export const voiceParams = z.object({ voiceId: voiceIdText }).strict();
 export const voiceView = z.object({ id: voiceIdText, durationMs: z.number().int().min(0), size: z.number().int().min(1) }).strict();
 export const askParams = z.object({ askId: askIdText }).strict();

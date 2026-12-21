@@ -17,7 +17,7 @@ struct ConversationHeader: View {
                 .buttonStyle(.plain).accessibilityLabel(Copy.text("home.list.all"))
             }
             AvatarView(initial: conversation.id == "me" ? model.avatarInitial : String(conversation.title.prefix(1)), tintKey: conversation.tintKey, size: 42,
-                       isHiyve: conversation.kind == .hiyve, image: conversation.id == "me" ? model.accountPicture : nil)
+                       isHiyve: conversation.kind == .hiyve, image: conversation.id == "me" ? model.accountPicture : model.picture(for: conversation.person?.address))
             VStack(alignment: .leading, spacing: 1) {
                 Text(conversation.id == "me" ? model.displayName : conversation.title)
                     .font(Theme.font(Theme.Size.screenTitle, Theme.Weight.headline)).foregroundStyle(Theme.Text.primary).lineLimit(1)
@@ -158,7 +158,7 @@ struct ThreadItemView: View {
             Text(label).font(Theme.font(Theme.Size.body, Theme.Weight.button)).foregroundStyle(Theme.Text.timeLabel).padding(.top, 6)
         case .text(_, let fromThem, let text):
             HStack(alignment: .bottom, spacing: 8) {
-                if fromThem { AvatarView(initial: String(partner.prefix(1)), tintKey: model.selectedConversation.tintKey, size: 34) } else { Spacer(minLength: 40) }
+                if fromThem { AvatarView(initial: String(partner.prefix(1)), tintKey: model.selectedConversation.tintKey, size: 34, image: model.picture(for: model.selectedConversation.person?.address)) } else { Spacer(minLength: 40) }
                 Text(text).font(Theme.font(Theme.Size.body + 2)).foregroundStyle(Theme.Text.primary)
                     .padding(.horizontal, 18).padding(.vertical, 12)
                     .background(fromThem ? Theme.Surface.bubbleTheirs : Theme.Surface.bubbleMine, in: RoundedRectangle(cornerRadius: Theme.Radius.bubble))
@@ -166,7 +166,7 @@ struct ThreadItemView: View {
             }
         case .voice(_, let fromThem, let seconds):
             HStack(spacing: 8) {
-                if fromThem { AvatarView(initial: String(partner.prefix(1)), tintKey: model.selectedConversation.tintKey, size: 34) }
+                if fromThem { AvatarView(initial: String(partner.prefix(1)), tintKey: model.selectedConversation.tintKey, size: 34, image: model.picture(for: model.selectedConversation.person?.address)) }
                 VoiceNoteBubble(seconds: seconds)
                 Spacer(minLength: 40)
             }

@@ -18,6 +18,8 @@ public enum PrefKey {
     public static func rememberedTag(for address: String) -> String { "rememberedTag.\(address)" }
     /// The test money this wallet was given, as JSON. The relay keeps no record a Mac can list, so this Mac keeps its own.
     public static func friendbot(for address: String) -> String { "friendbot.\(address)" }
+    /// This wallet shares its Mac account picture with the people it has dealt with. One per wallet.
+    public static func sharePicture(for address: String) -> String { "sharePicture.\(address)" }
 }
 
 /// Keeps nothing past the process. Tests and previews.

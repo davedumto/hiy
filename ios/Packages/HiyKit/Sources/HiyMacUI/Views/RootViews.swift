@@ -232,7 +232,7 @@ struct ConversationRow: View {
         let selected = model.selectedConversationID == conversation.id
         Button { model.select(conversation) } label: {
             HStack(alignment: .top, spacing: 12) {
-                AvatarView(initial: conversation.id == "me" ? model.avatarInitial : String(conversation.title.prefix(1)), tintKey: conversation.tintKey, size: 42, isHiyve: conversation.kind == .hiyve, image: conversation.id == "me" ? model.accountPicture : nil)
+                AvatarView(initial: conversation.id == "me" ? model.avatarInitial : String(conversation.title.prefix(1)), tintKey: conversation.tintKey, size: 42, isHiyve: conversation.kind == .hiyve, image: conversation.id == "me" ? model.accountPicture : model.picture(for: conversation.person?.address))
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
                         Text(conversation.id == "me" ? model.displayName : conversation.title).font(Theme.font(Theme.Size.body + 2, Theme.Weight.headline)).foregroundStyle(Theme.Text.primary)

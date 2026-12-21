@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, it } from "node:test";
 import { toHex } from "../../../shared/core/src/index.ts";
-import { HomeController, failureKey, type HomeEvent } from "../src/home/controller.ts";
+import { HomeController, PICTURE_REFRESH_MS, failureKey, type HomeEvent } from "../src/home/controller.ts";
 import type { AuthDigestVectors } from "../src/selfcheck/selfcheck.ts";
 import { ActionError, VALIDITY_LEDGERS, WalletActions } from "../src/wallet/actions.ts";
 import { memoryTextStore } from "../src/wallet/balance.ts";
@@ -30,14 +30,15 @@ async function setup() {
   relay.balances.set(ME, 100_0000000n);
   relay.tags.set(FRIEND, "hiy_friend");
   let online = true;
+  const clock = { t: 1_000_000 };
   const actions = new WalletActions({
     wallet: { credentialId: toHex(made.credentialId), publicKey: toHex(made.publicKey65), cAddress: ME, deployed: true },
     passkeys, social, verify: verifyAssertion, usdc: USDC_ID, verifierId: VERIFIER_ID, now: () => 1_700_000_000_000,
   });
-  const home = new HomeController({ actions, relay, social, texts: memoryTextStore(), me: { address: ME, tag: "dumto" }, online: () => online });
+  const home = new HomeController({ actions, relay, social, texts: memoryTextStore(), me: { address: ME, tag: "dumto" }, online: () => online, now: () => clock.t });
   const events: HomeEvent[] = [];
   home.onEvent((e) => events.push(e));
-  return { home, social, relay, passkeys, events, setOnline: (v: boolean) => { online = v; } };
+  return { home, social, relay, passkeys, events, clock, setOnline: (v: boolean) => { online = v; } };
 }
 
 const hiy = (over: Partial<DirectHiy>): DirectHiy => ({ preparedId: "h1", from: ME, to: FRIEND, amount: 25_000_000n, reason: "", state: "success", txHash: "ab", createdAt: 1_700_000_000_000, askId: null, voice: null, ...over });
@@ -331,5 +332,48 @@ describe("failure sentences", () => {
     assert.equal(failureKey(new ActionError("relay", "x", new RelayError(429, "rate_limited", "x"))), "error.generic");
     assert.equal(failureKey(new ActionError("relay", "x", new RelayError(400, "other", "x")), "ask"), "error.ask.failed");
     assert.equal(failureKey(new Error("surprise")), "error.generic");
+  });
+});
+
+describe("pictures people chose to share", () => {
+  const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 0xff, 0xd9]);
+  const dataUrl = "data:image/jpeg;base64," + Buffer.from(jpeg).toString("base64");
+
+  it("a person who shares one has it on their face, as a data: URL, once the day's session is on", async () => {
+    const { home, social } = await setup();
+    social.hiyList = [hiy({})];
+    social.avatars.set(FRIEND, jpeg);
+    await home.refresh();
+    assert.deepEqual(home.state.pictures, {}, "nothing is asked for before the session is on");
+    await home.unlock();
+    await home.refresh();
+    assert.equal(home.state.pictures[FRIEND], dataUrl);
+  });
+
+  it("a person with none stays a letter, and the answer 'none' is not asked again at once", async () => {
+    const { home, social } = await setup();
+    social.hiyList = [hiy({})];
+    await home.unlock();
+    await home.refresh();
+    assert.deepEqual(home.state.pictures, {});
+    social.avatars.set(FRIEND, jpeg);
+    await home.refresh();
+    assert.deepEqual(home.state.pictures, {}, "looked at a moment ago");
+  });
+
+  it("is looked at again after ten minutes, and a picture that was taken away goes", async () => {
+    const { home, social, clock } = await setup();
+    social.hiyList = [hiy({})];
+    social.avatars.set(FRIEND, jpeg);
+    await home.unlock();
+    await home.refresh();
+    assert.equal(home.state.pictures[FRIEND], dataUrl);
+    social.avatars.delete(FRIEND);
+    clock.t += PICTURE_REFRESH_MS - 1;
+    await home.refresh();
+    assert.equal(home.state.pictures[FRIEND], dataUrl, "not yet");
+    clock.t += 2;
+    await home.refresh();
+    assert.equal(FRIEND in home.state.pictures, false);
   });
 });

@@ -182,3 +182,5 @@
 .hy-address { font-family: var(--brand-font-mono); font-size: 13px; word-break: break-all; padding: 0.75rem 1rem; border-radius: var(--brand-radius-field); background: var(--fill); user-select: all; }
 .hy-qr { width: min(60vw, 14rem); height: auto; border-radius: 12px; }
 .hy-note { color: var(--soft); font-size: 14px; }
+
+.hy-avatar.photo { object-fit: cover; background: var(--fill); }

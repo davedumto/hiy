@@ -162,6 +162,13 @@ struct SettingsScreen: View {
                         }.padding(16)
                     }
                     GroupedList {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Toggle(Copy.text("settings.picture.share"), isOn: Binding(get: { model.sharingPicture }, set: { model.setSharingPicture($0) }))
+                                .font(Theme.font(Theme.Size.body + 4)).foregroundStyle(Theme.Text.primary)
+                            Text(model.pictureProblem ?? Copy.text("settings.picture.caption")).font(Theme.font(Theme.Size.body)).foregroundStyle(Theme.Text.secondary)
+                        }.padding(16)
+                    }
+                    GroupedList {
                         settingRow(Copy.text("settings.list.notifications")) { model.push(.info(Copy.text("settings.list.notifications"))) }
                         RowDivider()
                         settingRow(Copy.text("settings.list.permissions")) { model.push(.info(Copy.text("settings.list.permissions"))) }

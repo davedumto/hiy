@@ -104,6 +104,8 @@ export interface SocialClient {
   declineAsk(token: string, id: string): Promise<Ask>;
   uploadVoice(token: string, to: string, audio: Uint8Array): Promise<VoiceUpload>;
   downloadVoice(token: string, id: string): Promise<Uint8Array>;
+  /** The picture a person shares with people they have dealt with, as JPEG bytes; null when they share none (or you have not dealt with them). */
+  downloadAvatar(token: string, address: string): Promise<Uint8Array | null>;
   createHiyve(token: string, request: { name?: string; members: string[]; idempotencyKey: string }): Promise<Hiyve>;
   hiyves(token: string): Promise<Hiyve[]>;
   hiyve(token: string, id: string): Promise<Hiyve>;
@@ -247,6 +249,18 @@ export function createSocialClient(baseUrl: string, fetchImpl: FetchLike = (url,
       if (!response.ok) throw refusal(response.status, response.headers.get("retry-after"), payload);
       const o = obj(payload, "voice note");
       return { id: str(o["id"], "voice id"), durationMs: int(o["durationMs"], "voice length"), size: int(o["size"], "voice size") };
+    },
+    async downloadAvatar(token, address) {
+      let response: Response;
+      try {
+        response = await binaryFetch(`${base}/v1/avatar/${encodeURIComponent(address)}`, { method: "GET", headers: bearer(token), signal: AbortSignal.timeout(VOICE_TIMEOUT_MS) });
+      } catch {
+        throw new RelayError(0, "network_error", "the relay could not be reached");
+      }
+      if (response.status === 404) return null;
+      if (!response.ok) throw refusal(response.status, response.headers.get("retry-after"), await response.json().catch(() => undefined));
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      return bytes.length === 0 || bytes.length > 64 * 1024 ? null : bytes;
     },
     async downloadVoice(token, id) {
       let response: Response;

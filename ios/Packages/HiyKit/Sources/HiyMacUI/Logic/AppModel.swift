@@ -24,6 +24,8 @@ public struct MacServices: Sendable {
     /// The microphone and the speaker. Replaceable so tests need neither.
     public var makeVoiceRecorder: @MainActor @Sendable () -> any VoiceRecorder
     public var makeVoicePlayer: @MainActor @Sendable () -> any VoicePlayer
+    /// Profile pictures people chose to share (D-120), under the same session as asks.
+    public var makeAvatars: @Sendable (WalletDescriptor) -> any AvatarsRepository
     /// Asks, under a session the wallet's passkey opens (D-077, D-078).
     public var makeAsks: @Sendable (WalletDescriptor) -> any AsksRepository
     /// Hiyves and bills, under the same session as asks (D-091).
@@ -55,6 +57,7 @@ public struct MacServices: Sendable {
         makeAsks: @escaping @Sendable (WalletDescriptor) -> any AsksRepository = { _ in NoAsks() },
         makeHiyves: @escaping @Sendable (WalletDescriptor) -> any HiyvesRepository = { _ in NoHiyves() },
         makeVoice: @escaping @Sendable (WalletDescriptor) -> any VoiceRepository = { _ in NoVoice() },
+        makeAvatars: @escaping @Sendable (WalletDescriptor) -> any AvatarsRepository = { _ in NoAvatars() },
         makeVoiceRecorder: @escaping @MainActor @Sendable () -> any VoiceRecorder = { AVVoiceRecorder() },
         makeVoicePlayer: @escaping @MainActor @Sendable () -> any VoicePlayer = { AVVoicePlayer() },
         makeDirectory: @escaping @Sendable (WalletDescriptor) -> any DirectoryService = { _ in NoDirectory() },
@@ -76,6 +79,7 @@ public struct MacServices: Sendable {
         self.makeAsks = makeAsks
         self.makeHiyves = makeHiyves
         self.makeVoice = makeVoice
+        self.makeAvatars = makeAvatars
         self.makeVoiceRecorder = makeVoiceRecorder
         self.makeVoicePlayer = makeVoicePlayer
         self.makeDirectory = makeDirectory
@@ -192,6 +196,16 @@ public final class AppModel {
     var directoryService: (any DirectoryService)?
     var asksService: (any AsksRepository)?
     var voiceService: (any VoiceRepository)?
+    var avatarsService: (any AvatarsRepository)?
+    var avatarsTask: Task<Void, Never>?
+    /// Pictures people shared with this Mac's wallet, by address, as last read.
+    public internal(set) var pictures: [String: NSImage] = [:]
+    /// When each address was last looked at, so a picture (or "none") is trusted for ten minutes.
+    var picturesLooked: [String: Date] = [:]
+    /// Bumped when the sharing switch changes, so the screens read it again.
+    var pictureRevision = 0
+    /// A sentence for the last problem with sharing, or nil.
+    public internal(set) var pictureProblem: String?
     var voicePlayer: (any VoicePlayer)?
     var voicePlayTask: Task<Void, Never>?
     /// Voice notes this Mac has the sound of (recorded here, or played and kept for this run), by id.
@@ -608,6 +622,7 @@ public final class AppModel {
             }
             refreshAsks()
             refreshHiyves()
+            refreshPictures()
         }
     }
 

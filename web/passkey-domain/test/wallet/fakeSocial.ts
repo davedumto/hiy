@@ -63,6 +63,8 @@ export class FakeSocial implements SocialClient {
     this.voices.set(id, audio);
     return { id, durationMs: 1200, size: audio.length };
   }
+  avatars = new Map<string, Uint8Array>();
+  async downloadAvatar(token: string, address: string) { this.auth(token, "downloadAvatar"); return this.avatars.get(address) ?? null; }
   async downloadVoice(token: string, id: string) { this.auth(token, "downloadVoice"); return this.voices.get(id) ?? new Uint8Array(); }
   hiyveList: Hiyve[] = [];
   billList: Bill[] = [];

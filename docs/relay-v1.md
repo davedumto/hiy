@@ -144,6 +144,14 @@ A hiyve is a shared space of 2 to 12 Hiy accounts. Only members can see it; anyo
 - **Sender accounts (D-092).** An account's sequence number moves only when a transaction confirms, so one source account sends one transaction per ledger. `RELAY_SENDER_SECRETS` (comma separated, never printed; `npm run setup:senders` makes and funds five on testnet) gives each in-flight transaction its own account, so five members can pay at the same moment. Without them the relay account sends one at a time. The faucet always sends from the relay account, because it holds the USDC.
 - Tests: `relay/src/server/hiyves.http.test.ts`, `chain.test.ts` (pool). Live: `npm run e2e:hiyve`.
 
+## Profile pictures (D-120)
+
+- `PUT /v1/avatar` (session): the body is a JPEG (`content-type: image/jpeg`), at most 64 KB and 512 by 512 pixels. The relay reads the JPEG frame header to check the size; it never decodes the picture. `200 { updatedAt, size }` on success, `413` when too large, `400` when it is not a JPEG or too wide. At most 20 changes a day per account (`429`).
+- `DELETE /v1/avatar` (session): removes the picture. `200 {}`, also when there was none.
+- `GET /v1/avatar/:address` (session): the picture of that account as `image/jpeg`, with `cache-control: private, no-cache` and an `ETag` (the time it was set). Allowed for the account itself and for an account that has a hiy (pending or succeeded), an ask or a hiyve in common with it. Anyone else gets `404`, the same as when there is no picture, so the route does not say who has one.
+- Stored in the `avatars` table (schema version 10). The relay can read the pictures it holds (test network only).
+- Tests: `relay/src/server/avatars.http.test.ts`, `store.test.ts`.
+
 ## Health and backups (D-094)
 
 - `GET /health` answers `200 {"status":"ok"}` with no session, no attestation and no database access. Hosts use it to know the process is up.

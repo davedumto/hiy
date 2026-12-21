@@ -110,7 +110,7 @@ struct HiyveMemberPicker: View {
                             if index > 0 { RowDivider() }
                             Button { model.chooseMember(person, asking: asking) } label: {
                                 HStack(spacing: 12) {
-                                    AvatarView(initial: person.initial, tintKey: person.tintKey, size: 34)
+                                    AvatarView(initial: person.initial, tintKey: person.tintKey, size: 34, image: model.picture(for: person.address))
                                     Text(person.name).font(Theme.font(Theme.Size.body + 3)).foregroundStyle(Theme.Text.primary)
                                     Spacer()
                                 }.padding(.horizontal, 16).padding(.vertical, 10).contentShape(Rectangle())
@@ -175,7 +175,7 @@ struct NewHiyveScreen: View {
         let isChosen = chosen.contains { $0.address == person.address }
         return Button { toggle(person) } label: {
             HStack(spacing: 12) {
-                AvatarView(initial: person.initial, tintKey: person.tintKey, size: 34)
+                AvatarView(initial: person.initial, tintKey: person.tintKey, size: 34, image: model.picture(for: person.address))
                 Text(person.name).font(Theme.font(Theme.Size.body + 3)).foregroundStyle(Theme.Text.primary)
                 Spacer()
                 Image(systemName: isChosen ? "checkmark.circle.fill" : "circle").foregroundStyle(isChosen ? Theme.Accent.honey : Theme.Text.disabled).font(.system(size: 20))

@@ -1000,3 +1000,10 @@
   - The mainnet accounts (deployer, relay source, ramp inbox) are created by `scripts/mainnet-keys.ts` into `relay/.env.mainnet` (gitignored, mode 600). Only public addresses are printed.
   - The mainnet USDC issuer in `relay/src/stellar.ts` was checked against Circle's published list (`GA5ZSEJY…4KZVN`).
   - `npm run budget:mainnet` itemises the XLM needed (read-only simulation against a mainnet RPC; figures carry a 25% margin, and the instance and wallet-deploy costs are measured on testnet, so they are estimates).
+
+## D-128: The CTO may waive the person-run upgrade checks, in the open
+
+- **Date:** 2026-12-21
+- **Decision:** CTO. For release 0.1.6 the CTO instructed in chat to publish without running the upgrade test.
+  - `ops/release/waive-upgrade-test.sh` writes the record with `container_files`, `owner_record`, `wallet_status` and `touch_id_sent` set to `waived`, plus `waived_by` and `waived_reason`. `check-record.sh` accepts `waived` only when both are present and prints a warning. The identity check and the signature check can never be waived.
+  - The record is committed with the release, so the waiver is visible in the history. The default stays the full test; a waiver is for the CTO to use on purpose.
